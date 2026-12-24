@@ -1,0 +1,187 @@
+/* =========================================================
+   سُلَّم — إضافات الإدمان والعودة اليومية (الدفعة الأولى)
+   متناسق مع ثيم كراسة الرسم اليدوي (styles.css)
+   ========================================================= */
+
+.ret-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  margin: 0 auto 22px;
+  width: 100%;
+  max-width: 680px;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  background: var(--bg-card, #FFFDF7);
+  border: 2px solid var(--border, #2B2620);
+  border-radius: 14px 220px 12px 240px / 220px 12px 240px 12px;
+  box-shadow: 3px 3px 0 var(--shadow, #2B2620);
+  color: var(--ink, #2B2620);
+  font-family: inherit;
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.ret-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border: 1.8px solid var(--border, #2B2620);
+  border-radius: 999px;
+  background: var(--bg-soft, #F1EADA);
+  color: var(--ink, #2B2620);
+  font-weight: 700;
+  font-size: 0.82rem;
+}
+
+.ret-pill.streak {
+  background: #FFF0D4;
+  border-color: #C2410C;
+  color: #9A3412;
+}
+
+.ret-pill.freeze {
+  background: #E0F2FE;
+  border-color: #0369A1;
+  color: #075985;
+}
+
+html.dark .ret-pill.streak {
+  background: rgba(194, 65, 12, 0.22);
+  border-color: #FB923C;
+  color: #FED7AA;
+}
+
+html.dark .ret-pill.freeze {
+  background: rgba(3, 105, 161, 0.22);
+  border-color: #38BDF8;
+  color: #BAE6FD;
+}
+
+.ret-rank-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.ret-rank-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink, #2B2620);
+}
+
+.ret-xp-track {
+  width: 100%;
+  height: 11px;
+  border: 1.8px solid var(--border, #2B2620);
+  border-radius: 999px;
+  background: var(--bg-paper, #FAF5EB);
+  overflow: hidden;
+}
+
+.ret-xp-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--brass, #B3882F), var(--accent, #C05638));
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ret-combo-toast {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-16px) scale(0.9);
+  background: #FEF08A;
+  color: #1F1B16;
+  border: 2.5px solid #2B2620;
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 #2B2620;
+  padding: 8px 18px;
+  font-weight: 800;
+  font-size: 0.95rem;
+  z-index: 9999;
+  opacity: 0;
+  pointer-events: none;
+  transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  max-width: calc(100vw - 24px);
+  text-align: center;
+  line-height: 1.4;
+}
+
+.ret-combo-toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+
+.ret-result-card {
+  margin: 0 auto;
+  padding: 14px 16px;
+  max-width: 460px;
+  background: var(--bg-soft, #F1EADA);
+  border: 1.8px dashed var(--border, #2B2620);
+  border-radius: 14px;
+  color: var(--ink, #2B2620);
+  text-align: center;
+}
+
+.ret-emoji-grid {
+  font-size: 1.35rem;
+  letter-spacing: 3px;
+  margin: 10px 0;
+  direction: ltr;
+  user-select: all;
+}
+
+.ret-countdown-box {
+  margin: 10px 0 12px;
+  padding: 8px 12px;
+  border: 1.5px dashed var(--border, #2B2620);
+  border-radius: 10px;
+  background: var(--bg-card, #FFFDF7);
+  color: var(--ink, #2B2620);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.ret-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 16px;
+  background: var(--accent, #C05638);
+  color: #FAF5EB;
+  border: 2px solid var(--border, #2B2620);
+  border-radius: 14px 220px 12px 240px / 220px 12px 240px 12px;
+  box-shadow: 2.5px 2.5px 0 var(--shadow, #2B2620);
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ret-share-btn:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3.5px 3.5px 0 var(--shadow, #2B2620);
+}
+
+.ret-share-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0.5px 0.5px 0 var(--shadow, #2B2620);
+}
+
+#ret-confetti-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 9998;
+}
