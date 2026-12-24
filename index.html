@@ -40,6 +40,15 @@
 </head>
 <body>
 
+  <!-- LOGIN GATE: first screen on site open -->
+  <div id="login-gate" class="fixed inset-0 z-[90] bg-[var(--bg-paper)] overflow-y-auto">
+    <div class="min-h-full flex flex-col items-center justify-center px-4 py-10">
+      <h1 class="font-hand text-6xl font-bold leading-[1.45] mb-1">سُلَّم</h1>
+      <p class="text-sm text-[var(--ink-soft)] mb-6 text-center">سجل دخولك حتى تنحفظ بياناتك ونقاطك، وبعدها العب.</p>
+      <div id="login-gate-card" class="w-full max-w-xl"></div>
+    </div>
+  </div>
+
   <!-- TOP BAR -->
   <header class="sticky top-0 z-30 border-b-2 border-[var(--border)] bg-[var(--bg-paper)]/95 backdrop-blur-sm">
     <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
