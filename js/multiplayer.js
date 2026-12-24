@@ -339,6 +339,14 @@
     }
     renderGoldenLeaderboard();
     if (u) {
+      db.ref(`players/${u.uid}/photo`).once('value').then((snap) => {
+        const photo = snap.val();
+        const av = $('account-avatar');
+        const lab = $('account-label');
+        if (photo && av) { av.src = photo; av.classList.remove('hidden'); if (lab) lab.classList.add('hidden'); }
+      }).catch(() => {});
+    }
+    if (u) {
       db.ref(`players/${u.uid}/banned`).once('value').then((snap) => {
         if (snap.val() === true) {
           toast('هذا الحساب محظور من اللعب');
@@ -436,8 +444,9 @@
       <div id="profile-stats" class="sketch-soft p-3.5 mb-4 text-sm">جارٍ تحميل تقدمك…</div>
       <label class="text-xs font-bold block mb-1">الاسم</label>
       <input id="profile-name" type="text" maxlength="18" value="${name}" class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm mb-2 focus:outline-none" />
-      <label class="text-xs font-bold block mb-1">رابط الصورة (اختياري)</label>
-      <input id="profile-photo" type="url" dir="ltr" placeholder="https://…" value="${user.photoURL || ''}" class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm mb-3 focus:outline-none" />
+      <label class="text-xs font-bold block mb-1">صورة الحساب</label>
+      <input id="profile-photo-file" type="file" accept="image/*" class="hidden" />
+      <button id="btn-upload-photo" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-3">رفع صورة من الجهاز</button>
       <button id="btn-save-profile" class="sketch-btn btn-blue w-full py-2.5 text-sm mb-2">حفظ التعديلات</button>
       <button id="btn-install-app" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">تثبيت اللعبة كتطبيق</button>
       <button id="btn-share-game" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">مشاركة اللعبة / دعوة صديق</button>
@@ -445,7 +454,7 @@
       <button id="btn-profile-logout" class="sketch-btn btn-red w-full py-2.5 text-sm">تسجيل خروج</button>`;
     $('btn-save-profile').addEventListener('click', async () => {
       const newName = $('profile-name').value.trim();
-      const newPhoto = $('profile-photo').value.trim();
+      const newPhoto = window.__sullamNewPhoto || user.photoURL || '';
       if (!newName) { toast('اكتب اسم صحيح'); return; }
       try {
         await user.updateProfile({ displayName: newName, photoURL: newPhoto || null });
@@ -460,6 +469,24 @@
       await auth.signOut();
     });
     $('btn-share-game').addEventListener('click', () => shareGame());
+    $('btn-upload-photo').addEventListener('click', () => $('profile-photo-file').click());
+    $('profile-photo-file').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const size = 256;
+        canvas.width = size; canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const side = Math.min(img.width, img.height);
+        ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+        window.__sullamNewPhoto = canvas.toDataURL('image/jpeg', 0.85);
+        toast('انختارت الصورة — اضغط حفظ التعديلات');
+        URL.revokeObjectURL(img.src);
+      };
+      img.src = URL.createObjectURL(file);
+    });
     $('btn-change-password').addEventListener('click', async () => {
       if (!user.email) { toast('حساب الضيف ما عنده رمز — سجل بالإيميل أو Google'); return; }
       try {
