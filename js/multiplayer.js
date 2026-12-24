@@ -543,7 +543,7 @@
     if (!list) return;
     const day = todayKey();
     const weekKey = (() => { const d = new Date(); const onejan = new Date(d.getFullYear(), 0, 1); const week = Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7); return `${d.getFullYear()}-W${week}`; })();
-    const path = lbTab === 'daily' ? `leaderboardDaily/${day}` : lbTab === 'weekly' ? `leaderboardWeekly/${weekKey}` : 'leaderboardGolden';
+    const path = lbTab === 'daily' ? `leaderboardDaily/${day}` : lbTab === 'weekly' ? `leaderboardWeekly/${weekKey}` : lbTab === 'challenge' ? `leaderboard/daily/${day}` : 'leaderboardGolden';
     document.querySelectorAll('[data-lb]').forEach((b) => {
       b.className = `sketch-btn ${b.dataset.lb === lbTab ? 'btn-blue' : 'btn-paper'} flex-1 py-1.5 text-xs`;
       b.onclick = () => { lbTab = b.dataset.lb; renderGoldenLeaderboard(); };
