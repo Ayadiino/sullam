@@ -2,7 +2,7 @@
   'use strict';
 
   const firebaseConfig = {
-    apiKey: "AIzaSyA7EQTZXLptHCYy_HVaJ_km67h6kNA5rbo",
+    apiKey: "AIzaSyD5Q8v6p-oK2TKQdiT1yUAqNDzKrmFWDsQ",
     authDomain: "sullam-c9522.firebaseapp.com",
     databaseURL: "https://sullam-c9522-default-rtdb.europe-west1.firebasedatabase.app",
     projectId: "sullam-c9522",
