@@ -1,0 +1,177 @@
+/* =========================================================
+   سُلَّم — إضافات الإدمان والعودة اليومية (الدفعة الأولى)
+   متناسق مع ثيم كراسة الرسم اليدوي
+   ========================================================= */
+
+.ret-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+  margin: 14px auto;
+  max-width: 680px;
+  padding: 12px 14px;
+  background: var(--card, #fffdf7);
+  border: 2.5px solid var(--ink, #1f1b16);
+  border-radius: 14px;
+  box-shadow: 4px 4px 0 var(--ink, #1f1b16);
+  font-family: inherit;
+}
+
+.ret-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 2px solid var(--ink, #1f1b16);
+  border-radius: 999px;
+  background: var(--paper, #f7f2e7);
+  color: var(--ink, #1f1b16);
+  font-weight: 800;
+  font-size: 0.92rem;
+}
+
+.ret-pill.streak {
+  background: #fff0d4;
+  border-color: #c2410c;
+  color: #9a3412;
+}
+
+.ret-pill.freeze {
+  background: #e0f2fe;
+  border-color: #0369a1;
+  color: #075985;
+}
+
+.ret-rank-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.ret-rank-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.ret-xp-track {
+  width: 100%;
+  height: 12px;
+  border: 2px solid var(--ink, #1f1b16);
+  border-radius: 999px;
+  background: var(--paper, #f7f2e7);
+  overflow: hidden;
+}
+
+.ret-xp-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #f59e0b, #ef4444);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ret-combo-toast {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-20px) scale(0.85);
+  background: #fef08a;
+  color: #1f1b16;
+  border: 3px solid #1f1b16;
+  border-radius: 14px;
+  box-shadow: 4px 4px 0 #1f1b16;
+  padding: 8px 18px;
+  font-weight: 900;
+  font-size: 1.05rem;
+  z-index: 9999;
+  opacity: 0;
+  pointer-events: none;
+  transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ret-combo-toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+
+.ret-result-card {
+  margin: 16px auto;
+  padding: 16px;
+  max-width: 460px;
+  background: var(--card, #fffdf7);
+  border: 2.5px solid var(--ink, #1f1b16);
+  border-radius: 16px;
+  box-shadow: 5px 5px 0 var(--ink, #1f1b16);
+  text-align: center;
+}
+
+.ret-emoji-grid {
+  font-size: 1.35rem;
+  letter-spacing: 3px;
+  margin: 10px 0;
+  direction: ltr;
+  user-select: all;
+}
+
+.ret-countdown-box {
+  margin: 10px 0 14px;
+  padding: 8px 12px;
+  border: 2px dashed var(--ink, #1f1b16);
+  border-radius: 10px;
+  background: var(--paper, #f7f2e7);
+  font-weight: 800;
+  font-size: 0.95rem;
+}
+
+.ret-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 16px;
+  background: #dc2626;
+  color: #fff;
+  border: 2.5px solid var(--ink, #1f1b16);
+  border-radius: 12px;
+  box-shadow: 3px 3px 0 var(--ink, #1f1b16);
+  font-weight: 900;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.ret-share-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink, #1f1b16);
+}
+
+#ret-confetti-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 9998;
+}
+
+[data-theme="dark"] .ret-status-bar,
+[data-theme="dark"] .ret-result-card {
+  background: #1f1d1a;
+  border-color: #f5efe2;
+  box-shadow: 4px 4px 0 #000;
+  color: #f5efe2;
+}
+
+[data-theme="dark"] .ret-pill,
+[data-theme="dark"] .ret-countdown-box,
+[data-theme="dark"] .ret-xp-track {
+  background: #2b2722;
+  border-color: #f5efe2;
+  color: #f5efe2;
+}
