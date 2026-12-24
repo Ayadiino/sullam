@@ -61,6 +61,7 @@
         <button id="btn-email-signin" class="sketch-btn btn-paper flex-1 py-2 text-xs">دخول بالإيميل</button>
         <button id="btn-email-register" class="sketch-btn btn-paper flex-1 py-2 text-xs">حساب جديد بالإيميل</button>
       </div>
+      <button id="btn-forgot-password" class="text-xs font-bold underline mb-3">نسيت رمز حسابي</button>
       <button id="btn-guest-signin" class="sketch-btn btn-red w-full py-2.5 text-sm">الدخول كضيف</button>
       <div id="guest-name-step" class="hidden mt-3">
         <input id="guest-name" type="text" maxlength="18" placeholder="سجل اسمك..." class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none mb-2" />
@@ -75,6 +76,14 @@
     $('btn-guest-confirm').addEventListener('click', signInGuest);
     $('btn-email-signin').addEventListener('click', () => emailAuth(false));
     $('btn-email-register').addEventListener('click', () => emailAuth(true));
+    $('btn-forgot-password').addEventListener('click', async () => {
+      const email = ($('auth-email').value || '').trim();
+      if (!email) { toast('اكتب إيميلك أول وبعدين اضغط نسيت الرمز'); return; }
+      try {
+        await auth.sendPasswordResetEmail(email);
+        toast('انرسل رابط تغيير الرمز لإيميلك');
+      } catch (e) { toast(authErrorText(e)); }
+    });
   }
 
   function authErrorText(e) {
@@ -329,6 +338,14 @@
       else accAvatar.classList.add('hidden');
     }
     renderGoldenLeaderboard();
+    if (u) {
+      db.ref(`players/${u.uid}/banned`).once('value').then((snap) => {
+        if (snap.val() === true) {
+          toast('هذا الحساب محظور من اللعب');
+          auth.signOut();
+        }
+      }).catch(() => {});
+    }
     if (u) {
       if (window.SullamGame) window.SullamGame.setPlayerName(u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0]));
       db.ref(`players/${u.uid}`).update({
