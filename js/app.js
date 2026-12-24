@@ -873,6 +873,9 @@
     $('daily-done-card').classList.add('hidden');
     if ($('ret-result-card')) $('ret-result-card').innerHTML = '';
     $('btn-new-q').classList.toggle('hidden', mode === 'daily' || mode === 'speed');
+    // Golden Minute: no reveal button — revealing must not farm new questions.
+    // A question only ends by completing it or exhausting attempts.
+    if ($('btn-reveal')) $('btn-reveal').classList.toggle('hidden', mode === 'speed');
     $('room-live-board').classList.toggle('hidden', mode !== 'room');
     if ($('speed-timer-wrap')) $('speed-timer-wrap').classList.toggle('hidden', mode !== 'speed');
     if ($('daily-leaderboard-card')) $('daily-leaderboard-card').innerHTML = '';
@@ -1127,6 +1130,11 @@
   $('btn-reveal').addEventListener('click', () => {
     const ret = getRetention();
     if (ret) ret.onWrongAnswer();
+    // In Golden Minute revealing ends the run; it never skips to a new question.
+    if (state.mode === 'speed') {
+      finishSpeedRun();
+      return;
+    }
     finishRound(false);
   });
 
