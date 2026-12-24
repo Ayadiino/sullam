@@ -203,6 +203,7 @@
             <span>اقتراحات الجمهور</span>
             <span id="tab-sugg-badge" class="hidden min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--accent)] text-[#FAF5EB] text-[10px] font-bold flex items-center justify-center">0</span>
           </button>
+          <button data-tab="players" class="sketch-btn adm-tab">اللاعبون</button>
           <button data-tab="tools" class="sketch-btn adm-tab">أدوات ونسخ احتياطي</button>
         </div>
         <button id="btn-refresh" class="sketch-btn btn-paper px-3 py-1.5 text-xs">تحديث ↻</button>
@@ -268,6 +269,15 @@
       </div>
 
       <!-- TAB 5: TOOLS & BACKUP -->
+      <div id="tab-players" class="tab-pane hidden space-y-4">
+        <div class="sketch-card p-5">
+          <h2 class="font-hand text-2xl font-bold mb-1">اللاعبون المسجلون</h2>
+          <p class="text-xs text-[var(--ink-muted)] mb-4">كل من سجل دخول بـ Google أو الإيميل أو كضيف. الحظر يمنع الحساب من اللعب، والحذف يمسح بياناته من اللعبة. رابط تغيير الرمز يوصل لإيميل اللاعب نفسه.</p>
+          <button id="btn-load-players" class="sketch-btn btn-blue px-4 py-2 text-sm mb-4">تحديث قائمة اللاعبين</button>
+          <div id="list-players" class="space-y-3"></div>
+        </div>
+      </div>
+
       <div id="tab-tools" class="tab-pane hidden space-y-4">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="sketch-card p-5 space-y-3">
@@ -1511,6 +1521,77 @@
         showLogin();
       }
     })();
-  </script>
+  
+      /* ---------------- Players management ---------------- */
+      async function loadPlayers() {
+        const box = $('list-players');
+        box.innerHTML = '<p class="text-sm">جارٍ التحميل…</p>';
+        try {
+          const players = await dbRequest('players') || {};
+          const entries = Object.entries(players);
+          if (!entries.length) {
+            box.innerHTML = '<p class="text-sm text-[var(--ink-muted)]">لا يوجد لاعبون مسجلون بعد.</p>';
+            return;
+          }
+          box.innerHTML = '';
+          entries.forEach(([uid, pl]) => {
+            const st = pl.stats || {};
+            const card = document.createElement('div');
+            card.className = 'sketch-soft p-4';
+            card.innerHTML = `
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div>
+                  <strong>${escapeHtml(pl.name || 'لاعب')}</strong>
+                  ${pl.banned ? '<span class="text-xs font-bold text-[var(--accent)]">محظور</span>' : ''}
+                  <div class="text-xs text-[var(--ink-muted)]" dir="ltr">${escapeHtml(pl.email || 'حساب ضيف')}</div>
+                  <div class="text-xs">الدخول: ${escapeHtml(pl.provider || '-')} · الجولات: ${st.games || 0} · النقاط: ${st.totalScore || 0} · أفضل دقيقة ذهبية: ${st.bestGolden || 0}</div>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button data-act="ban" class="sketch-btn ${pl.banned ? 'btn-blue' : 'btn-red'} px-3 py-1.5 text-xs">${pl.banned ? 'رفع الحظر' : 'حظر الحساب'}</button>
+                ${pl.email ? '<button data-act="reset" class="sketch-btn btn-paper px-3 py-1.5 text-xs">إرسال رابط تغيير الرمز</button>' : ''}
+                <button data-act="delete" class="sketch-btn btn-paper px-3 py-1.5 text-xs text-[var(--accent)]">حذف بيانات اللاعب</button>
+              </div>`;
+            card.querySelector('[data-act="ban"]').addEventListener('click', async () => {
+              try {
+                await dbRequest(`players/${uid}/banned`, 'PUT', !pl.banned);
+                toast(pl.banned ? 'انرفع الحظر' : 'انحظر الحساب');
+                loadPlayers();
+              } catch (e) { handleDbError(e); }
+            });
+            const resetBtn = card.querySelector('[data-act="reset"]');
+            if (resetBtn) resetBtn.addEventListener('click', async () => {
+              try {
+                const cfg = window.SullamConfig.firebase;
+                const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${encodeURIComponent(cfg.apiKey)}`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ requestType: 'PASSWORD_RESET', email: pl.email }),
+                });
+                if (!res.ok) throw new Error('reset failed');
+                toast('انرسل رابط تغيير الرمز لإيميل اللاعب');
+              } catch (e) { toast('تعذر إرسال رابط تغيير الرمز'); }
+            });
+            card.querySelector('[data-act="delete"]').addEventListener('click', async () => {
+              if (!confirm(`حذف بيانات ${pl.name || 'اللاعب'} من اللعبة نهائياً؟`)) return;
+              try {
+                await dbRequest(`players/${uid}`, 'DELETE');
+                await dbRequest(`leaderboardGolden/${uid}`, 'DELETE').catch(() => {});
+                toast('انحذفت بيانات اللاعب');
+                loadPlayers();
+              } catch (e) { handleDbError(e); }
+            });
+            box.appendChild(card);
+          });
+        } catch (e) {
+          box.innerHTML = '<p class="text-sm text-[var(--accent)]">تعذر تحميل اللاعبين — تحقق من قواعد قاعدة البيانات.</p>';
+          handleDbError(e);
+        }
+      }
+      const loadPlayersBtn = $('btn-load-players');
+      if (loadPlayersBtn) loadPlayersBtn.addEventListener('click', loadPlayers);
+      document.querySelectorAll('[data-tab="players"]').forEach((b) => b.addEventListener('click', loadPlayers));
+
+</script>
 </body>
 </html>
