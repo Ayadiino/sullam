@@ -1,0 +1,1516 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>لوحة التحكم — سُلَّم | Ayadiino</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="./css/styles.css" />
+
+  <script>
+    (function () {
+      try {
+        const t = localStorage.getItem('sullam_theme');
+        if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <style>
+    .adm-input {
+      width: 100%;
+      background: var(--bg-paper);
+      color: var(--ink);
+      border: 1.8px solid var(--border);
+      border-radius: 10px;
+      padding: 0.52rem 0.75rem;
+      font-size: 0.875rem;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .adm-input:focus {
+      outline: none;
+      border-color: var(--accent-2);
+      box-shadow: 0 0 0 2px rgba(30, 78, 110, 0.2);
+    }
+    .adm-tab {
+      padding: 0.55rem 0.9rem;
+      font-size: 0.82rem;
+      white-space: nowrap;
+    }
+    .adm-tab.active {
+      background: var(--accent-2);
+      color: #FAF5EB;
+    }
+    .adm-tab:not(.active) {
+      background: var(--bg-card);
+      color: var(--ink);
+    }
+    .sugg-filter-btn {
+      padding: 0.35rem 0.75rem;
+      font-size: 0.75rem;
+    }
+    .sugg-filter-btn.active {
+      background: var(--ink);
+      color: var(--bg-paper);
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(2px);
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 1rem;
+      overflow-y: auto;
+    }
+    .modal-backdrop.hidden { display: none; }
+    .badge-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 0.18rem 0.55rem;
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      background: var(--bg-soft);
+      color: var(--ink-soft);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOP BAR -->
+  <header class="sticky top-0 z-30 border-b-2 border-[var(--border)] bg-[var(--bg-paper)]/95 backdrop-blur-sm">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 shrink-0">
+        <span class="w-10 h-10 rounded-xl border-2 border-[var(--border)] bg-[var(--bg-card)] shadow-[2px_2px_0_var(--shadow)] flex items-center justify-center shrink-0">
+          <svg viewBox="0 0 32 32" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 26c7-.4 15-.4 22 0" />
+            <path d="M7 26v-5h6v-5h6v-5h6v15" />
+            <path d="M19 6l3-3 3 3" stroke="var(--accent)" stroke-width="2" />
+            <line x1="22" y1="3" x2="22" y2="8.5" stroke="var(--accent)" stroke-width="2" />
+          </svg>
+        </span>
+        <div>
+          <div class="font-hand text-xl sm:text-2xl font-bold leading-tight">لوحة تحكم «سُلَّم»</div>
+          <div class="text-[11px] text-[var(--ink-muted)] leading-tight" id="header-user-email">تسجيل دخول المدير</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <a href="./index.html" class="sketch-btn btn-paper px-3 h-9 flex items-center text-xs" target="_blank" rel="noopener">عرض الموقع</a>
+        <button id="btn-theme" class="sketch-btn btn-paper w-9 h-9 flex items-center justify-center" title="تبديل الوضع الليلي والنهاري" aria-label="تبديل الوضع الليلي">
+          <svg id="icon-moon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg id="icon-sun" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+        </button>
+        <button id="btn-logout" class="hidden sketch-btn btn-red px-3 h-9 text-xs">خروج</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[120] pointer-events-none opacity-0 transition-opacity duration-200 sketch-card px-4 py-2 text-xs sm:text-sm font-bold"></div>
+
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 pt-7 pb-14">
+
+    <!-- ==================== LOGIN SCREEN ==================== -->
+    <section id="view-login" class="max-w-md mx-auto pt-6">
+      <div class="sketch-card p-6 sm:p-7">
+        <div class="washi-tape"></div>
+        <div class="text-center mb-5">
+          <span class="badge-pill mb-3">إدارة خاصة — محمية بقواعد Firebase</span>
+          <h1 class="font-hand text-3xl font-bold mb-1">دخول المدير</h1>
+          <p class="text-xs text-[var(--ink-muted)]">أدخل إيميل وكلمة مرور حساب المدير اللي أنشأته في Firebase.</p>
+        </div>
+
+        <form id="login-form" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold mb-1.5" for="login-email">البريد الإلكتروني</label>
+            <input id="login-email" type="email" dir="ltr" required autocomplete="email" placeholder="admin@example.com" class="adm-input" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1.5" for="login-password">كلمة المرور</label>
+            <input id="login-password" type="password" dir="ltr" required autocomplete="current-password" placeholder="••••••••" class="adm-input" />
+          </div>
+          <div id="login-error" class="hidden text-xs font-bold px-3 py-2 rounded-lg border-2 border-dashed border-[var(--accent)] text-[var(--accent)] bg-[var(--accent)]/10"></div>
+          <button id="btn-login-submit" type="submit" class="sketch-btn btn-blue w-full py-2.5 text-sm">تسجيل الدخول</button>
+        </form>
+
+        <div class="mt-5 pt-4 border-t border-dashed border-[var(--border)]/40 text-center">
+          <p class="text-[11px] text-[var(--ink-muted)]">المشروع المتصل: <span id="login-project-id" class="font-mono font-bold text-[var(--ink-soft)]">...</span></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== DASHBOARD ==================== -->
+    <section id="view-dash" class="hidden space-y-5">
+
+      <!-- Permission / error banner -->
+      <div id="db-alert" class="hidden sketch-card p-4 border-[var(--accent)] text-xs sm:text-sm leading-relaxed">
+        <div class="font-bold text-[var(--accent)] mb-1">تنبيه صلاحيات قاعدة البيانات</div>
+        <div id="db-alert-text" class="text-[var(--ink-soft)]"></div>
+      </div>
+
+      <!-- Empty DB First-Time Seed Banner -->
+      <div id="seed-banner" class="hidden sketch-card p-5 text-center sm:text-right flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div class="washi-tape"></div>
+        <div>
+          <h2 class="font-hand text-2xl font-bold text-[var(--accent-2)] mb-1">قاعدة البيانات فارغة حالياً — خطوة وحدة بس!</h2>
+          <p class="text-xs sm:text-sm text-[var(--ink-soft)]">اضغط الزر حتى نرفع بياناتك الحالية (الأقسام الـ 10، والأسئلة الفردية، وتحدي اليوم) من مجلد <code class="font-mono">data/</code> إلى Firebase مباشرة.</p>
+        </div>
+        <button id="btn-seed-now" class="sketch-btn btn-blue px-5 py-2.5 text-sm shrink-0">استيراد الأسئلة الآن</button>
+      </div>
+
+      <!-- Stats Strip -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="sketch-card p-3.5 text-center">
+          <div class="text-[11px] text-[var(--ink-muted)]">الأقسام</div>
+          <div id="stat-cats" class="font-hand text-3xl font-bold text-[var(--accent-2)]">0</div>
+        </div>
+        <div class="sketch-card p-3.5 text-center">
+          <div class="text-[11px] text-[var(--ink-muted)]">الأسئلة الفردية</div>
+          <div id="stat-qs" class="font-hand text-3xl font-bold text-[var(--sage)]">0</div>
+        </div>
+        <div class="sketch-card p-3.5 text-center">
+          <div class="text-[11px] text-[var(--ink-muted)]">تحدي اليوم</div>
+          <div id="stat-daily" class="font-hand text-3xl font-bold text-[var(--brass)]">0</div>
+        </div>
+        <div class="sketch-card p-3.5 text-center">
+          <div class="text-[11px] text-[var(--ink-muted)]">اقتراحات جديدة</div>
+          <div id="stat-sugg" class="font-hand text-3xl font-bold text-[var(--accent)]">0</div>
+        </div>
+      </div>
+
+      <!-- Tabs Bar -->
+      <div class="flex flex-wrap gap-2 items-center justify-between">
+        <div class="flex flex-wrap gap-2">
+          <button data-tab="questions" class="sketch-btn adm-tab active">الأسئلة الفردية</button>
+          <button data-tab="daily" class="sketch-btn adm-tab">تحدي اليوم</button>
+          <button data-tab="categories" class="sketch-btn adm-tab">الأقسام</button>
+          <button data-tab="suggestions" class="sketch-btn adm-tab inline-flex items-center gap-1.5">
+            <span>اقتراحات الجمهور</span>
+            <span id="tab-sugg-badge" class="hidden min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--accent)] text-[#FAF5EB] text-[10px] font-bold flex items-center justify-center">0</span>
+          </button>
+          <button data-tab="tools" class="sketch-btn adm-tab">أدوات ونسخ احتياطي</button>
+        </div>
+        <button id="btn-refresh" class="sketch-btn btn-paper px-3 py-1.5 text-xs">تحديث ↻</button>
+      </div>
+
+      <!-- TAB 1: SOLO QUESTIONS -->
+      <div id="tab-questions" class="tab-pane space-y-4">
+        <div class="sketch-card p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+          <div class="flex flex-col sm:flex-row gap-2.5 flex-1">
+            <select id="filter-cat" class="adm-input sm:w-48"></select>
+            <input id="filter-search" type="search" placeholder="ابحث بعنوان السؤال أو الكود..." class="adm-input flex-1" />
+          </div>
+          <button id="btn-add-question" class="sketch-btn btn-blue px-4 py-2 text-sm shrink-0">+ سؤال فردي جديد</button>
+        </div>
+        <div id="list-questions" class="space-y-3"></div>
+      </div>
+
+      <!-- TAB 2: DAILY QUESTIONS -->
+      <div id="tab-daily" class="tab-pane hidden space-y-4">
+        <div class="sketch-card p-4 flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
+          <div>
+            <div class="font-bold text-sm">أسئلة تحدي اليوم</div>
+            <div class="text-xs text-[var(--ink-muted)]">تاريخ اليوم بتوقيت بغداد: <span id="today-baghdad" class="font-mono font-bold text-[var(--ink)]"></span> — إذا حددت تاريخ لسؤال راح يظهر بذلك اليوم تلقائياً.</div>
+          </div>
+          <button id="btn-add-daily" class="sketch-btn btn-blue px-4 py-2 text-sm shrink-0">+ سؤال يومي جديد</button>
+        </div>
+        <div id="list-daily" class="space-y-3"></div>
+      </div>
+
+      <!-- TAB 3: CATEGORIES -->
+      <div id="tab-categories" class="tab-pane hidden space-y-4">
+        <div class="sketch-card p-4 flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-sm">إدارة الأقسام</div>
+            <div class="text-xs text-[var(--ink-muted)]">رتّب الأقسام أو عدّل أسماءها أو أضف قسماً جديداً.</div>
+          </div>
+          <button id="btn-add-cat" class="sketch-btn btn-blue px-4 py-2 text-sm shrink-0">+ قسم جديد</button>
+        </div>
+        <div id="list-categories" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </div>
+
+      <!-- TAB 4: SUGGESTIONS -->
+      <div id="tab-suggestions" class="tab-pane hidden space-y-4">
+        <div class="sketch-card p-4 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-sm">صندوق اقتراحات المتابعين</div>
+              <div class="text-xs text-[var(--ink-muted)] mt-0.5">أي اقتراح يوصلك من الموقع يظهر هنا مباشرة — أول ما تحوّله لسؤال وتحفظه، يتحوّل تلقائياً إلى «معتمد».</div>
+            </div>
+            <button id="btn-purge-rejected" class="hidden sketch-btn btn-paper px-3 py-1.5 text-xs text-[var(--accent)] shrink-0">مسح المرفوضة</button>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+            <div class="flex flex-wrap gap-1.5">
+              <button data-sugg-filter="new" class="sketch-btn btn-paper sugg-filter-btn active">جديدة (<span id="sugg-cnt-new">0</span>)</button>
+              <button data-sugg-filter="approved" class="sketch-btn btn-paper sugg-filter-btn">معتمدة (<span id="sugg-cnt-approved">0</span>)</button>
+              <button data-sugg-filter="rejected" class="sketch-btn btn-paper sugg-filter-btn">مرفوضة (<span id="sugg-cnt-rejected">0</span>)</button>
+              <button data-sugg-filter="all" class="sketch-btn btn-paper sugg-filter-btn">الكل (<span id="sugg-cnt-all">0</span>)</button>
+            </div>
+            <input id="sugg-search" type="search" placeholder="ابحث بالعنوان أو الاسم..." class="adm-input sm:w-56 text-xs" />
+          </div>
+        </div>
+        <div id="list-suggestions" class="space-y-3"></div>
+      </div>
+
+      <!-- TAB 5: TOOLS & BACKUP -->
+      <div id="tab-tools" class="tab-pane hidden space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="sketch-card p-5 space-y-3">
+            <h3 class="font-hand text-2xl font-bold">استيراد من ملفات data/</h3>
+            <p class="text-xs text-[var(--ink-soft)] leading-relaxed">يستورد الأقسام والأسئلة الموجودة في مجلد <code class="font-mono">data/</code> إلى Firebase. الخيار الأول يضيف الناقص فقط بدون ما يمس أي سؤال عدّلته.</p>
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-import-merge" class="sketch-btn btn-blue px-4 py-2 text-xs">إضافة الناقص فقط (آمن)</button>
+              <button id="btn-import-overwrite" class="sketch-btn btn-paper px-4 py-2 text-xs text-[var(--accent)]">استبدال الكل من data/</button>
+            </div>
+          </div>
+
+          <div class="sketch-card p-5 space-y-3">
+            <h3 class="font-hand text-2xl font-bold">نسخة احتياطية (Backup)</h3>
+            <p class="text-xs text-[var(--ink-soft)] leading-relaxed">نزّل نسخة كاملة من كل الأقسام والأسئلة والاقتراحات من Firebase بملف JSON واحد وحفظها بجهازك.</p>
+            <button id="btn-export-json" class="sketch-btn btn-paper px-4 py-2 text-xs">تحميل نسخة احتياطية JSON</button>
+          </div>
+        </div>
+
+        <div class="sketch-card p-5 space-y-2 text-xs">
+          <h3 class="font-hand text-2xl font-bold mb-1">بيانات الحساب والربط</h3>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[var(--ink-muted)]">Project ID:</span>
+            <code id="info-project" class="font-mono font-bold bg-[var(--bg-soft)] px-2 py-0.5 rounded"></code>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[var(--ink-muted)]">حساب المدير:</span>
+            <code id="info-email" class="font-mono font-bold bg-[var(--bg-soft)] px-2 py-0.5 rounded"></code>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[var(--ink-muted)]">Your UID (للتحقق من قواعد الأمان):</span>
+            <code id="info-uid" class="font-mono font-bold bg-[var(--bg-soft)] px-2 py-0.5 rounded break-all"></code>
+            <button id="btn-copy-uid" class="sketch-btn btn-paper px-2.5 py-1 text-[11px]">نسخ UID</button>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- ==================== MODAL: QUESTION EDITOR ==================== -->
+  <div id="modal-question" class="modal-backdrop hidden">
+    <div class="sketch-card max-w-3xl w-full p-5 sm:p-6 my-6">
+      <div class="flex items-center justify-between gap-2 mb-4 pb-2 border-b border-dashed border-[var(--border)]/40">
+        <h2 id="mq-heading" class="font-hand text-2xl sm:text-3xl font-bold">إضافة سؤال جديد</h2>
+        <button data-close="modal-question" class="sketch-btn btn-paper w-8 h-8 flex items-center justify-center text-sm">✕</button>
+      </div>
+
+      <div id="mq-sugg-banner" class="hidden mb-3 text-xs px-3 py-2 rounded-lg border-2 border-dashed border-[var(--sage)] text-[var(--sage)] bg-[var(--sage)]/10 font-bold"></div>
+
+      <form id="question-form" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-bold mb-1" for="mq-type">نوع السؤال</label>
+            <select id="mq-type" class="adm-input">
+              <option value="questions">سؤال فردي</option>
+              <option value="daily">تحدي اليوم</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1" for="mq-cat">القسم</label>
+            <select id="mq-cat" class="adm-input"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1" for="mq-id">كود السؤال (اختياري)</label>
+            <input id="mq-id" type="text" dir="ltr" placeholder="يتولّد تلقائياً" class="adm-input font-mono text-xs" />
+          </div>
+        </div>
+
+        <div id="mq-date-wrap" class="hidden">
+          <label class="block text-xs font-bold mb-1" for="mq-date">تاريخ الظهور بتوقيت بغداد (اختياري — اتركه فارغاً للدوران التلقائي)</label>
+          <input id="mq-date" type="date" dir="ltr" class="adm-input sm:w-56" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold mb-1" for="mq-title">عنوان السؤال *</label>
+          <input id="mq-title" type="text" required placeholder="مثال: أشهر 10 لاعبين عرب في التاريخ" class="adm-input font-semibold" />
+        </div>
+
+        <!-- Quick Bulk Paste Toggle -->
+        <div class="sketch-soft p-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold">تعبئة سريعة (لصق 10 سطور دفعة واحدة)</span>
+            <button id="btn-toggle-paste" type="button" class="sketch-btn btn-paper px-3 py-1 text-[11px]">فتح / إغلاق</button>
+          </div>
+          <div id="paste-box" class="hidden mt-2.5 space-y-2">
+            <p class="text-[11px] text-[var(--ink-muted)]">اكتب كل إجابة بسطر بالشكل: <code class="font-mono">الإجابة | مرادف1, مرادف2 | التلميح</code> (أو الاسم وحده).</p>
+            <textarea id="paste-textarea" rows="5" class="adm-input text-xs" placeholder="المسكوف | مسكوف | سمك مشوي عراقي&#10;الدولمة | دولمه | محاشي مشكلة"></textarea>
+            <button id="btn-apply-paste" type="button" class="sketch-btn btn-blue px-3.5 py-1.5 text-xs">تعبئة الخانات الـ 10</button>
+          </div>
+        </div>
+
+        <!-- 10 Items -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-xs font-bold">الإجابات العشرة (من #1 إلى #10) *</label>
+            <span class="text-[11px] text-[var(--ink-muted)]">المرادفات افصلها بفاصلة ( , )</span>
+          </div>
+          <div id="mq-items-container" class="space-y-2"></div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold mb-1" for="mq-pool">كلمات حقيقية إضافية خارج الـ 10 (اختياري — مفصولة بفاصلة)</label>
+          <textarea id="mq-pool" rows="2" class="adm-input text-xs" placeholder="مثال: مصر, العراق, فرنسا, تركيا"></textarea>
+        </div>
+
+        <div class="flex flex-wrap gap-2 pt-2 border-t border-dashed border-[var(--border)]/40">
+          <button id="btn-save-question" type="submit" class="sketch-btn btn-blue flex-1 py-2.5 text-sm">حفظ السؤال في Firebase</button>
+          <button type="button" data-close="modal-question" class="sketch-btn btn-paper px-5 py-2.5 text-sm">إلغاء</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CATEGORY EDITOR ==================== -->
+  <div id="modal-cat" class="modal-backdrop hidden">
+    <div class="sketch-card max-w-lg w-full p-5 sm:p-6 my-8">
+      <div class="flex items-center justify-between gap-2 mb-4 pb-2 border-b border-dashed border-[var(--border)]/40">
+        <h2 id="mc-heading" class="font-hand text-2xl font-bold">إضافة قسم جديد</h2>
+        <button data-close="modal-cat" class="sketch-btn btn-paper w-8 h-8 flex items-center justify-center text-sm">✕</button>
+      </div>
+
+      <form id="cat-form" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold mb-1" for="mc-name">اسم القسم *</label>
+            <input id="mc-name" type="text" required placeholder="مثال: رياضة" class="adm-input" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1" for="mc-id">كود القسم بالإنجليزي (ID)</label>
+            <input id="mc-id" type="text" dir="ltr" placeholder="sports" class="adm-input font-mono text-xs" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold mb-1" for="mc-color">اللون</label>
+            <select id="mc-color" class="adm-input">
+              <option value="var(--accent-2)">أزرق حبر</option>
+              <option value="var(--accent)">أحمر طيني</option>
+              <option value="var(--sage)">أخضر هادئ</option>
+              <option value="var(--brass)">ذهبي نحاسي</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1" for="mc-order">الترتيب</label>
+            <input id="mc-order" type="number" min="1" max="999" value="11" class="adm-input" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold mb-1" for="mc-icon-preset">اختر أيقونة جاهزة</label>
+          <select id="mc-icon-preset" class="adm-input">
+            <option value='<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>'>علامة استفهام (عام)</option>
+            <option value='<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>'>نجمة (مميز / رياضة / أنمي)</option>
+            <option value='<circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/><line x1="2" y1="12" x2="22" y2="12"/>'>كرة أرضية (دول / جغرافيا)</option>
+            <option value='<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'>كتاب (ثقافة / أدب / دين)</option>
+            <option value='<path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/>'>كوب (أكل / مشروبات)</option>
+            <option value='<rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/>'>فيلم (سينما / مسلسلات)</option>
+            <option value='<rect x="2" y="6" width="20" height="12" rx="6"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="15" y1="13" x2="15.01" y2="13"/>'>يد تحكم (ألعاب)</option>
+            <option value='<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>'>كأس (بطولات / رياضة)</option>
+          </select>
+        </div>
+
+        <div class="flex gap-2 pt-2 border-t border-dashed border-[var(--border)]/40">
+          <button type="submit" class="sketch-btn btn-blue flex-1 py-2.5 text-sm">حفظ القسم</button>
+          <button type="button" data-close="modal-cat" class="sketch-btn btn-paper px-5 py-2.5 text-sm">إلغاء</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Firebase Config (same file used by index.html) -->
+  <script src="./js/config.js"></script>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const $ = (id) => document.getElementById(id);
+      const fb = (window.SullamConfig && window.SullamConfig.firebase) || {};
+      const API_KEY = fb.apiKey || '';
+      const DB_URL = String(fb.databaseURL || '').replace(/\/+$/, '');
+      const SESSION_KEY = 'sullam_admin_session';
+
+      const state = {
+        session: null,
+        categories: {},
+        questions: {},
+        daily: {},
+        suggestions: {},
+        editingQuestion: null,     // { target, id } or null
+        pendingSuggestionId: null, // suggestion being converted to a question
+        editingCatId: null,
+        activeTab: 'questions',
+        suggFilter: 'new',         // 'new' | 'approved' | 'rejected' | 'all'
+      };
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function toast(msg) {
+        const el = $('toast');
+        el.textContent = msg;
+        el.style.opacity = '1';
+        clearTimeout(el._t);
+        el._t = setTimeout(() => { el.style.opacity = '0'; }, 2800);
+      }
+
+      function getBaghdadDate() {
+        const b = new Date(Date.now() + 3 * 3600 * 1000);
+        return `${b.getUTCFullYear()}-${String(b.getUTCMonth() + 1).padStart(2, '0')}-${String(b.getUTCDate()).padStart(2, '0')}`;
+      }
+
+      function formatBaghdadTimestamp(ts) {
+        if (!ts || isNaN(Number(ts))) return '';
+        const b = new Date(Number(ts) + 3 * 3600 * 1000);
+        const y = b.getUTCFullYear();
+        const m = String(b.getUTCMonth() + 1).padStart(2, '0');
+        const d = String(b.getUTCDate()).padStart(2, '0');
+        const hh = String(b.getUTCHours()).padStart(2, '0');
+        const mm = String(b.getUTCMinutes()).padStart(2, '0');
+        return `${y}-${m}-${d} ${hh}:${mm}`;
+      }
+
+      function safeKey(raw, prefix) {
+        const cleaned = String(raw || '').trim().toLowerCase()
+          .replace(/[^a-z0-9_-]/g, '');
+        if (cleaned) return cleaned;
+        return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+      }
+
+      function splitCsv(text) {
+        return String(text || '')
+          .split(/[,،]+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+
+      function toSuggestionItems(s) {
+        if (!s) return [];
+        if (Array.isArray(s.items)) {
+          return s.items.map((x) => (typeof x === 'string' ? x : (x && x.name) || '')).map((v) => String(v).trim()).filter(Boolean);
+        }
+        if (s.items && typeof s.items === 'object') {
+          return Object.keys(s.items)
+            .sort((a, b) => Number(a) - Number(b))
+            .map((k) => {
+              const x = s.items[k];
+              return typeof x === 'string' ? x : (x && x.name) || '';
+            })
+            .map((v) => String(v).trim())
+            .filter(Boolean);
+        }
+        if (s.answers) {
+          return String(s.answers)
+            .split(/[\r\n,،]+/)
+            .map((v) => v.replace(/^\s*(?:\d+[\.\-\)\:]\s*|[-•*]\s*)/, '').trim())
+            .filter(Boolean)
+            .slice(0, 10);
+        }
+        return [];
+      }
+
+      function getSuggStatus(s) {
+        const st = s && s.status;
+        if (st === 'approved' || st === 'rejected' || st === 'new') return st;
+        return 'new';
+      }
+
+      function normalizeMap(raw) {
+        const out = {};
+        if (!raw) return out;
+        if (Array.isArray(raw)) {
+          raw.forEach((v, i) => {
+            if (v && typeof v === 'object') {
+              const key = String(v.id || `item_${i + 1}`);
+              out[key] = { ...v, id: key };
+            }
+          });
+        } else if (typeof raw === 'object') {
+          Object.entries(raw).forEach(([k, v]) => {
+            if (v && typeof v === 'object') {
+              out[k] = { ...v, id: String(v.id || k) };
+            }
+          });
+        }
+        return out;
+      }
+
+      /* -------------------------------------------------------------------
+         THEME
+         ------------------------------------------------------------------- */
+      function syncThemeIcons() {
+        const d = document.documentElement.classList.contains('dark');
+        $('icon-moon').classList.toggle('hidden', d);
+        $('icon-sun').classList.toggle('hidden', !d);
+      }
+      $('btn-theme').addEventListener('click', () => {
+        const d = document.documentElement.classList.toggle('dark');
+        try { localStorage.setItem('sullam_theme', d ? 'dark' : 'light'); } catch (e) {}
+        syncThemeIcons();
+      });
+      syncThemeIcons();
+
+      /* -------------------------------------------------------------------
+         FIREBASE AUTH (REST API)
+         ------------------------------------------------------------------- */
+      function loadSession() {
+        try {
+          const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+          if (s && s.refreshToken && s.email) return s;
+        } catch (e) {}
+        return null;
+      }
+
+      function saveSession(s) {
+        state.session = s;
+        try {
+          if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+          else localStorage.removeItem(SESSION_KEY);
+        } catch (e) {}
+      }
+
+      function mapAuthError(code) {
+        const c = String(code || '').split(' ')[0];
+        const map = {
+          INVALID_LOGIN_CREDENTIALS: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+          EMAIL_NOT_FOUND: 'هذا البريد غير مسجّل في Firebase.',
+          INVALID_PASSWORD: 'كلمة المرور غير صحيحة.',
+          USER_DISABLED: 'تم تعطيل هذا الحساب.',
+          TOO_MANY_ATTEMPTS_TRY_LATER: 'محاولات كثيرة متتالية — انتظر دقائق ثم حاول مجدداً.',
+          INVALID_EMAIL: 'صيغة البريد الإلكتروني غير صحيحة.',
+          OPERATION_NOT_ALLOWED: 'تأكد من تفعيل Email/Password في Firebase Authentication.',
+        };
+        return map[c] || `تعذر تسجيل الدخول (${c || 'خطأ غير معروف'}).`;
+      }
+
+      async function signIn(email, password) {
+        const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(API_KEY)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password, returnSecureToken: true }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(mapAuthError(data && data.error && data.error.message));
+        }
+        const sess = {
+          idToken: data.idToken,
+          refreshToken: data.refreshToken,
+          expiresAt: Date.now() + (Number(data.expiresIn) || 3600) * 1000,
+          email: data.email,
+          uid: data.localId,
+        };
+        saveSession(sess);
+        return sess;
+      }
+
+      async function getValidToken() {
+        if (!state.session) throw new Error('NOT_SIGNED_IN');
+        if (state.session.expiresAt - Date.now() > 120000 && state.session.idToken) {
+          return state.session.idToken;
+        }
+        const body = `grant_type=refresh_token&refresh_token=${encodeURIComponent(state.session.refreshToken)}`;
+        const res = await fetch(`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(API_KEY)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body,
+        });
+        const data = await res.json();
+        if (!res.ok || !data.id_token) {
+          saveSession(null);
+          showLogin();
+          throw new Error('انتهت الجلسة — سجّل الدخول مجدداً');
+        }
+        saveSession({
+          ...state.session,
+          idToken: data.id_token,
+          refreshToken: data.refresh_token || state.session.refreshToken,
+          expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000,
+          uid: data.user_id || state.session.uid,
+        });
+        return state.session.idToken;
+      }
+
+      /* -------------------------------------------------------------------
+         FIREBASE RTDB (REST API)
+         ------------------------------------------------------------------- */
+      async function dbRequest(path, method = 'GET', body = undefined) {
+        const token = await getValidToken();
+        const url = `${DB_URL}/${path}.json?auth=${encodeURIComponent(token)}`;
+        const opts = { method, headers: {} };
+        if (body !== undefined) {
+          opts.headers['Content-Type'] = 'application/json';
+          opts.body = JSON.stringify(body);
+        }
+        const res = await fetch(url, opts);
+        const text = await res.text();
+        let data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
+
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403) {
+            const err = new Error('PERMISSION_DENIED');
+            err.status = res.status;
+            throw err;
+          }
+          throw new Error((data && data.error) || `HTTP ${res.status}`);
+        }
+        return data;
+      }
+
+      function showDbAlert(msg) {
+        $('db-alert-text').innerHTML = msg;
+        $('db-alert').classList.remove('hidden');
+      }
+
+      function clearDbAlert() {
+        $('db-alert').classList.add('hidden');
+      }
+
+      function handleDbError(err) {
+        console.error(err);
+        if (err && err.message === 'PERMISSION_DENIED') {
+          const uid = state.session ? escapeHtml(state.session.uid) : '';
+          showDbAlert(`Firebase رفض الوصول! تأكد إنك حطيت الـ UID هذا بالضبط داخل تبويب <strong>Rules</strong> وضغطت <strong>Publish</strong>:<br><code class="font-mono font-bold bg-[var(--bg-soft)] px-2 py-0.5 rounded inline-block mt-1">${uid}</code>`);
+          toast('مرفوض من قواعد الأمان (تحقق من الـ UID)');
+        } else {
+          toast(`خطأ: ${err.message || 'تعذر الاتصال'}`);
+        }
+      }
+
+      /* -------------------------------------------------------------------
+         LOAD ALL DATA
+         ------------------------------------------------------------------- */
+      async function refreshAll() {
+        clearDbAlert();
+        let suggPermDenied = false;
+        try {
+          const [cats, qs, daily] = await Promise.all([
+            dbRequest('categories', 'GET'),
+            dbRequest('questions', 'GET'),
+            dbRequest('daily', 'GET'),
+          ]);
+          state.categories = normalizeMap(cats);
+          state.questions = normalizeMap(qs);
+          state.daily = normalizeMap(daily);
+
+          try {
+            const sugg = await dbRequest('suggestions', 'GET');
+            state.suggestions = normalizeMap(sugg);
+          } catch (e) {
+            state.suggestions = {};
+            if (e.message === 'PERMISSION_DENIED') suggPermDenied = true;
+          }
+
+          if (suggPermDenied) {
+            handleDbError({ message: 'PERMISSION_DENIED' });
+          }
+
+          const isEmpty = !Object.keys(state.categories).length &&
+            !Object.keys(state.questions).length &&
+            !Object.keys(state.daily).length;
+          $('seed-banner').classList.toggle('hidden', !isEmpty);
+
+          renderDashboard();
+        } catch (err) {
+          handleDbError(err);
+        }
+      }
+
+      /* -------------------------------------------------------------------
+         UI: LOGIN vs DASHBOARD
+         ------------------------------------------------------------------- */
+      function showLogin() {
+        $('view-login').classList.remove('hidden');
+        $('view-dash').classList.add('hidden');
+        $('btn-logout').classList.add('hidden');
+        $('header-user-email').textContent = 'تسجيل دخول المدير';
+      }
+
+      function showDashboard() {
+        $('view-login').classList.add('hidden');
+        $('view-dash').classList.remove('hidden');
+        $('btn-logout').classList.remove('hidden');
+        $('header-user-email').textContent = state.session.email;
+        $('info-project').textContent = fb.projectId || '-';
+        $('info-email').textContent = state.session.email;
+        $('info-uid').textContent = state.session.uid;
+        $('today-baghdad').textContent = getBaghdadDate();
+        refreshAll();
+      }
+
+      $('login-project-id').textContent = fb.projectId || 'غير مضبوط';
+
+      $('login-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errEl = $('login-error');
+        const btn = $('btn-login-submit');
+        errEl.classList.add('hidden');
+        btn.disabled = true;
+        btn.textContent = 'جارٍ الدخول...';
+        try {
+          await signIn($('login-email').value.trim(), $('login-password').value);
+          $('login-password').value = '';
+          showDashboard();
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'تسجيل الدخول';
+        }
+      });
+
+      $('btn-logout').addEventListener('click', () => {
+        saveSession(null);
+        showLogin();
+        toast('تم تسجيل الخروج');
+      });
+
+      /* -------------------------------------------------------------------
+         TABS
+         ------------------------------------------------------------------- */
+      function switchTab(name) {
+        state.activeTab = name;
+        document.querySelectorAll('[data-tab]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.tab === name);
+        });
+        ['questions', 'daily', 'categories', 'suggestions', 'tools'].forEach((t) => {
+          $(`tab-${t}`).classList.toggle('hidden', t !== name);
+        });
+      }
+      document.querySelectorAll('[data-tab]').forEach((b) => {
+        b.addEventListener('click', () => switchTab(b.dataset.tab));
+      });
+      $('btn-refresh').addEventListener('click', () => {
+        toast('جارٍ تحديث البيانات...');
+        refreshAll();
+      });
+
+      /* -------------------------------------------------------------------
+         RENDERING
+         ------------------------------------------------------------------- */
+      function getSortedCategories() {
+        return Object.values(state.categories).sort((a, b) => (Number(a.order) || 999) - (Number(b.order) || 999));
+      }
+
+      function populateCategorySelects() {
+        const cats = getSortedCategories();
+        const prevFilter = $('filter-cat').value || 'all';
+        $('filter-cat').innerHTML = '<option value="all">كل الأقسام</option>' +
+          cats.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+        $('filter-cat').value = prevFilter === 'all' || state.categories[prevFilter] ? prevFilter : 'all';
+
+        $('mq-cat').innerHTML = cats.length
+          ? cats.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')
+          : '<option value="gen">أسئلة عامة</option>';
+      }
+
+      function renderStats() {
+        const allSuggs = Object.values(state.suggestions);
+        const newCount = allSuggs.filter((s) => getSuggStatus(s) === 'new').length;
+        const appCount = allSuggs.filter((s) => getSuggStatus(s) === 'approved').length;
+        const rejCount = allSuggs.filter((s) => getSuggStatus(s) === 'rejected').length;
+
+        $('stat-cats').textContent = String(Object.keys(state.categories).length);
+        $('stat-qs').textContent = String(Object.keys(state.questions).length);
+        $('stat-daily').textContent = String(Object.keys(state.daily).length);
+        $('stat-sugg').textContent = String(newCount);
+
+        const badge = $('tab-sugg-badge');
+        badge.textContent = String(newCount);
+        badge.classList.toggle('hidden', newCount === 0);
+
+        $('sugg-cnt-new').textContent = String(newCount);
+        $('sugg-cnt-approved').textContent = String(appCount);
+        $('sugg-cnt-rejected').textContent = String(rejCount);
+        $('sugg-cnt-all').textContent = String(allSuggs.length);
+        $('btn-purge-rejected').classList.toggle('hidden', rejCount === 0);
+      }
+
+      function renderQuestionsList() {
+        const container = $('list-questions');
+        const catFilter = $('filter-cat').value || 'all';
+        const qSearch = ($('filter-search').value || '').trim().toLowerCase();
+
+        const items = Object.values(state.questions)
+          .filter((q) => catFilter === 'all' || q.category === catFilter)
+          .filter((q) => !qSearch || String(q.title || '').toLowerCase().includes(qSearch) || String(q.id || '').toLowerCase().includes(qSearch))
+          .sort((a, b) => String(a.category).localeCompare(String(b.category)) || String(a.id).localeCompare(String(b.id)));
+
+        if (!items.length) {
+          container.innerHTML = '<div class="sketch-soft p-6 text-center text-xs text-[var(--ink-muted)]">لا توجد أسئلة مطابقة حالياً.</div>';
+          return;
+        }
+
+        container.innerHTML = items.map((q) => {
+          const catName = (state.categories[q.category] && state.categories[q.category].name) || q.category || 'عام';
+          const count = Array.isArray(q.items) ? q.items.length : 0;
+          return `
+            <div class="sketch-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                  <span class="badge-pill">${escapeHtml(catName)}</span>
+                  <span class="font-mono text-[11px] text-[var(--ink-muted)]">${escapeHtml(q.id)}</span>
+                  <span class="text-[11px] font-bold ${count === 10 ? 'text-[var(--sage)]' : 'text-[var(--accent)]'}">${count}/10 إجابات</span>
+                </div>
+                <div class="font-bold text-sm sm:text-base truncate">${escapeHtml(q.title)}</div>
+              </div>
+              <div class="flex flex-wrap gap-1.5 shrink-0">
+                <button data-edit-q="${escapeHtml(q.id)}" data-target="questions" class="sketch-btn btn-paper px-3 py-1.5 text-xs">تعديل</button>
+                <button data-copy-daily="${escapeHtml(q.id)}" class="sketch-btn btn-paper px-3 py-1.5 text-xs">نسخ لليومي</button>
+                <button data-del-q="${escapeHtml(q.id)}" data-target="questions" class="sketch-btn btn-paper px-3 py-1.5 text-xs text-[var(--accent)]">حذف</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderDailyList() {
+        const container = $('list-daily');
+        const today = getBaghdadDate();
+        const items = Object.values(state.daily).sort((a, b) => {
+          if (a.date && b.date) return b.date.localeCompare(a.date);
+          if (a.date) return -1;
+          if (b.date) return 1;
+          return String(a.id).localeCompare(String(b.id));
+        });
+
+        if (!items.length) {
+          container.innerHTML = '<div class="sketch-soft p-6 text-center text-xs text-[var(--ink-muted)]">لا توجد أسئلة لتحدي اليوم بعد.</div>';
+          return;
+        }
+
+        container.innerHTML = items.map((q) => {
+          const isToday = q.date === today;
+          const catName = (state.categories[q.category] && state.categories[q.category].name) || q.category || 'عام';
+          const dateBadge = q.date
+            ? `<span class="badge-pill" style="${isToday ? 'background:var(--sage);color:#FAF5EB;border-color:var(--border);' : ''}">${isToday ? '★ يعرض اليوم — ' : 'مجدول: '}${escapeHtml(q.date)}</span>`
+            : '<span class="badge-pill">دوران تلقائي</span>';
+          return `
+            <div class="sketch-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                  ${dateBadge}
+                  <span class="badge-pill">${escapeHtml(catName)}</span>
+                  <span class="font-mono text-[11px] text-[var(--ink-muted)]">${escapeHtml(q.id)}</span>
+                </div>
+                <div class="font-bold text-sm sm:text-base truncate">${escapeHtml(q.title)}</div>
+              </div>
+              <div class="flex gap-1.5 shrink-0">
+                <button data-edit-q="${escapeHtml(q.id)}" data-target="daily" class="sketch-btn btn-paper px-3 py-1.5 text-xs">تعديل</button>
+                <button data-del-q="${escapeHtml(q.id)}" data-target="daily" class="sketch-btn btn-paper px-3 py-1.5 text-xs text-[var(--accent)]">حذف</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderCategoriesList() {
+        const container = $('list-categories');
+        const cats = getSortedCategories();
+        if (!cats.length) {
+          container.innerHTML = '<div class="sketch-soft p-6 text-center text-xs text-[var(--ink-muted)] col-span-full">لا توجد أقسام بعد.</div>';
+          return;
+        }
+        container.innerHTML = cats.map((c) => {
+          const count = Object.values(state.questions).filter((q) => q.category === c.id).length;
+          return `
+            <div class="sketch-card p-4 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl border-2 border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center shrink-0" style="color:${escapeHtml(c.color || 'var(--accent-2)')}">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${c.icon || '<circle cx="12" cy="12" r="9"/>'}</svg>
+                </div>
+                <div class="min-w-0">
+                  <div class="font-bold text-sm truncate">${escapeHtml(c.name)}</div>
+                  <div class="text-[11px] text-[var(--ink-muted)]"><span class="font-mono">${escapeHtml(c.id)}</span> • ${count} سؤال</div>
+                </div>
+              </div>
+              <div class="flex gap-1.5 shrink-0">
+                <button data-edit-cat="${escapeHtml(c.id)}" class="sketch-btn btn-paper px-3 py-1.5 text-xs">تعديل</button>
+                <button data-del-cat="${escapeHtml(c.id)}" class="sketch-btn btn-paper px-3 py-1.5 text-xs text-[var(--accent)]">حذف</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderSuggestionsList() {
+        const container = $('list-suggestions');
+        const qSearch = ($('sugg-search').value || '').trim().toLowerCase();
+        const filter = state.suggFilter;
+
+        document.querySelectorAll('[data-sugg-filter]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.suggFilter === filter);
+        });
+
+        const list = Object.values(state.suggestions)
+          .filter((s) => filter === 'all' || getSuggStatus(s) === filter)
+          .filter((s) => {
+            if (!qSearch) return true;
+            return String(s.title || '').toLowerCase().includes(qSearch) ||
+              String(s.author || '').toLowerCase().includes(qSearch) ||
+              String(s.answers || '').toLowerCase().includes(qSearch);
+          })
+          .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+
+        if (!list.length) {
+          const msgMap = {
+            new: 'ماكو اقتراحات جديدة حالياً.',
+            approved: 'ماكو اقتراحات معتمدة بعد.',
+            rejected: 'ماكو اقتراحات مرفوضة.',
+            all: 'صندوق الاقتراحات فاضي حالياً — أي اقتراح يرسله المتابعون من الموقع راح يظهر هنا.',
+          };
+          container.innerHTML = `<div class="sketch-soft p-6 text-center text-xs text-[var(--ink-muted)]">${msgMap[filter] || msgMap.all}</div>`;
+          return;
+        }
+
+        container.innerHTML = list.map((s) => {
+          const st = getSuggStatus(s);
+          const statusStyle = {
+            new: 'background:var(--accent-2);color:#FAF5EB;border-color:var(--border);',
+            approved: 'background:var(--sage);color:#FAF5EB;border-color:var(--border);',
+            rejected: 'background:var(--accent);color:#FAF5EB;border-color:var(--border);',
+          }[st];
+          const statusLabel = { new: 'جديد', approved: 'معتمد ✓', rejected: 'مرفوض' }[st];
+
+          const catName = s.category === 'new_cat'
+            ? 'قسم جديد مقترح'
+            : ((state.categories[s.category] && state.categories[s.category].name) || s.category || 'عام');
+
+          const modeLabel = s.mode === 'top10' ? 'قائمة 10' : 'إرسال سريع';
+          const author = s.author ? `بواسطة: ${escapeHtml(s.author)}` : 'بدون اسم';
+          const timeStr = formatBaghdadTimestamp(s.createdAt);
+          const itemsArr = toSuggestionItems(s);
+
+          const itemsHtml = itemsArr.length
+            ? `<div class="flex flex-wrap gap-1.5 pt-1">${itemsArr.map((it, idx) =>
+                `<span class="text-[11px] px-2 py-0.5 rounded-full border border-[var(--border)]/40 bg-[var(--bg-soft)]"><b class="text-[var(--accent-2)]">${idx + 1}.</b> ${escapeHtml(it)}</span>`
+              ).join('')}</div>`
+            : (s.answers ? `<div class="text-xs text-[var(--ink-soft)] whitespace-pre-line">${escapeHtml(s.answers)}</div>` : '<div class="text-[11px] text-[var(--ink-muted)]">فكرة عنوان فقط (بدون إجابات مكتوبة).</div>');
+
+          const convertedHtml = s.convertedQuestionId
+            ? `<span class="badge-pill font-mono">كود السؤال: ${escapeHtml(s.convertedQuestionId)}</span>`
+            : '';
+
+          const toggleBtn = st === 'rejected'
+            ? `<button data-status-sugg="${escapeHtml(s.id)}" data-status="new" class="sketch-btn btn-paper px-3 py-1 text-xs">إرجاع لجديد</button>`
+            : st === 'approved'
+              ? `<button data-status-sugg="${escapeHtml(s.id)}" data-status="new" class="sketch-btn btn-paper px-3 py-1 text-xs">إرجاع لجديد</button>`
+              : `<button data-status-sugg="${escapeHtml(s.id)}" data-status="rejected" class="sketch-btn btn-paper px-3 py-1 text-xs">رفض</button>`;
+
+          return `
+            <div class="sketch-card p-4 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="badge-pill" style="${statusStyle}">${statusLabel}</span>
+                  <span class="badge-pill">${escapeHtml(catName)}</span>
+                  <span class="badge-pill">${modeLabel}</span>
+                  <span class="badge-pill">${author}</span>
+                  ${timeStr ? `<span class="font-mono text-[10px] text-[var(--ink-muted)]">${escapeHtml(timeStr)}</span>` : ''}
+                  ${convertedHtml}
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <button data-use-sugg="${escapeHtml(s.id)}" class="sketch-btn btn-blue px-3 py-1 text-xs">تحويل إلى سؤال</button>
+                  ${toggleBtn}
+                  <button data-del-sugg="${escapeHtml(s.id)}" class="sketch-btn btn-paper px-3 py-1 text-xs text-[var(--accent)]">حذف</button>
+                </div>
+              </div>
+              <div class="font-bold text-sm sm:text-base">${escapeHtml(s.title || 'بدون عنوان')}</div>
+              ${itemsHtml}
+              ${s.note ? `<div class="text-[11px] text-[var(--ink-muted)] border-t border-dashed border-[var(--border)]/30 pt-2"><b>ملاحظة:</b> ${escapeHtml(s.note)}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderDashboard() {
+        renderStats();
+        populateCategorySelects();
+        renderQuestionsList();
+        renderDailyList();
+        renderCategoriesList();
+        renderSuggestionsList();
+      }
+
+      $('filter-cat').addEventListener('change', renderQuestionsList);
+      $('filter-search').addEventListener('input', renderQuestionsList);
+      $('sugg-search').addEventListener('input', renderSuggestionsList);
+
+      /* -------------------------------------------------------------------
+         QUESTION MODAL
+         ------------------------------------------------------------------- */
+      function buildItemRows(items = []) {
+        const container = $('mq-items-container');
+        container.innerHTML = '';
+        for (let i = 0; i < 10; i++) {
+          const it = items[i] || {};
+          const pts = i === 0 ? '+30' : i === 1 ? '+20' : '+10';
+          const aliasesStr = Array.isArray(it.aliases) ? it.aliases.join(', ') : (it.aliases || '');
+          const row = document.createElement('div');
+          row.className = 'grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 rounded-lg bg-[var(--bg-soft)]/70 border border-[var(--border)]/30';
+          row.innerHTML = `
+            <div class="sm:col-span-1 flex items-center gap-1.5 font-hand font-bold text-sm">
+              <span class="w-6 h-6 rounded border border-[var(--border)] bg-[var(--bg-card)] flex items-center justify-center">${i + 1}</span>
+              <span class="text-[10px] text-[var(--ink-muted)] sm:hidden">${pts}</span>
+            </div>
+            <input type="text" data-row="${i}" data-field="name" required placeholder="الإجابة #${i + 1} (${pts})" value="${escapeHtml(it.name || '')}" class="adm-input sm:col-span-4 text-xs font-semibold" />
+            <input type="text" data-row="${i}" data-field="aliases" placeholder="مرادفات (اختياري)" value="${escapeHtml(aliasesStr)}" class="adm-input sm:col-span-3 text-xs" />
+            <input type="text" data-row="${i}" data-field="fact" placeholder="تلميح / معلومة" value="${escapeHtml(it.fact || '')}" class="adm-input sm:col-span-4 text-xs" />
+          `;
+          container.appendChild(row);
+        }
+      }
+
+      function syncMqTypeUI() {
+        $('mq-date-wrap').classList.toggle('hidden', $('mq-type').value !== 'daily');
+      }
+      $('mq-type').addEventListener('change', syncMqTypeUI);
+
+      function openQuestionModal(target, existingQ = null, fromSuggestion = null) {
+        state.editingQuestion = existingQ && existingQ.id ? { target, id: existingQ.id } : null;
+        state.pendingSuggestionId = fromSuggestion ? fromSuggestion.id : null;
+
+        const banner = $('mq-sugg-banner');
+        if (fromSuggestion) {
+          const who = fromSuggestion.author ? `من «${fromSuggestion.author}»` : 'من متابع';
+          banner.textContent = `تحويل اقتراح ${who} — عند الحفظ راح يتحوّل الاقتراح تلقائياً إلى «معتمد ✓».`;
+          banner.classList.remove('hidden');
+        } else {
+          banner.classList.add('hidden');
+        }
+
+        $('mq-heading').textContent = state.editingQuestion
+          ? (target === 'daily' ? 'تعديل سؤال تحدي اليوم' : 'تعديل السؤال الفردي')
+          : (target === 'daily' ? 'إضافة سؤال تحدي اليوم' : 'إضافة سؤال فردي جديد');
+
+        $('mq-type').value = target;
+        $('mq-type').disabled = Boolean(state.editingQuestion);
+        syncMqTypeUI();
+
+        $('mq-cat').value = (existingQ && existingQ.category && state.categories[existingQ.category])
+          ? existingQ.category
+          : ($('mq-cat').options[0] ? $('mq-cat').options[0].value : 'gen');
+
+        $('mq-id').value = state.editingQuestion ? existingQ.id : '';
+        $('mq-id').disabled = Boolean(state.editingQuestion);
+        $('mq-title').value = existingQ ? (existingQ.title || '') : '';
+        $('mq-date').value = existingQ ? (existingQ.date || '') : '';
+        $('mq-pool').value = existingQ && Array.isArray(existingQ.validPool) ? existingQ.validPool.join(', ') : '';
+        $('paste-box').classList.add('hidden');
+        $('paste-textarea').value = '';
+
+        buildItemRows(existingQ && Array.isArray(existingQ.items) ? existingQ.items : []);
+        $('modal-question').classList.remove('hidden');
+      }
+
+      $('btn-add-question').addEventListener('click', () => openQuestionModal('questions', null));
+      $('btn-add-daily').addEventListener('click', () => openQuestionModal('daily', null));
+
+      $('btn-toggle-paste').addEventListener('click', () => {
+        $('paste-box').classList.toggle('hidden');
+      });
+
+      $('btn-apply-paste').addEventListener('click', () => {
+        const lines = $('paste-textarea').value
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .slice(0, 10);
+        if (!lines.length) { toast('الصق سطراً واحداً على الأقل'); return; }
+        lines.forEach((line, i) => {
+          const parts = line.split('|').map((p) => p.trim());
+          const nameEl = document.querySelector(`[data-row="${i}"][data-field="name"]`);
+          const aliasEl = document.querySelector(`[data-row="${i}"][data-field="aliases"]`);
+          const factEl = document.querySelector(`[data-row="${i}"][data-field="fact"]`);
+          if (nameEl && parts[0]) nameEl.value = parts[0];
+          if (aliasEl && parts[1] !== undefined) aliasEl.value = parts[1];
+          if (factEl && parts[2] !== undefined) factEl.value = parts[2];
+        });
+        toast(`تم تعبئة ${lines.length} خانات`);
+      });
+
+      $('question-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const target = state.editingQuestion ? state.editingQuestion.target : $('mq-type').value;
+        const prefix = target === 'daily' ? 'd' : safeKey($('mq-cat').value, 'q').slice(0, 4);
+        const id = state.editingQuestion
+          ? state.editingQuestion.id
+          : safeKey($('mq-id').value, prefix);
+
+        const title = $('mq-title').value.trim();
+        if (!title) { toast('اكتب عنوان السؤال'); return; }
+
+        const items = [];
+        for (let i = 0; i < 10; i++) {
+          const name = document.querySelector(`[data-row="${i}"][data-field="name"]`).value.trim();
+          const aliases = splitCsv(document.querySelector(`[data-row="${i}"][data-field="aliases"]`).value);
+          const fact = document.querySelector(`[data-row="${i}"][data-field="fact"]`).value.trim();
+          if (!name) {
+            toast(`املأ الإجابة رقم #${i + 1}`);
+            return;
+          }
+          items.push({ rank: i + 1, name, aliases, fact });
+        }
+
+        const payload = {
+          id,
+          category: $('mq-cat').value || 'gen',
+          title,
+          items,
+          validPool: splitCsv($('mq-pool').value),
+        };
+        if (target === 'daily' && $('mq-date').value) {
+          payload.date = $('mq-date').value;
+        }
+
+        const btn = $('btn-save-question');
+        btn.disabled = true;
+        btn.textContent = 'جارٍ الحفظ...';
+        try {
+          await dbRequest(`${target}/${encodeURIComponent(id)}`, 'PUT', payload);
+          state[target][id] = payload;
+
+          // Auto-mark originating suggestion as approved
+          if (state.pendingSuggestionId && state.suggestions[state.pendingSuggestionId]) {
+            const sid = state.pendingSuggestionId;
+            const patch = {
+              status: 'approved',
+              convertedQuestionId: id,
+              reviewedAt: { '.sv': 'timestamp' },
+            };
+            try {
+              await dbRequest(`suggestions/${encodeURIComponent(sid)}`, 'PATCH', patch);
+              state.suggestions[sid] = { ...state.suggestions[sid], ...patch, reviewedAt: Date.now() };
+            } catch (sErr) {
+              console.warn('Could not update suggestion status:', sErr);
+            }
+            state.pendingSuggestionId = null;
+          }
+
+          $('modal-question').classList.add('hidden');
+          renderDashboard();
+          toast('تم حفظ السؤال ونشره فوراً على الموقع ✓');
+        } catch (err) {
+          handleDbError(err);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'حفظ السؤال في Firebase';
+        }
+      });
+
+      /* -------------------------------------------------------------------
+         CATEGORY MODAL
+         ------------------------------------------------------------------- */
+      function openCategoryModal(existing = null) {
+        state.editingCatId = existing ? existing.id : null;
+        $('mc-heading').textContent = existing ? 'تعديل القسم' : 'إضافة قسم جديد';
+        $('mc-name').value = existing ? existing.name : '';
+        $('mc-id').value = existing ? existing.id : '';
+        $('mc-id').disabled = Boolean(existing);
+        $('mc-color').value = (existing && existing.color) || 'var(--accent-2)';
+        $('mc-order').value = (existing && existing.order) || (Object.keys(state.categories).length + 1);
+        if (existing && existing.icon) {
+          const match = [...$('mc-icon-preset').options].find((o) => o.value === existing.icon);
+          if (match) $('mc-icon-preset').value = match.value;
+        }
+        $('modal-cat').classList.remove('hidden');
+      }
+
+      $('btn-add-cat').addEventListener('click', () => openCategoryModal(null));
+
+      $('cat-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = $('mc-name').value.trim();
+        if (!name) return;
+        const id = state.editingCatId || safeKey($('mc-id').value, 'cat');
+        const payload = {
+          id,
+          name,
+          color: $('mc-color').value,
+          icon: $('mc-icon-preset').value,
+          order: Number($('mc-order').value) || 99,
+        };
+        try {
+          await dbRequest(`categories/${encodeURIComponent(id)}`, 'PUT', payload);
+          state.categories[id] = payload;
+          $('modal-cat').classList.add('hidden');
+          renderDashboard();
+          toast('تم حفظ القسم ✓');
+        } catch (err) {
+          handleDbError(err);
+        }
+      });
+
+      /* -------------------------------------------------------------------
+         PURGE REJECTED SUGGESTIONS
+         ------------------------------------------------------------------- */
+      $('btn-purge-rejected').addEventListener('click', async () => {
+        const rejIds = Object.values(state.suggestions)
+          .filter((s) => getSuggStatus(s) === 'rejected')
+          .map((s) => s.id);
+        if (!rejIds.length) return;
+        if (!confirm(`متأكد تريد حذف كل الاقتراحات المرفوضة (${rejIds.length}) نهائياً؟`)) return;
+        try {
+          const patch = {};
+          rejIds.forEach((id) => { patch[id] = null; });
+          await dbRequest('suggestions', 'PATCH', patch);
+          rejIds.forEach((id) => { delete state.suggestions[id]; });
+          renderDashboard();
+          toast(`تم مسح ${rejIds.length} اقتراح مرفوض`);
+        } catch (err) {
+          handleDbError(err);
+        }
+      });
+
+      /* -------------------------------------------------------------------
+         DELEGATED LIST ACTIONS (EDIT / DELETE / COPY / SUGGESTIONS)
+         ------------------------------------------------------------------- */
+      document.addEventListener('click', async (e) => {
+        const closeId = e.target.closest('[data-close]')?.dataset.close;
+        if (closeId) {
+          $(closeId).classList.add('hidden');
+          if (closeId === 'modal-question') state.pendingSuggestionId = null;
+          return;
+        }
+
+        const suggFilterBtn = e.target.closest('[data-sugg-filter]');
+        if (suggFilterBtn) {
+          state.suggFilter = suggFilterBtn.dataset.suggFilter;
+          renderSuggestionsList();
+          return;
+        }
+
+        const editQ = e.target.closest('[data-edit-q]');
+        if (editQ) {
+          const target = editQ.dataset.target;
+          const q = state[target][editQ.dataset.editQ];
+          if (q) openQuestionModal(target, q, null);
+          return;
+        }
+
+        const copyDaily = e.target.closest('[data-copy-daily]');
+        if (copyDaily) {
+          const q = state.questions[copyDaily.dataset.copyDaily];
+          if (q) openQuestionModal('daily', { ...q, id: '', date: '' }, null);
+          return;
+        }
+
+        const delQ = e.target.closest('[data-del-q]');
+        if (delQ) {
+          const target = delQ.dataset.target;
+          const id = delQ.dataset.delQ;
+          const q = state[target][id];
+          if (!q || !confirm(`متأكد تريد حذف السؤال: "${q.title}"؟`)) return;
+          try {
+            await dbRequest(`${target}/${encodeURIComponent(id)}`, 'DELETE');
+            delete state[target][id];
+            renderDashboard();
+            toast('تم حذف السؤال');
+          } catch (err) { handleDbError(err); }
+          return;
+        }
+
+        const editCat = e.target.closest('[data-edit-cat]');
+        if (editCat) {
+          const c = state.categories[editCat.dataset.editCat];
+          if (c) openCategoryModal(c);
+          return;
+        }
+
+        const delCat = e.target.closest('[data-del-cat]');
+        if (delCat) {
+          const id = delCat.dataset.delCat;
+          const c = state.categories[id];
+          const used = Object.values(state.questions).filter((q) => q.category === id).length;
+          if (!c) return;
+          const msg = used > 0
+            ? `تنبيه: القسم "${c.name}" مرتبط بـ ${used} سؤال! متأكد تريد حذفه؟`
+            : `متأكد تريد حذف القسم "${c.name}"؟`;
+          if (!confirm(msg)) return;
+          try {
+            await dbRequest(`categories/${encodeURIComponent(id)}`, 'DELETE');
+            delete state.categories[id];
+            renderDashboard();
+            toast('تم حذف القسم');
+          } catch (err) { handleDbError(err); }
+          return;
+        }
+
+        const useSugg = e.target.closest('[data-use-sugg]');
+        if (useSugg) {
+          const s = state.suggestions[useSugg.dataset.useSugg];
+          if (!s) return;
+          const mappedItems = toSuggestionItems(s).map((name, idx) => ({
+            rank: idx + 1,
+            name,
+            aliases: [],
+            fact: '',
+          }));
+          openQuestionModal('questions', {
+            id: '',
+            category: s.category && state.categories[s.category] ? s.category : 'gen',
+            title: s.title || '',
+            items: mappedItems,
+            validPool: [],
+          }, s);
+          return;
+        }
+
+        const statusBtn = e.target.closest('[data-status-sugg]');
+        if (statusBtn) {
+          const id = statusBtn.dataset.statusSugg;
+          const nextStatus = statusBtn.dataset.status;
+          if (!state.suggestions[id]) return;
+          try {
+            const patch = { status: nextStatus, reviewedAt: { '.sv': 'timestamp' } };
+            await dbRequest(`suggestions/${encodeURIComponent(id)}`, 'PATCH', patch);
+            state.suggestions[id] = { ...state.suggestions[id], status: nextStatus, reviewedAt: Date.now() };
+            renderDashboard();
+            toast(nextStatus === 'rejected' ? 'تم رفض الاقتراح' : 'تم إرجاع الاقتراح إلى الجديدة');
+          } catch (err) { handleDbError(err); }
+          return;
+        }
+
+        const delSugg = e.target.closest('[data-del-sugg]');
+        if (delSugg) {
+          const id = delSugg.dataset.delSugg;
+          if (!confirm('حذف هذا الاقتراح نهائياً؟')) return;
+          try {
+            await dbRequest(`suggestions/${encodeURIComponent(id)}`, 'DELETE');
+            delete state.suggestions[id];
+            renderDashboard();
+            toast('تم حذف الاقتراح');
+          } catch (err) { handleDbError(err); }
+        }
+      });
+
+      /* -------------------------------------------------------------------
+         SEED / IMPORT FROM ./data/*.json & EXPORT BACKUP
+         ------------------------------------------------------------------- */
+      async function importFromLocalData(overwrite = false) {
+        try {
+          const [catRes, qRes, dRes] = await Promise.all([
+            fetch('./data/categories.json', { cache: 'no-store' }),
+            fetch('./data/questions.json', { cache: 'no-store' }),
+            fetch('./data/daily.json', { cache: 'no-store' }),
+          ]);
+          if (!catRes.ok || !qRes.ok || !dRes.ok) {
+            throw new Error('تعذر قراءة ملفات data/ (تأكد إنك فاتح الصفحة من رابط الموقع)');
+          }
+          const [catsArr, qsArr, dailyArr] = await Promise.all([catRes.json(), qRes.json(), dRes.json()]);
+
+          const catPatch = {};
+          catsArr.forEach((c, idx) => {
+            if (!c || !c.id) return;
+            if (overwrite || !state.categories[c.id]) {
+              catPatch[c.id] = { ...c, order: typeof c.order === 'number' ? c.order : idx + 1 };
+            }
+          });
+
+          const qPatch = {};
+          qsArr.forEach((q) => {
+            if (!q || !q.id) return;
+            if (overwrite || !state.questions[q.id]) qPatch[q.id] = q;
+          });
+
+          const dPatch = {};
+          dailyArr.forEach((d) => {
+            if (!d || !d.id) return;
+            if (overwrite || !state.daily[d.id]) dPatch[d.id] = d;
+          });
+
+          const ops = [];
+          if (Object.keys(catPatch).length) ops.push(dbRequest('categories', 'PATCH', catPatch));
+          if (Object.keys(qPatch).length) ops.push(dbRequest('questions', 'PATCH', qPatch));
+          if (Object.keys(dPatch).length) ops.push(dbRequest('daily', 'PATCH', dPatch));
+
+          if (!ops.length) {
+            toast('كل أسئلة data/ موجودة مسبقاً في Firebase ✓');
+            return;
+          }
+          await Promise.all(ops);
+          toast(`تم الاستيراد: ${Object.keys(catPatch).length} قسم، ${Object.keys(qPatch).length} سؤال، ${Object.keys(dPatch).length} يومي`);
+          await refreshAll();
+        } catch (err) {
+          handleDbError(err);
+        }
+      }
+
+      $('btn-seed-now').addEventListener('click', () => importFromLocalData(false));
+      $('btn-import-merge').addEventListener('click', () => importFromLocalData(false));
+      $('btn-import-overwrite').addEventListener('click', () => {
+        if (confirm('تحذير: راح يستبدل أي سؤال يحمل نفس الكود بنسخته الأصلية داخل data/. متأكد؟')) {
+          importFromLocalData(true);
+        }
+      });
+
+      $('btn-export-json').addEventListener('click', () => {
+        const snapshot = {
+          exportedAt: new Date().toISOString(),
+          categories: state.categories,
+          questions: state.questions,
+          daily: state.daily,
+          suggestions: state.suggestions,
+        };
+        const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `sullam-backup-${getBaghdadDate()}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        toast('تم تحميل النسخة الاحتياطية');
+      });
+
+      $('btn-copy-uid').addEventListener('click', () => {
+        const uid = (state.session && state.session.uid) || '';
+        if (!uid) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(uid).then(() => toast('تم نسخ UID')).catch(() => toast(uid));
+        } else {
+          toast(uid);
+        }
+      });
+
+      /* -------------------------------------------------------------------
+         BOOT
+         ------------------------------------------------------------------- */
+      const saved = loadSession();
+      if (saved) {
+        state.session = saved;
+        showDashboard();
+      } else {
+        showLogin();
+      }
+    })();
+  </script>
+</body>
+</html>
