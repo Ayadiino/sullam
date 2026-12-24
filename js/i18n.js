@@ -31,6 +31,55 @@
     'مشاركة النتيجة': 'Share result',
     'سؤال ثاني': 'Next question',
     'تحقق': 'Check',
+    'لعبة القوائم العربية': 'The Arabic list game',
+    'اخمّن أفضل 10 إجابات، اصعد السُلَّم درجة بدرجة، ونافس أصدقاءك أو العالم.': 'Guess the top 10 answers, climb the ladder, and challenge friends or the world.',
+    'اختر قسمك المفضل من 10 أقسام وابدأ تحدي العشرة الكبار.': 'Pick your favourite of 10 categories and start the Top 10 challenge.',
+    'اختر القسم': 'Choose category',
+    'ادخل التحدي': 'Enter challenge',
+    'ابدأ السباق': 'Start race',
+    'العب جماعياً': 'Play together',
+    'أنشئ غرفة بكود وباركود QR، أو ادخل مواجهة عشوائية.': 'Create a room with a code and QR, or join a random match.',
+    'حل سؤال ورا سؤال خلال 60 ثانية! كل ما تحل أكثر، تصعب الأسئلة أكثر.': 'Solve question after question in 60 seconds. The more you solve, the harder it gets.',
+    '60 ثانية': '60 seconds',
+    'حساب ضيف': 'Guest account',
+    'الاسم': 'Name',
+    'صورة الحساب': 'Account photo',
+    'رفع صورة من الجهاز': 'Upload photo',
+    'حفظ التعديلات': 'Save changes',
+    'تثبيت اللعبة كتطبيق': 'Install as app',
+    'مشاركة اللعبة / دعوة صديق': 'Share game / invite friend',
+    'تغيير رمز الحساب': 'Change password',
+    'اضغط على أي قسم لبدء تحدي العشرة الكبار من أسئلته:': 'Tap a category to start its Top 10 challenge:',
+    'أسئلة عامة': 'General',
+    'الأكلات': 'Food',
+    'الحيوانات': 'Animals',
+    'جغرافيا': 'Geography',
+    'تاريخ': 'History',
+    'علوم': 'Science',
+    'تكنولوجيا': 'Technology',
+    'أفلام ومسلسلات': 'Movies & Series',
+    'نقطة': 'points',
+    'تلميح (-50 نقطة)': 'Hint (-50 points)',
+    'سؤال غيره': 'Another question',
+    'كشف الإجابات': 'Reveal answers',
+    'عندك فكرة سؤال أو قائمة عشرية؟': 'Have a question idea?',
+    'اقترحها علينا وراح نراجعها ونضيفها للعبة.': 'Suggest it and we will review and add it.',
+    'اقترح سؤالاً': 'Suggest a question',
+    'لوحة متصدري تحدي اليوم': 'Daily Challenge leaderboard',
+    'لا نتائج بعد — العب وكن أول المتصدرين.': 'No results yet — play and be first.',
+    'أرسل الكود أو امسح الباركود للدخول مع أصدقائك.': 'Send the code or scan the QR to play with friends.',
+    'كود الغرفة:': 'Room code:',
+    'نسخ الكود': 'Copy code',
+    'نسخ رابط الدعوة': 'Copy invite link',
+    'كود جديد': 'New code',
+    'ادخل غرفة صديقك': "Join your friend's room",
+    'اكتب اسمك وكود الغرفة المرسل لك.': 'Enter your name and the room code.',
+    'مواجهة عشوائية (3–6 لاعبين)': 'Random match (3-6 players)',
+    'نافس لاعبين آخرين مباشرة على نفس السؤال.': 'Compete live on the same question.',
+    'ابحث عن خصوم وابدأ فوراً': 'Find opponents and start',
+    'ربط أونلاين': 'Online',
+    'حساب النقاط:': 'Scoring:',
+
   };
   let lang = 'ar';
   try { lang = localStorage.getItem('sullam_lang') || 'ar'; } catch (e) {}
@@ -57,6 +106,12 @@
       } else if (lang === 'ar') {
         node.nodeValue = original;
       }
+    });
+    document.querySelectorAll('input[placeholder]').forEach((input) => {
+      if (!input.dataset.arPlaceholder) input.dataset.arPlaceholder = input.placeholder;
+      const ar = input.dataset.arPlaceholder;
+      const map = { 'اكتب إجابتك هنا...': 'Type your answer...', 'اسمك...': 'Your name...', 'كلمة المرور': 'Password', 'سجل اسمك...': 'Enter your name...' };
+      input.placeholder = lang === 'en' && map[ar] ? map[ar] : ar;
     });
     const btn = document.getElementById('btn-lang');
     if (btn) btn.textContent = lang === 'en' ? 'عربي' : 'EN';
