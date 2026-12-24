@@ -332,10 +332,10 @@
     if (!u) renderAuthBar();
     const accLabel = $('account-label');
     const accAvatar = $('account-avatar');
-    if (accLabel) accLabel.textContent = u ? (u.displayName || (u.isAnonymous ? 'ضيف' : 'حسابي')) : 'تسجيل الدخول';
+    if (accLabel) accLabel.textContent = u ? ((u.displayName || '؟').slice(0, 1)) : '؟';
     if (accAvatar) {
-      if (u && u.photoURL) { accAvatar.src = u.photoURL; accAvatar.classList.remove('hidden'); }
-      else accAvatar.classList.add('hidden');
+      if (u && u.photoURL) { accAvatar.src = u.photoURL; accAvatar.classList.remove('hidden'); if (accLabel) accLabel.classList.add('hidden'); }
+      else { accAvatar.classList.add('hidden'); if (accLabel) accLabel.classList.remove('hidden'); }
     }
     renderGoldenLeaderboard();
     if (u) {
@@ -441,6 +441,7 @@
       <button id="btn-save-profile" class="sketch-btn btn-blue w-full py-2.5 text-sm mb-2">حفظ التعديلات</button>
       <button id="btn-install-app" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">تثبيت اللعبة كتطبيق</button>
       <button id="btn-share-game" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">مشاركة اللعبة / دعوة صديق</button>
+      <button id="btn-change-password" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">تغيير رمز الحساب</button>
       <button id="btn-profile-logout" class="sketch-btn btn-red w-full py-2.5 text-sm">تسجيل خروج</button>`;
     $('btn-save-profile').addEventListener('click', async () => {
       const newName = $('profile-name').value.trim();
@@ -459,6 +460,13 @@
       await auth.signOut();
     });
     $('btn-share-game').addEventListener('click', () => shareGame());
+    $('btn-change-password').addEventListener('click', async () => {
+      if (!user.email) { toast('حساب الضيف ما عنده رمز — سجل بالإيميل أو Google'); return; }
+      try {
+        await auth.sendPasswordResetEmail(user.email);
+        toast('انرسل رابط تغيير الرمز لإيميلك');
+      } catch (e) { toast(authErrorText(e)); }
+    });
     $('btn-install-app').addEventListener('click', async () => {
       if (deferredInstall) {
         deferredInstall.prompt();

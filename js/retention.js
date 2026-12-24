@@ -84,8 +84,8 @@
 
     el.innerHTML = `
       <div class="ret-status-bar">
-        <span class="ret-pill streak">🔥 سلسلة: ${state.streak} يوم</span>
-        <span class="ret-pill freeze">🛡️ دروع التجميد: ${state.freezes}</span>
+        <span class="ret-pill streak" title="العب كل يوم حتى تكبر سلسلتك">🔥 سلسلة اللعب: ${state.streak} يوم — العب اليوم حتى ما تنكسر</span>
+        <span class="ret-pill freeze" title="الدرع يحمي سلسلتك إذا فاتك يوم">🛡️ دروع حماية السلسلة: ${state.freezes}</span>
         <span class="ret-pill">🏆 أعلى سلسلة: ${state.bestStreak}</span>
         <div class="ret-rank-wrap">
           <div class="ret-rank-top">
