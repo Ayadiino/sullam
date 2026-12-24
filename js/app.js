@@ -108,6 +108,7 @@
     speedTimeLeft: 60,
     speedDuration: 60,
     lastSpeedQId: '',
+    speedRun: null, // { usedIds:Set, questionsDone, correctItems, level }
   };
 
   const saveSeen = () => {
@@ -139,10 +140,37 @@
     });
   }
 
+  // Daily challenge renews every 8 hours (Baghdad time: 00:00, 08:00, 16:00).
+  function getDailyWindow() {
+    const baghdad = new Date(Date.now() + 3 * 3600 * 1000);
+    const slot = Math.floor(baghdad.getUTCHours() / 8);
+    const date = getBaghdadDate();
+    const nextSlotUtcMs = Date.UTC(
+      baghdad.getUTCFullYear(), baghdad.getUTCMonth(), baghdad.getUTCDate(), (slot + 1) * 8, 0, 0
+    );
+    return {
+      id: `${date}-${slot}`,
+      date,
+      slot,
+      msUntilNext: Math.max(0, nextSlotUtcMs - baghdad.getTime()),
+    };
+  }
+
+  function formatDailyRenewal(ms) {
+    const totalMins = Math.max(1, Math.ceil(ms / 60000));
+    const h = Math.floor(totalMins / 60);
+    const m = totalMins % 60;
+    return h > 0 ? `${h}س ${m}د` : `${m}د`;
+  }
+
   function getDailyDone() {
     try {
       const r = JSON.parse(localStorage.getItem('sullam_daily') || 'null');
-      return r && r.date === getBaghdadDate() ? r : null;
+      if (!r) return null;
+      const win = getDailyWindow();
+      if (r.windowId) return r.windowId === win.id ? r : null;
+      // Legacy daily record (pre 8-hour windows): lock only the current window.
+      return r.date === win.date ? { ...r, windowId: win.id } : null;
     } catch (e) {
       return null;
     }
@@ -501,33 +529,121 @@
         Sound.wrong();
         const ret = getRetention();
         if (ret) ret.onWrongAnswer();
-        finishRound(false, { timedOut: true });
+        finishSpeedRun();
       }
     }, 200);
   }
 
+  // Golden Minute: keep answering question after question until 60s end.
+  // Wrong answers cost no time. Difficulty rises as more is solved:
+  // questions whose items have fewer aliases are treated as harder.
+  function speedQuestionDifficulty(q) {
+    if (typeof q.difficulty === 'number') return q.difficulty;
+    const items = q.items || [];
+    if (!items.length) return 0;
+    const avgAliases = items.reduce((sum, it) => sum + ((it.aliases || []).length), 0) / items.length;
+    return -avgAliases;
+  }
+
+  function pickSpeedQuestion() {
+    const pool = QUESTION_BANK.length ? QUESTION_BANK : DAILY_QUESTIONS;
+    if (!pool.length) return null;
+    const run = state.speedRun;
+    let candidates = pool.filter((q) => !run.usedIds.has(q.id));
+    if (!candidates.length) {
+      run.usedIds.clear();
+      candidates = pool.filter((q) => q.id !== state.lastSpeedQId);
+      if (!candidates.length) candidates = pool;
+    }
+    const sorted = [...candidates].sort(
+      (a, b) => speedQuestionDifficulty(a) - speedQuestionDifficulty(b)
+    );
+    // Level 0 picks from the easiest third; each level shifts the window harder.
+    const third = Math.max(1, Math.floor(sorted.length / 3));
+    const start = Math.min(sorted.length - third, run.level * third);
+    const windowQs = sorted.slice(start, start + third);
+    const q = windowQs[Math.floor(Math.random() * windowQs.length)];
+    run.usedIds.add(q.id);
+    state.lastSpeedQId = q.id;
+    return q;
+  }
+
   function startSpeedRound() {
     if (!ensureDataReady()) return;
-    const pool = QUESTION_BANK.length ? QUESTION_BANK : DAILY_QUESTIONS;
-    if (!pool.length) {
+    state.speedRun = { usedIds: new Set(), questionsDone: 0, correctItems: 0, level: 0 };
+    state.score = 0;
+    const q = pickSpeedQuestion();
+    if (!q) {
       toast('لا توجد أسئلة متاحة حالياً');
       return;
     }
-    let candidates = pool.filter((q) => q.id !== state.lastSpeedQId);
-    if (!candidates.length) candidates = pool;
-    const q = candidates[Math.floor(Math.random() * candidates.length)];
-    state.lastSpeedQId = q.id;
     loadQuestion(q, 'speed');
+  }
+
+  function advanceSpeedRun() {
+    const run = state.speedRun;
+    if (!run) return;
+    run.questionsDone += 1;
+    run.correctItems += state.found.size;
+    run.level = Math.min(2, Math.floor(run.correctItems / 10));
+    const q = pickSpeedQuestion();
+    if (!q) {
+      finishSpeedRun();
+      return;
+    }
+    toast(`السؤال التالي! أكملت ${run.questionsDone} — المستوى ${run.level + 1}`);
+    loadQuestion(q, 'speed', { keepScore: true, keepTimer: true });
+  }
+
+  function finishSpeedRun() {
+    if (!state.active && !state.speedRun) return;
+    const run = state.speedRun || { questionsDone: 0, correctItems: 0, level: 0 };
+    const totalCorrect = run.correctItems + state.found.size;
+    const totalQuestions = run.questionsDone + 1;
+    state.active = false;
+    stopSpeedTimer();
+    clearInterval(state.rivalTimer);
+    renderLadder(true);
+    const { best, isNewBest } = saveSpeedBest({
+      score: state.score,
+      found: totalCorrect,
+      total: totalQuestions,
+      timeLeft: 0,
+      won: false,
+      updatedAt: Date.now(),
+    });
+    updateHomeSpeedBadge();
+    const ret = getRetention();
+    if (isNewBest && ret) ret.launchConfetti();
+    const extraNote = $('end-extra-note');
+    if (extraNote) {
+      extraNote.textContent = `أكملت ${totalQuestions} سؤال وجمعت ${totalCorrect} إجابة صحيحة • ${isNewBest ? 'رقم قياسي جديد!' : 'أعلى رقم لك:'} ${best.score} نقطة`;
+      extraNote.classList.remove('hidden');
+    }
+    const endNextBtn = $('btn-end-next');
+    if (endNextBtn) endNextBtn.textContent = 'جولة سرعة جديدة';
+    $('end-kicker').textContent = 'انتهت الدقيقة الذهبية';
+    $('end-title').textContent = totalCorrect >= 20 ? 'سرعة رهيبة!' : 'محاولة حلوة';
+    $('end-score').textContent = String(state.score);
+    $('end-found').textContent = `${totalCorrect}`;
+    state.speedRun = null;
+    $('modal-end').classList.remove('hidden');
   }
 
   function showScreen(id) {
     clearInterval(state.rivalTimer);
-    stopSpeedTimer();
+    // Keep the Golden Minute clock running while advancing between questions.
+    if (!(id === 'screen-play' && state.mode === 'speed' && state.speedRun && state.speedEndAt > Date.now())) {
+      stopSpeedTimer();
+    }
     ['screen-home', 'screen-categories', 'screen-friends', 'screen-play'].forEach((s) => {
       $(s).classList.toggle('active', s === id);
     });
     if (id === 'screen-home') {
-      $('home-daily-badge').textContent = getDailyDone() ? 'مكتمل' : 'متاح';
+      const dailyDone = getDailyDone();
+      $('home-daily-badge').textContent = dailyDone
+        ? `يتجدد بعد ${formatDailyRenewal(getDailyWindow().msUntilNext)}`
+        : 'متاح';
       updateHomeSpeedBadge();
       const ret = getRetention();
       if (ret) ret.renderStatusBar();
@@ -725,15 +841,15 @@
   /* -------------------------------------------------------------------
      GAMEPLAY
      ------------------------------------------------------------------- */
-  function loadQuestion(q, mode) {
-    stopSpeedTimer();
+  function loadQuestion(q, mode, opts = {}) {
+    if (!opts.keepTimer) stopSpeedTimer();
     clearInterval(state.rivalTimer);
     state.mode = mode;
     state.question = q;
     state.found = new Set();
     state.hinted = new Set();
     state.attempts = 5;
-    state.score = 0;
+    if (!opts.keepScore) state.score = 0;
     state.active = true;
 
     if (mode === 'solo') {
@@ -748,7 +864,7 @@
     $('q-badge').textContent = mode === 'daily' ? 'اليومي' : (cat ? cat.name : 'عام');
     $('q-title').textContent = q.title;
     $('q-progress-text').textContent = `0 / ${total}`;
-    $('score-val').textContent = '0';
+    $('score-val').textContent = String(state.score);
     $('guess-input').value = '';
     $('feedback-note').classList.add('hidden');
     $('hint-box').classList.add('hidden');
@@ -769,7 +885,7 @@
       $('active-room-code').textContent = state.roomCode;
       renderRoomBoard();
       startRivals();
-    } else if (mode === 'speed') {
+    } else if (mode === 'speed' && !opts.keepTimer) {
       startSpeedTimer();
     }
   }
@@ -792,17 +908,29 @@
 
   function pickTodayDailyQuestion() {
     if (!DAILY_QUESTIONS.length) return null;
-    const today = getBaghdadDate();
-    const scheduled = DAILY_QUESTIONS.find((q) => q.date === today);
-    if (scheduled) return scheduled;
+    const win = getDailyWindow();
+    // A date-scheduled question serves the first window of its day;
+    // later windows rotate deterministically through the pool.
+    if (win.slot === 0) {
+      const scheduled = DAILY_QUESTIONS.find((q) => q.date === win.date);
+      if (scheduled) return scheduled;
+    }
     const unscheduled = DAILY_QUESTIONS.filter((q) => !q.date);
     const pool = unscheduled.length ? unscheduled : DAILY_QUESTIONS;
-    const idx = parseInt(today.replace(/-/g, ''), 10) % pool.length;
-    return pool[idx];
+    const seed = parseInt(win.date.replace(/-/g, ''), 10) * 3 + win.slot;
+    return pool[seed % pool.length];
   }
 
   function finishRound(won, opts = {}) {
     if (!state.active) return;
+
+    // Golden Minute: finishing a question moves straight to the next one
+    // while time remains; the run ends only when the 60 seconds end.
+    if (state.mode === 'speed' && state.speedRun && state.speedEndAt > Date.now()) {
+      if (won) Sound.win();
+      advanceSpeedRun();
+      return;
+    }
     state.active = false;
 
     const isSpeed = state.mode === 'speed';
@@ -832,6 +960,8 @@
       const slots = buildRetentionSlots(totalItems, state.found, state.hinted);
       const dailyObj = {
         date: getBaghdadDate(),
+        windowId: getDailyWindow().id,
+        completedAt: Date.now(),
         score: state.score,
         found: state.found.size,
         total: totalItems,
