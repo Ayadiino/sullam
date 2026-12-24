@@ -36,7 +36,13 @@
   try { lang = localStorage.getItem('sullam_lang') || 'ar'; } catch (e) {}
   const originals = new Map();
 
+  let applying = false;
   function apply() {
+    if (applying) return;
+    applying = true;
+    try { applyInner(); } finally { applying = false; }
+  }
+  function applyInner() {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'en' ? 'ltr' : 'rtl';
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -72,8 +78,11 @@
     }
     apply();
     // Re-apply when dynamic UI (login card, profile) appears
-    new MutationObserver(() => { if (lang === 'en') apply(); })
-      .observe(document.body, { childList: true, subtree: true });
+    let pending = null;
+    new MutationObserver(() => {
+      if (lang !== 'en' || applying || pending) return;
+      pending = setTimeout(() => { pending = null; apply(); }, 300);
+    }).observe(document.body, { childList: true, subtree: true });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
