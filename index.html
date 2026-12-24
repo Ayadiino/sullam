@@ -12,7 +12,13 @@
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="ar_IQ" />
 
-  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icon-180.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#17181c" />
+  <meta property="og:image" content="./assets/og-banner.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="./assets/og-banner.jpg" />
 
   <!-- Arabic Fonts: Amiri + IBM Plex Sans Arabic -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -77,6 +83,10 @@
           <span class="hidden sm:inline font-bold">Ayadiino</span>
         </a>
 
+        <button id="btn-account" class="sketch-btn btn-paper h-9 px-2.5 flex items-center gap-1.5 text-xs" title="حسابي">
+          <img id="account-avatar" class="w-5 h-5 rounded-full hidden" alt="" />
+          <span id="account-label" class="font-bold">حسابي</span>
+        </button>
         <button id="btn-sound" class="sketch-btn btn-paper w-9 h-9 flex items-center justify-center" title="الصوت" aria-label="تبديل الصوت">
           <svg id="icon-sound-on" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
           <svg id="icon-sound-off" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
@@ -196,6 +206,10 @@
           <span>لوحة متصدري تحدي اليوم</span>
         </button>
       </div>
+    <div class="sketch-card p-5 mt-6 max-w-xl mx-auto">
+        <h2 class="font-hand text-2xl font-bold mb-2">متصدرو الدقيقة الذهبية</h2>
+        <div id="golden-leaderboard-list"><p class="text-xs text-[var(--ink-muted)]">جارٍ التحميل…</p></div>
+      </div>
     </section>
 
     <!-- SCREEN 2: CATEGORY SELECTION GRID -->
@@ -212,6 +226,16 @@
 
       <div id="category-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4"></div>
     </section>
+
+    <div id="profile-drawer" class="hidden fixed inset-0 z-[85] bg-black/50 backdrop-blur-[2px] flex items-start justify-center p-4 overflow-y-auto">
+      <div class="sketch-card max-w-md w-full p-6 mt-10">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="font-hand text-3xl font-bold">حسابي</h2>
+          <button id="btn-close-profile" class="text-lg font-bold px-2">✕</button>
+        </div>
+        <div id="profile-body"></div>
+      </div>
+    </div>
 
     <!-- SCREEN 3: FRIENDS & WORLD MULTIPLAYER -->
     <section id="screen-friends" class="screen">
@@ -437,6 +461,7 @@
       <p id="end-extra-note" class="hidden text-xs font-bold px-3 py-2 mb-4 rounded-xl bg-[var(--bg-soft)] border border-dashed border-[var(--brass)] text-[var(--ink-soft)] leading-relaxed"></p>
       <div class="flex flex-wrap gap-2">
         <button id="btn-end-next" class="sketch-btn btn-blue flex-1 min-w-[110px] py-2.5 text-sm">سؤال ثاني</button>
+        <button id="btn-share-result" class="sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">مشاركة النتيجة</button>
         <button data-close="modal-end" class="sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">مراجعة السُلَّم</button>
       </div>
     </div>
