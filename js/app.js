@@ -1173,6 +1173,8 @@
     state.rivals = [];
     state.roomPlayers = {};
     $('room-code-display').textContent = '------';
+    const qr = $('qr-image');
+    if (qr) { qr.removeAttribute('src'); qr.style.display = 'none'; }
     $('lobby-count').textContent = '0';
     $('lobby-players').innerHTML = '<span class="text-xs text-[var(--ink-muted)]">سجل دخولك بـ Google واضغط «ابدأ الجولة الآن» لإنشاء غرفة حقيقية</span>';
   }

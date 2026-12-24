@@ -21,7 +21,7 @@
 
   function playerNode() {
     return {
-      name: (user.displayName || 'لاعب').slice(0, 40),
+      name: (user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0])).slice(0, 40),
       photo: user.photoURL || '',
       score: 0,
       found: 0,
@@ -34,23 +34,74 @@
   function renderAuthBar() {
     const bar = $('auth-bar');
     if (!bar) return;
+    bar.innerHTML = '';
     if (user) {
-      bar.innerHTML = '';
       const label = document.createElement('span');
       label.className = 'text-xs font-bold';
-      label.textContent = `مسجل دخول: ${user.displayName || user.email || 'لاعب'}`;
+      const who = user.isAnonymous ? 'ضيف' : (user.displayName || user.email || 'لاعب');
+      label.textContent = `مسجل دخول: ${who}`;
       const out = document.createElement('button');
       out.className = 'sketch-btn btn-paper px-3 py-1.5 text-xs';
       out.textContent = 'تسجيل خروج';
       out.addEventListener('click', () => auth.signOut());
       bar.append(label, out);
-    } else {
-      bar.innerHTML = '';
-      const btn = document.createElement('button');
-      btn.className = 'sketch-btn btn-blue px-4 py-2 text-sm';
-      btn.textContent = 'تسجيل الدخول بـ Google للعب الجماعي';
-      btn.addEventListener('click', signIn);
-      bar.appendChild(btn);
+      return;
+    }
+    const card = document.createElement('div');
+    card.className = 'sketch-card p-5 w-full max-w-xl mx-auto text-center';
+    card.innerHTML = `
+      <h2 class="font-hand text-2xl font-bold mb-1">تسجيل الدخول للعب الجماعي</h2>
+      <p class="text-xs text-[var(--ink-muted)] mb-4">اختر طريقة الدخول حتى تنشئ غرفة أو تنضم لأصدقائك.</p>
+      <button id="btn-google-signin" class="sketch-btn btn-blue w-full py-2.5 text-sm mb-3">الدخول عبر Google</button>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
+        <input id="auth-email" type="email" dir="ltr" placeholder="email@example.com" class="w-full min-w-0 bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm focus:outline-none" />
+        <input id="auth-password" type="password" dir="ltr" placeholder="كلمة المرور" class="w-full min-w-0 bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm focus:outline-none" />
+      </div>
+      <div class="flex gap-2 mb-3">
+        <button id="btn-email-signin" class="sketch-btn btn-paper flex-1 py-2 text-xs">دخول بالإيميل</button>
+        <button id="btn-email-register" class="sketch-btn btn-paper flex-1 py-2 text-xs">حساب جديد بالإيميل</button>
+      </div>
+      <button id="btn-guest-signin" class="sketch-btn btn-red w-full py-2.5 text-sm">الدخول كضيف</button>`;
+    bar.appendChild(card);
+    $('btn-google-signin').addEventListener('click', signIn);
+    $('btn-guest-signin').addEventListener('click', signInGuest);
+    $('btn-email-signin').addEventListener('click', () => emailAuth(false));
+    $('btn-email-register').addEventListener('click', () => emailAuth(true));
+  }
+
+  function authErrorText(e) {
+    const code = (e && e.code) || '';
+    if (code.includes('unauthorized-domain')) return 'هذا النطاق غير مصرح لتسجيل الدخول بعد — حاول بعد دقيقة';
+    if (code.includes('popup')) return 'انحظر نافذة الدخول — جرب الدخول كضيف أو بالإيميل';
+    if (code.includes('wrong-password') || code.includes('invalid-credential')) return 'الإيميل أو كلمة المرور غير صحيحة';
+    if (code.includes('email-already-in-use')) return 'هذا الإيميل مسجل — اضغط دخول بالإيميل';
+    if (code.includes('weak-password')) return 'كلمة المرور ضعيفة — لازم حرف كبير وصغير ورقم';
+    if (code.includes('invalid-email')) return 'اكتب إيميل صحيح';
+    if (code.includes('api-key')) return 'مشكلة بمفتاح الدخول على هذا الرابط — جرب الدخول كضيف';
+    return 'تعذر تسجيل الدخول، حاول مرة ثانية';
+  }
+
+  async function signInGuest() {
+    try {
+      await auth.signInAnonymously();
+      toast('دخلت كضيف');
+    } catch (e) {
+      toast(authErrorText(e));
+    }
+  }
+
+  async function emailAuth(register) {
+    const email = ($('auth-email').value || '').trim();
+    const password = $('auth-password').value || '';
+    if (!email || !password) {
+      toast('اكتب الإيميل وكلمة المرور');
+      return;
+    }
+    try {
+      if (register) await auth.createUserWithEmailAndPassword(email, password);
+      else await auth.signInWithEmailAndPassword(email, password);
+    } catch (e) {
+      toast(authErrorText(e));
     }
   }
 
@@ -62,7 +113,7 @@
       if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/popup-closed-by-user')) {
         await auth.signInWithRedirect(provider);
       } else {
-        toast('تعذر تسجيل الدخول بـ Google، حاول مرة ثانية');
+        toast(authErrorText(e));
       }
     }
   }
@@ -139,7 +190,9 @@
       listenRoom(code);
       $('room-code-display').textContent = code;
       const invite = `${location.origin}${location.pathname}?room=${encodeURIComponent(code)}`;
-      $('qr-image').src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(invite)}`;
+      const qr = $('qr-image');
+      qr.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(invite)}`;
+      qr.style.display = '';
       if (window.SullamGame) window.SullamGame.setRoomCode(code);
       toast(`انشئت الغرفة ${code} — شارك الكود ويا أصدقائك`);
       return code;
@@ -239,7 +292,7 @@
     user = u;
     renderAuthBar();
     if (u) {
-      if (window.SullamGame) window.SullamGame.setPlayerName(u.displayName || 'لاعب');
+      if (window.SullamGame) window.SullamGame.setPlayerName(u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0]));
       db.ref(`players/${u.uid}`).update({
         name: (u.displayName || 'لاعب').slice(0, 40),
         photo: u.photoURL || '',
