@@ -341,6 +341,13 @@
             <select id="mq-cat" class="adm-input"></select>
           </div>
           <div>
+            <label class="block text-xs font-bold mb-1" for="mq-lang">لغة السؤال</label>
+            <select id="mq-lang" class="adm-input">
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+          <div>
             <label class="block text-xs font-bold mb-1" for="mq-id">كود السؤال (اختياري)</label>
             <input id="mq-id" type="text" dir="ltr" placeholder="يتولّد تلقائياً" class="adm-input font-mono text-xs" />
           </div>
@@ -1133,6 +1140,7 @@
         $('mq-id').value = state.editingQuestion ? existingQ.id : '';
         $('mq-id').disabled = Boolean(state.editingQuestion);
         $('mq-title').value = existingQ ? (existingQ.title || '') : '';
+        $('mq-lang').value = existingQ ? (existingQ.lang || 'ar') : 'ar';
         $('mq-date').value = existingQ ? (existingQ.date || '') : '';
         $('mq-pool').value = existingQ && Array.isArray(existingQ.validPool) ? existingQ.validPool.join(', ') : '';
         $('paste-box').classList.add('hidden');
@@ -1194,6 +1202,7 @@
         const payload = {
           id,
           category: $('mq-cat').value || 'gen',
+          lang: $('mq-lang').value || 'ar',
           title,
           items,
           validPool: splitCsv($('mq-pool').value),
