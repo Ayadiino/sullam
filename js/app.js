@@ -1,0 +1,1190 @@
+(function () {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const Sound = window.SullamSound;
+  const { normalize, buildUniverse, isRealWord } = window.SullamValidation;
+  const Config = window.SullamConfig;
+
+  let CATEGORIES = [];
+  let QUESTION_BANK = [];
+  let DAILY_QUESTIONS = [];
+  let dataLoaded = false;
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function toast(msg) {
+    const el = $('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.style.opacity = '1';
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.style.opacity = '0'; }, 2800);
+  }
+
+  function safeParseSet(key) {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+      return new Set(Array.isArray(parsed) ? parsed : []);
+    } catch (e) {
+      return new Set();
+    }
+  }
+
+  function toList(raw) {
+    if (!raw) return [];
+    if (Array.isArray(raw)) return raw.filter((v) => v !== null && v !== undefined);
+    if (typeof raw === 'object') {
+      return Object.entries(raw)
+        .filter(([, v]) => v !== null && v !== undefined)
+        .map(([k, v]) => (typeof v === 'object' && !Array.isArray(v) ? { ...v, _key: k } : v));
+    }
+    return [];
+  }
+
+  function normalizeQuestion(raw, fallbackKey) {
+    if (!raw || typeof raw !== 'object') return null;
+    const items = toList(raw.items)
+      .filter((it) => it && typeof it === 'object' && String(it.name || '').trim())
+      .map((it, idx) => ({
+        rank: Number(it.rank) || idx + 1,
+        name: String(it.name || '').trim(),
+        aliases: toList(it.aliases).map((a) => String(a).trim()).filter(Boolean),
+        fact: String(it.fact || '').trim(),
+      }))
+      .sort((a, b) => a.rank - b.rank)
+      .map((it, idx) => ({ ...it, rank: idx + 1 }));
+
+    if (!String(raw.title || '').trim() || !items.length) return null;
+
+    return {
+      id: String(raw.id || fallbackKey || '').trim(),
+      category: String(raw.category || 'gen').trim(),
+      title: String(raw.title).trim(),
+      date: raw.date ? String(raw.date).trim() : '',
+      items,
+      validPool: toList(raw.validPool).map((v) => String(v).trim()).filter(Boolean),
+    };
+  }
+
+  function normalizeCategory(raw, fallbackKey) {
+    if (!raw || typeof raw !== 'object' || !String(raw.name || '').trim()) return null;
+    return {
+      id: String(raw.id || fallbackKey || '').trim(),
+      name: String(raw.name).trim(),
+      color: String(raw.color || 'var(--accent-2)').trim(),
+      icon: String(raw.icon || '<circle cx="12" cy="12" r="9"/>').trim(),
+      order: typeof raw.order === 'number' ? raw.order : Number(raw.order) || 999,
+    };
+  }
+
+  /* -------------------------------------------------------------------
+     STATE
+     ------------------------------------------------------------------- */
+  const state = {
+    mode: 'home', // 'solo' | 'daily' | 'room'
+    category: 'gen',
+    playerName: localStorage.getItem('sullam_name') || 'لاعب',
+    seen: safeParseSet('sullam_seen'),
+    question: null,
+    found: new Set(),
+    attempts: 5,
+    score: 0,
+    active: false,
+    roomCode: 'SL42A',
+    rivals: [],
+    rivalTimer: null,
+  };
+
+  const saveSeen = () => {
+    try { localStorage.setItem('sullam_seen', JSON.stringify([...state.seen])); } catch (e) {}
+  };
+
+  function getBaghdadDate() {
+    const b = new Date(Date.now() + 3 * 3600 * 1000);
+    return `${b.getUTCFullYear()}-${String(b.getUTCMonth() + 1).padStart(2, '0')}-${String(b.getUTCDate()).padStart(2, '0')}`;
+  }
+
+  function getDailyDone() {
+    try {
+      const r = JSON.parse(localStorage.getItem('sullam_daily') || 'null');
+      return r && r.date === getBaghdadDate() ? r : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function getDbBaseUrl() {
+    const configured = (Config.online && Config.online.firebaseDbUrl) ||
+      (Config.firebase && Config.firebase.databaseURL) ||
+      localStorage.getItem('sullam_fb_url') ||
+      '';
+    return String(configured).replace(/\/+$/, '');
+  }
+
+  function showScreen(id) {
+    clearInterval(state.rivalTimer);
+    ['screen-home', 'screen-categories', 'screen-friends', 'screen-play'].forEach((s) => {
+      $(s).classList.toggle('active', s === id);
+    });
+    if (id === 'screen-home') {
+      $('home-daily-badge').textContent = getDailyDone() ? 'مكتمل' : 'متاح';
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /* -------------------------------------------------------------------
+     DATA LOADING (Firebase Realtime DB first, local /data/*.json fallback)
+     ------------------------------------------------------------------- */
+  async function fetchJsonSafe(url, timeoutMs = 5500) {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(url, {
+        cache: 'no-store',
+        signal: controller ? controller.signal : undefined,
+      });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch (e) {
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function loadGameData() {
+    const banner = $('data-error-banner');
+    const dbUrl = getDbBaseUrl();
+    let catsRaw = null;
+    let qsRaw = null;
+    let dailyRaw = null;
+    let usingFirebase = false;
+
+    if (dbUrl && dbUrl.startsWith('https://')) {
+      const [fbCats, fbQs, fbDaily] = await Promise.all([
+        fetchJsonSafe(`${dbUrl}/categories.json`),
+        fetchJsonSafe(`${dbUrl}/questions.json`),
+        fetchJsonSafe(`${dbUrl}/daily.json`),
+      ]);
+      if (fbCats && toList(fbCats).length) { catsRaw = fbCats; usingFirebase = true; }
+      if (fbQs && toList(fbQs).length) { qsRaw = fbQs; usingFirebase = true; }
+      if (fbDaily && toList(fbDaily).length) { dailyRaw = fbDaily; usingFirebase = true; }
+    }
+
+    // Fallback to local static JSON for any missing collection
+    const fallbackTasks = [];
+    if (!catsRaw) fallbackTasks.push(fetchJsonSafe(Config.dataPaths.categories).then((d) => { catsRaw = d; }));
+    if (!qsRaw) fallbackTasks.push(fetchJsonSafe(Config.dataPaths.questions).then((d) => { qsRaw = d; }));
+    if (!dailyRaw) fallbackTasks.push(fetchJsonSafe(Config.dataPaths.daily).then((d) => { dailyRaw = d; }));
+    if (fallbackTasks.length) await Promise.all(fallbackTasks);
+
+    const parsedCats = toList(catsRaw)
+      .map((c) => normalizeCategory(c, c && c._key))
+      .filter(Boolean)
+      .sort((a, b) => a.order - b.order);
+
+    const parsedQs = toList(qsRaw)
+      .map((q) => normalizeQuestion(q, q && q._key))
+      .filter(Boolean);
+
+    const parsedDaily = toList(dailyRaw)
+      .map((q) => normalizeQuestion(q, q && q._key))
+      .filter(Boolean);
+
+    if (!parsedCats.length || (!parsedQs.length && !parsedDaily.length)) {
+      if (banner) banner.classList.remove('hidden');
+      toast('تعذر تحميل الأسئلة حالياً — تأكد من الاتصال بالإنترنت');
+      return;
+    }
+
+    CATEGORIES = parsedCats;
+    QUESTION_BANK = parsedQs;
+    DAILY_QUESTIONS = parsedDaily;
+    buildUniverse([...QUESTION_BANK, ...DAILY_QUESTIONS]);
+    dataLoaded = true;
+
+    populateSuggestCategories();
+
+    if (banner) banner.classList.add('hidden');
+    if (usingFirebase) {
+      $('fb-dot').className = 'w-2 h-2 rounded-full bg-[var(--sage)]';
+    }
+    handleInviteLinkFromUrl();
+  }
+
+  function ensureDataReady() {
+    if (!dataLoaded) {
+      toast('الأسئلة قيد التحميل، حاول بعد ثانية...');
+      return false;
+    }
+    return true;
+  }
+
+  /* -------------------------------------------------------------------
+     RENDERING
+     ------------------------------------------------------------------- */
+  function renderCategoryGrid() {
+    const grid = $('category-grid');
+    grid.textContent = '';
+    CATEGORIES.forEach((cat) => {
+      const count = QUESTION_BANK.filter((q) => q.category === cat.id).length;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'sketch-card sketch-card-hover p-4 text-center flex flex-col items-center justify-center gap-2.5 min-h-[132px]';
+      card.innerHTML = `
+        <div class="w-11 h-11 rounded-xl border-2 border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center" style="color:${escapeHtml(cat.color)}">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${cat.icon}</svg>
+        </div>
+        <div class="font-bold text-sm leading-snug">${escapeHtml(cat.name)}</div>
+        <div class="text-[11px] text-[var(--ink-muted)]">${count} سؤال</div>
+      `;
+      card.addEventListener('click', () => {
+        Sound.click();
+        state.category = cat.id;
+        pickNextSolo();
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  function renderDots() {
+    const w = $('attempts-dots');
+    w.textContent = '';
+    for (let i = 0; i < 5; i++) {
+      const on = i < state.attempts;
+      const d = document.createElement('span');
+      d.className = `w-3.5 h-3.5 rounded-full border-2 transition-all ${on ? 'bg-[var(--accent)] border-[var(--border)] scale-100' : 'bg-transparent border-[var(--ink-muted)]/40 scale-90'}`;
+      w.appendChild(d);
+    }
+  }
+
+  function renderLadder(revealAll = false) {
+    const el = $('ladder');
+    el.textContent = '';
+    state.question.items.forEach((it, idx) => {
+      const found = state.found.has(idx);
+      const step = document.createElement('div');
+      step.className = 'sullam-step';
+      if (found) step.classList.add('revealed');
+      else if (revealAll) step.classList.add('missed');
+
+      const ptsLabel = idx === 0 ? '+30' : idx === 1 ? '+20' : '+10';
+      const titleText = found || revealAll ? escapeHtml(it.name) : '— — —';
+      const factHtml = (found || revealAll) && it.fact
+        ? `<div class="text-[11px] opacity-80 truncate">${escapeHtml(it.fact)}</div>`
+        : '';
+
+      step.innerHTML = `
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="w-7 h-7 rounded-md border border-current flex items-center justify-center font-hand font-bold text-sm shrink-0 ${found ? 'bg-[#FAF5EB] text-[#2B2620]' : 'bg-[var(--bg-soft)]'}">${it.rank}</span>
+          <div class="min-w-0">
+            <div class="font-bold text-sm sm:text-base truncate">${titleText}</div>
+            ${factHtml}
+          </div>
+        </div>
+        <span class="text-xs font-bold opacity-85 shrink-0">${found ? 'صح ✓' : revealAll ? 'فاتتك' : ptsLabel}</span>
+      `;
+      el.appendChild(step);
+    });
+  }
+
+  function setFeedback(text, kind) {
+    const box = $('feedback-note');
+    box.textContent = text;
+    const cls = {
+      ok: 'border-[var(--sage)] text-[var(--sage)] bg-[var(--sage)]/10',
+      bad: 'border-[var(--accent)] text-[var(--accent)] bg-[var(--accent)]/10',
+      warn: 'border-[var(--amber)] text-[var(--amber)] bg-[var(--amber)]/10',
+    }[kind];
+    box.className = `mt-3 max-w-xl mx-auto text-center text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl border-2 border-dashed ${cls}`;
+  }
+
+  function buildDailyChart(myScore) {
+    const buckets = [
+      { lbl: '0-30', n: 12 }, { lbl: '31-60', n: 28 },
+      { lbl: '61-90', n: 41 }, { lbl: '91-110', n: 32 }, { lbl: '111+', n: 18 },
+    ];
+    const idx = myScore > 110 ? 4 : myScore > 90 ? 3 : myScore > 60 ? 2 : myScore > 30 ? 1 : 0;
+    buckets[idx].n += 1;
+    const max = Math.max(...buckets.map((b) => b.n));
+    const bars = buckets.map((b, i) => {
+      const h = Math.round((b.n / max) * 76);
+      const x = 18 + i * 62;
+      const y = 96 - h;
+      const me = i === idx;
+      return `<rect x="${x}" y="${y}" width="40" height="${h}" rx="4" fill="${me ? 'var(--accent)' : 'var(--accent-2)'}" opacity="${me ? 1 : 0.72}"/>
+              <text x="${x + 20}" y="${y - 5}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--ink)">${me ? 'أنت' : b.n}</text>
+              <text x="${x + 20}" y="114" text-anchor="middle" font-size="10" fill="var(--ink-muted)">${b.lbl}</text>`;
+    }).join('');
+    return `<svg viewBox="0 0 330 124" class="w-full h-auto">${bars}</svg>`;
+  }
+
+  /* -------------------------------------------------------------------
+     GAMEPLAY
+     ------------------------------------------------------------------- */
+  function loadQuestion(q, mode) {
+    state.mode = mode;
+    state.question = q;
+    state.found = new Set();
+    state.attempts = 5;
+    state.score = 0;
+    state.active = true;
+
+    if (mode === 'solo') {
+      state.seen.add(q.id);
+      saveSeen();
+    }
+
+    const cat = CATEGORIES.find((c) => c.id === q.category);
+    const total = q.items.length;
+    $('play-mode-pill').textContent = mode === 'daily' ? 'تحدي اليوم' : mode === 'room' ? 'غرفة جماعية' : 'اللعب الفردي';
+    $('play-back-label').textContent = mode === 'solo' ? 'تغيير القسم' : 'الرئيسية';
+    $('q-badge').textContent = mode === 'daily' ? 'اليومي' : (cat ? cat.name : 'عام');
+    $('q-title').textContent = q.title;
+    $('q-progress-text').textContent = `0 / ${total}`;
+    $('score-val').textContent = '0';
+    $('guess-input').value = '';
+    $('feedback-note').classList.add('hidden');
+    $('hint-box').classList.add('hidden');
+    $('wrong-wrap').classList.add('hidden');
+    $('wrong-list').textContent = '';
+    $('daily-done-card').classList.add('hidden');
+    $('btn-new-q').classList.toggle('hidden', mode === 'daily');
+    $('room-live-board').classList.toggle('hidden', mode !== 'room');
+
+    renderDots();
+    renderLadder(false);
+    showScreen('screen-play');
+
+    if (mode === 'room') {
+      $('active-room-code').textContent = state.roomCode;
+      renderRoomBoard();
+      startRivals();
+    }
+  }
+
+  function pickNextSolo() {
+    const pool = QUESTION_BANK.filter((q) => q.category === state.category);
+    if (!pool.length) {
+      toast('لا توجد أسئلة في هذا القسم حالياً');
+      return;
+    }
+    let fresh = pool.filter((q) => !state.seen.has(q.id));
+    if (!fresh.length) {
+      pool.forEach((q) => state.seen.delete(q.id));
+      saveSeen();
+      fresh = pool;
+      toast('أكملت أسئلة هذا القسم — نبدأ من جديد!');
+    }
+    loadQuestion(fresh[Math.floor(Math.random() * fresh.length)], 'solo');
+  }
+
+  function pickTodayDailyQuestion() {
+    if (!DAILY_QUESTIONS.length) return null;
+    const today = getBaghdadDate();
+    const scheduled = DAILY_QUESTIONS.find((q) => q.date === today);
+    if (scheduled) return scheduled;
+    const unscheduled = DAILY_QUESTIONS.filter((q) => !q.date);
+    const pool = unscheduled.length ? unscheduled : DAILY_QUESTIONS;
+    const idx = parseInt(today.replace(/-/g, ''), 10) % pool.length;
+    return pool[idx];
+  }
+
+  function finishRound(won) {
+    if (!state.active) return;
+    state.active = false;
+    clearInterval(state.rivalTimer);
+    renderLadder(true);
+    if (won) Sound.win();
+
+    if (state.mode === 'daily') {
+      try {
+        localStorage.setItem('sullam_daily', JSON.stringify({ date: getBaghdadDate(), score: state.score }));
+      } catch (e) {}
+      $('daily-done-card').classList.remove('hidden');
+      $('daily-done-score').textContent = String(state.score);
+      $('daily-chart-holder').innerHTML = buildDailyChart(state.score);
+    }
+
+    $('end-kicker').textContent = won ? 'صعدت السُلَّم كاملاً!' : 'انتهت الجولة';
+    $('end-title').textContent = won ? 'عاشت إيدك يا بطل!' : 'محاولة حلوة';
+    $('end-score').textContent = String(state.score);
+    $('end-found').textContent = `${state.found.size}/${state.question.items.length}`;
+    $('modal-end').classList.remove('hidden');
+  }
+
+  $('guess-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!state.active) return;
+    const inp = $('guess-input');
+    const raw = inp.value.trim();
+    if (!raw) return;
+    inp.value = '';
+    const norm = normalize(raw);
+
+    // Tier 1: Correct answer in Top 10
+    const idx = state.question.items.findIndex(
+      (it) => normalize(it.name) === norm || (it.aliases || []).some((al) => normalize(al) === norm)
+    );
+    if (idx !== -1) {
+      if (state.found.has(idx)) {
+        Sound.invalid();
+        setFeedback('هذه الإجابة مكتشفة مسبقاً!', 'warn');
+        return;
+      }
+      state.found.add(idx);
+      const pts = idx === 0 ? 30 : idx === 1 ? 20 : 10;
+      state.score += pts;
+      $('score-val').textContent = String(state.score);
+      $('q-progress-text').textContent = `${state.found.size} / ${state.question.items.length}`;
+      Sound.correct(idx + 1);
+      renderLadder(false);
+      setFeedback(`صح! الدرجة #${idx + 1}: ${state.question.items[idx].name} (+${pts})`, 'ok');
+      if (state.mode === 'room') renderRoomBoard();
+      if (state.found.size === state.question.items.length) finishRound(true);
+      return;
+    }
+
+    // Tier 2: Unrecognized / gibberish word — NO penalty
+    if (!isRealWord(raw, state.question)) {
+      Sound.invalid();
+      setFeedback('هذه الكلمة غير موجودة أو غير مفهومة — لم تُخصم محاولة', 'warn');
+      return;
+    }
+
+    // Tier 3: Real word, NOT in Top 10 — deduct 1 attempt
+    state.attempts -= 1;
+    Sound.wrong();
+    inp.classList.remove('shake');
+    void inp.offsetWidth;
+    inp.classList.add('shake');
+    renderDots();
+    setFeedback(`إجابة خاطئة — «${raw}» ليست ضمن العشرة الكبار (باقي ${state.attempts} محاولات)`, 'bad');
+    $('wrong-wrap').classList.remove('hidden');
+    const chip = document.createElement('span');
+    chip.className = 'text-xs px-2.5 py-0.5 rounded-full border border-[var(--accent)]/50 text-[var(--accent)] bg-[var(--accent)]/5';
+    chip.textContent = raw;
+    $('wrong-list').appendChild(chip);
+    if (state.attempts <= 0) finishRound(false);
+  });
+
+  $('btn-hint').addEventListener('click', () => {
+    if (!state.active) return;
+    const missing = state.question.items.map((it, i) => ({ it, i })).filter((x) => !state.found.has(x.i));
+    if (!missing.length) return;
+    const pick = missing[Math.floor(Math.random() * missing.length)];
+    state.score = Math.max(0, state.score - 50);
+    $('score-val').textContent = String(state.score);
+    Sound.hint();
+    const ch = pick.it.name.replace(/^ال/, '')[0];
+    const factPart = pick.it.fact ? ` — ${pick.it.fact}` : '';
+    $('hint-box').textContent = `تلميح لدرجة #${pick.it.rank}: يبدأ بحرف «${ch}»${factPart} (-50 نقطة)`;
+    $('hint-box').classList.remove('hidden');
+  });
+
+  $('btn-new-q').addEventListener('click', () => {
+    Sound.click();
+    if (state.mode === 'solo') pickNextSolo();
+    else if (state.mode === 'room' && QUESTION_BANK.length) {
+      loadQuestion(QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)], 'room');
+    }
+  });
+
+  $('btn-reveal').addEventListener('click', () => finishRound(false));
+
+  $('btn-end-next').addEventListener('click', () => {
+    $('modal-end').classList.add('hidden');
+    if (state.mode === 'solo') pickNextSolo();
+    else if (state.mode === 'room' && QUESTION_BANK.length) {
+      loadQuestion(QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)], 'room');
+    }
+  });
+
+  /* -------------------------------------------------------------------
+     MULTIPLAYER (Local demo until live room sync step)
+     ------------------------------------------------------------------- */
+  function genCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let out = 'SL';
+    for (let i = 0; i < 3; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+  }
+
+  function getInviteUrl(code) {
+    return `${location.origin}${location.pathname}?room=${encodeURIComponent(code)}`;
+  }
+
+  function setupCreateLobby() {
+    state.roomCode = genCode();
+    $('room-code-display').textContent = state.roomCode;
+    const inviteUrl = getInviteUrl(state.roomCode);
+    $('qr-image').src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(inviteUrl)}`;
+    state.rivals = ['حيدر', 'زينب', 'علي'].map((n) => ({ name: n, score: 0, found: 0 }));
+    const lp = $('lobby-players');
+    lp.textContent = '';
+    const list = [state.playerName, ...state.rivals.map((r) => r.name)];
+    $('lobby-count').textContent = String(list.length);
+    list.forEach((n, i) => {
+      const sp = document.createElement('span');
+      sp.className = `text-xs px-2.5 py-0.5 rounded-full border border-[var(--border)] ${i === 0 ? 'bg-[var(--ink)] text-[var(--bg-paper)] font-bold' : 'bg-[var(--bg-card)]'}`;
+      sp.textContent = i === 0 ? `${n} (أنت)` : n;
+      lp.appendChild(sp);
+    });
+  }
+
+  function renderRoomBoard() {
+    const box = $('room-live-list');
+    box.textContent = '';
+    const all = [
+      { name: state.playerName, score: state.score, found: state.found.size, me: true },
+      ...state.rivals,
+    ].sort((a, b) => b.score - a.score);
+    all.forEach((p, i) => {
+      const d = document.createElement('div');
+      d.className = `p-2 rounded-lg border border-[var(--border)] flex items-center justify-between text-xs ${p.me ? 'bg-[var(--accent-2)]/10 font-bold' : 'bg-[var(--bg-soft)]'}`;
+      d.innerHTML = `<span>${i + 1}. ${escapeHtml(p.name)}${p.me ? ' (أنت)' : ''}</span><span class="text-[var(--accent-2)] font-bold">${p.score} (${p.found}/${state.question ? state.question.items.length : 10})</span>`;
+      box.appendChild(d);
+    });
+  }
+
+  function startRivals() {
+    clearInterval(state.rivalTimer);
+    state.rivalTimer = setInterval(() => {
+      if (!state.active || state.mode !== 'room') return;
+      const r = state.rivals[Math.floor(Math.random() * state.rivals.length)];
+      if (r && r.found < 10 && Math.random() < 0.5) {
+        r.found += 1;
+        r.score += 10;
+        renderRoomBoard();
+      }
+    }, 4200);
+  }
+
+  function copyText(txt, okMsg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(() => toast(okMsg)).catch(() => fallbackCopy(txt, okMsg));
+    } else {
+      fallbackCopy(txt, okMsg);
+    }
+  }
+
+  function fallbackCopy(txt, okMsg) {
+    const t = document.createElement('input');
+    t.value = txt;
+    document.body.appendChild(t);
+    t.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    t.remove();
+    toast(okMsg);
+  }
+
+  function switchFriendsTab(tab) {
+    const isCreate = tab === 'create';
+    $('tab-create').className = `sketch-btn ${isCreate ? 'btn-blue' : 'btn-paper'} flex-1 py-2.5 text-sm`;
+    $('tab-join').className = `sketch-btn ${!isCreate ? 'btn-blue' : 'btn-paper'} flex-1 py-2.5 text-sm`;
+    $('pane-create').classList.toggle('hidden', !isCreate);
+    $('pane-join').classList.toggle('hidden', isCreate);
+  }
+
+  $('tab-create').addEventListener('click', () => switchFriendsTab('create'));
+  $('tab-join').addEventListener('click', () => switchFriendsTab('join'));
+  $('btn-regen-code').addEventListener('click', setupCreateLobby);
+  $('btn-copy-code').addEventListener('click', () => copyText(state.roomCode, `تم نسخ الكود: ${state.roomCode}`));
+  $('btn-copy-link').addEventListener('click', () => copyText(getInviteUrl(state.roomCode), 'تم نسخ رابط الدعوة'));
+  $('btn-start-created-room').addEventListener('click', () => {
+    if (!ensureDataReady()) return;
+    loadQuestion(QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)], 'room');
+  });
+
+  $('btn-join-room').addEventListener('click', () => {
+    if (!ensureDataReady()) return;
+    const n = $('input-player-name').value.trim();
+    if (n) {
+      state.playerName = n;
+      localStorage.setItem('sullam_name', n);
+    }
+    const code = $('input-join-code').value.trim().toUpperCase();
+    if (code.length < 3) {
+      toast('اكتب كود غرفة صحيح');
+      return;
+    }
+    state.roomCode = code;
+    state.rivals = ['مصطفى', 'سارة', 'عمر'].map((nm) => ({ name: nm, score: 0, found: 0 }));
+    loadQuestion(QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)], 'room');
+  });
+
+  $('btn-random-world').addEventListener('click', () => {
+    if (!ensureDataReady()) return;
+    state.roomCode = 'WORLD';
+    const pool = ['أحمد', 'فاطمة', 'يوسف', 'نور', 'حسن', 'تقى'];
+    state.rivals = pool.slice(0, 2 + Math.floor(Math.random() * 4)).map((nm) => ({ name: nm, score: 0, found: 0 }));
+    loadQuestion(QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)], 'room');
+  });
+
+  function handleInviteLinkFromUrl() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const room = (params.get('room') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      if (room.length >= 3) {
+        $('input-player-name').value = state.playerName;
+        $('input-join-code').value = room;
+        showScreen('screen-friends');
+        switchFriendsTab('join');
+        toast(`تم تجهيز كود الغرفة: ${room}`);
+      }
+    } catch (e) {}
+  }
+
+  $('btn-open-fb').addEventListener('click', () => {
+    $('input-fb-url').value = getDbBaseUrl();
+    $('fb-modal').classList.remove('hidden');
+  });
+  $('btn-save-fb').addEventListener('click', () => {
+    const url = $('input-fb-url').value.trim();
+    if (!url.startsWith('https://')) {
+      toast('الرجاء إدخال رابط https:// صحيح');
+      return;
+    }
+    localStorage.setItem('sullam_fb_url', url);
+    Config.online.firebaseDbUrl = url;
+    $('fb-dot').className = 'w-2 h-2 rounded-full bg-[var(--sage)]';
+    $('fb-modal').classList.add('hidden');
+    toast('تم حفظ الرابط — جارٍ إعادة تحميل الأسئلة');
+    loadGameData();
+  });
+  $('btn-clear-fb').addEventListener('click', () => {
+    localStorage.removeItem('sullam_fb_url');
+    Config.online.firebaseDbUrl = (Config.firebase && Config.firebase.databaseURL) || '';
+    $('input-fb-url').value = Config.online.firebaseDbUrl;
+    $('fb-modal').classList.add('hidden');
+    toast('تم الرجوع للرابط الافتراضي للمشروع');
+    loadGameData();
+  });
+
+  /* -------------------------------------------------------------------
+     FOLLOWERS SUGGESTIONS (Dual-Mode Modal + Anti-Spam + Firebase PUT)
+     Injected automatically — no edits required to index.html
+     ------------------------------------------------------------------- */
+  const SUGG_COOLDOWN_MS = 60 * 1000; // 60s between submissions per browser
+  const SUGG_DAILY_MAX = 5;           // Max 5 submissions per day per browser
+  const SUGG_RATE_KEY = 'sullam_sugg_rate';
+  let suggestMode = 'quick'; // 'quick' | 'top10'
+
+  function getSuggestRate() {
+    const today = getBaghdadDate();
+    try {
+      const r = JSON.parse(localStorage.getItem(SUGG_RATE_KEY) || '{}');
+      return {
+        date: r.date === today ? today : today,
+        count: r.date === today ? (Number(r.count) || 0) : 0,
+        lastAt: Number(r.lastAt) || 0,
+      };
+    } catch (e) {
+      return { date: today, count: 0, lastAt: 0 };
+    }
+  }
+
+  function recordSuggestSent() {
+    const r = getSuggestRate();
+    try {
+      localStorage.setItem(SUGG_RATE_KEY, JSON.stringify({
+        date: getBaghdadDate(),
+        count: r.count + 1,
+        lastAt: Date.now(),
+      }));
+    } catch (e) {}
+  }
+
+  function parseAnswersText(raw) {
+    const parts = String(raw || '')
+      .split(/[\r\n,،]+/)
+      .map((s) => s.replace(/^\s*(?:\d+[\.\-\)\:]\s*|[-•*]\s*)/, '').trim())
+      .filter(Boolean);
+    const seen = new Set();
+    const out = [];
+    for (const p of parts) {
+      const clean = p.slice(0, 80);
+      const key = normalize ? normalize(clean) : clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(clean);
+      }
+      if (out.length >= 10) break;
+    }
+    return out;
+  }
+
+  function populateSuggestCategories(preferredId) {
+    const sel = $('sugg-cat');
+    if (!sel) return;
+    const currentVal = preferredId || sel.value;
+    const opts = CATEGORIES.length
+      ? CATEGORIES.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
+      : ['<option value="gen">أسئلة عامة</option>'];
+    opts.push('<option value="new_cat">قسم جديد مقترح</option>');
+    sel.innerHTML = opts.join('');
+    if (currentVal && [...sel.options].some((o) => o.value === currentVal)) {
+      sel.value = currentVal;
+    }
+  }
+
+  function setSuggestMode(nextMode) {
+    suggestMode = nextMode === 'top10' ? 'top10' : 'quick';
+    const isQuick = suggestMode === 'quick';
+    const btnQ = $('sugg-mode-quick');
+    const btnT = $('sugg-mode-top10');
+    const paneQ = $('sugg-pane-quick');
+    const paneT = $('sugg-pane-top10');
+    if (btnQ && btnT) {
+      btnQ.className = `sketch-btn ${isQuick ? 'btn-blue' : 'btn-paper'} flex-1 py-2 text-xs`;
+      btnT.className = `sketch-btn ${!isQuick ? 'btn-blue' : 'btn-paper'} flex-1 py-2 text-xs`;
+    }
+    if (paneQ) paneQ.classList.toggle('hidden', !isQuick);
+    if (paneT) paneT.classList.toggle('hidden', isQuick);
+  }
+
+  function updateQuickPreview() {
+    const ta = $('sugg-answers-text');
+    const box = $('sugg-quick-preview');
+    if (!ta || !box) return;
+    const items = parseAnswersText(ta.value);
+    if (!items.length) {
+      box.innerHTML = '<span class="text-[11px] text-[var(--ink-muted)]">اكتب كل إجابة بسطر (أو افصلها بفاصلة) — بحد أقصى 10.</span>';
+      return;
+    }
+    box.innerHTML = items.map((item, idx) =>
+      `<span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border border-[var(--border)]/50 bg-[var(--bg-card)]"><b class="text-[var(--accent-2)]">${idx + 1}.</b> ${escapeHtml(item)}</span>`
+    ).join('') + `<span class="text-[11px] font-bold text-[var(--sage)] self-center mr-1">(${items.length}/10)</span>`;
+  }
+
+  function showSuggestError(msg) {
+    const box = $('sugg-error');
+    if (!box) return;
+    box.textContent = msg;
+    box.classList.toggle('hidden', !msg);
+  }
+
+  function openSuggestModal(preferredCat) {
+    if (!$('modal-suggest')) return;
+    Sound.click();
+    populateSuggestCategories(preferredCat);
+    showSuggestError('');
+    $('sugg-form-wrap').classList.remove('hidden');
+    $('sugg-success-wrap').classList.add('hidden');
+    const savedName = localStorage.getItem('sullam_sugg_author') || '';
+    if (!$('sugg-author').value && savedName) $('sugg-author').value = savedName;
+    const titleEl = $('sugg-title');
+    $('sugg-title-count').textContent = `${titleEl.value.length}/160`;
+    updateQuickPreview();
+    $('modal-suggest').classList.remove('hidden');
+    setTimeout(() => { titleEl.focus(); }, 60);
+  }
+
+  function closeSuggestModal() {
+    const m = $('modal-suggest');
+    if (m) m.classList.add('hidden');
+  }
+
+  function resetSuggestForm() {
+    $('sugg-title').value = '';
+    $('sugg-title-count').textContent = '0/160';
+    $('sugg-answers-text').value = '';
+    $('sugg-note').value = '';
+    $('sugg-hp').value = '';
+    for (let i = 0; i < 10; i++) {
+      const inp = $(`sugg-item-${i}`);
+      if (inp) inp.value = '';
+    }
+    setSuggestMode('quick');
+    updateQuickPreview();
+    showSuggestError('');
+  }
+
+  function injectSuggestionsUI() {
+    if ($('modal-suggest')) return;
+
+    // 1. Subtle style block for modal & inputs (matches css/styles.css variables)
+    const style = document.createElement('style');
+    style.id = 'sullam-suggest-styles';
+    style.textContent = `
+      .sugg-input {
+        width: 100%;
+        background: var(--bg-paper);
+        color: var(--ink);
+        border: 1.8px solid var(--border);
+        border-radius: 10px;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.875rem;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      }
+      .sugg-input:focus {
+        outline: none;
+        border-color: var(--accent-2);
+        box-shadow: 0 0 0 2px rgba(30, 78, 110, 0.2);
+      }
+      .sugg-hp-field {
+        position: absolute;
+        left: -9999px;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+        pointer-events: none;
+      }
+      #modal-suggest.hidden { display: none; }
+    `;
+    document.head.appendChild(style);
+
+    // 2. Build 10 numbered inputs markup
+    let top10Html = '';
+    for (let i = 0; i < 10; i++) {
+      top10Html += `
+        <div class="flex items-center gap-2">
+          <span class="w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center font-hand font-bold text-sm shrink-0">${i + 1}</span>
+          <input id="sugg-item-${i}" type="text" maxlength="80" placeholder="الإجابة #${i + 1}" class="sugg-input text-xs py-1.5" />
+        </div>
+      `;
+    }
+
+    // 3. Inject Modal into document.body
+    const modal = document.createElement('div');
+    modal.id = 'modal-suggest';
+    modal.className = 'fixed inset-0 z-[90] bg-black/55 backdrop-blur-[2px] flex items-start justify-center p-4 overflow-y-auto hidden';
+    modal.innerHTML = `
+      <div class="sketch-card max-w-xl w-full p-5 sm:p-6 my-6 relative" role="dialog" aria-modal="true" aria-labelledby="sugg-heading">
+        <div class="washi-tape"></div>
+        <div class="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-dashed border-[var(--border)]/40">
+          <div>
+            <h2 id="sugg-heading" class="font-hand text-2xl sm:text-3xl font-bold leading-tight">اقترح سؤالاً لـ «سُلَّم»</h2>
+            <p class="text-[11px] text-[var(--ink-muted)]">شاركنا فكرتك أو قائمتك العشرية — نراجع كل الاقتراحات ونضيف الأفضل للعبة.</p>
+          </div>
+          <button id="btn-close-sugg" type="button" class="sketch-btn btn-paper w-8 h-8 flex items-center justify-center text-sm shrink-0" aria-label="إغلاق">✕</button>
+        </div>
+
+        <div id="sugg-form-wrap">
+          <form id="sugg-form" class="space-y-3.5" novalidate>
+            <!-- Honeypot anti-bot field -->
+            <input id="sugg-hp" type="text" name="website_url" tabindex="-1" autocomplete="off" aria-hidden="true" class="sugg-hp-field" />
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold mb-1" for="sugg-cat">القسم *</label>
+                <select id="sugg-cat" class="sugg-input text-xs sm:text-sm"></select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold mb-1" for="sugg-author">اسمك أو حسابك (اختياري)</label>
+                <input id="sugg-author" type="text" maxlength="60" placeholder="مثال: @username أو محمد" class="sugg-input text-xs sm:text-sm" />
+              </div>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="text-xs font-bold" for="sugg-title">عنوان السؤال *</label>
+                <span id="sugg-title-count" class="text-[11px] text-[var(--ink-muted)] font-mono">0/160</span>
+              </div>
+              <input id="sugg-title" type="text" maxlength="160" required placeholder="مثال: أكثر 10 أكلات شعبية عراقية" class="sugg-input font-semibold" />
+            </div>
+
+            <!-- Dual mode toggle -->
+            <div>
+              <div class="text-xs font-bold mb-1.5">شلون تحب تكتب الإجابات؟</div>
+              <div class="flex gap-2 mb-2.5">
+                <button id="sugg-mode-quick" type="button" class="sketch-btn btn-blue flex-1 py-2 text-xs">إرسال سريع (الأسهل)</button>
+                <button id="sugg-mode-top10" type="button" class="sketch-btn btn-paper flex-1 py-2 text-xs">قائمة الـ 10 كاملة</button>
+              </div>
+
+              <!-- Mode A: Quick free-text -->
+              <div id="sugg-pane-quick" class="space-y-2">
+                <textarea id="sugg-answers-text" rows="4" maxlength="1000" placeholder="تگدر تكتب الإجابات هنا (كل إجابة بسطر) أو تتركه فارغ وتكتفي بفكرة السؤال..." class="sugg-input text-xs leading-relaxed"></textarea>
+                <div id="sugg-quick-preview" class="flex flex-wrap gap-1.5 min-h-[24px] p-2 rounded-lg bg-[var(--bg-soft)]/70 border border-dashed border-[var(--border)]/35"></div>
+              </div>
+
+              <!-- Mode B: 10 numbered slots -->
+              <div id="sugg-pane-top10" class="hidden space-y-2">
+                <p class="text-[11px] text-[var(--ink-muted)]">اكتب على الأقل 3 إجابات (والأفضل كل العشرة حتى ننشره بسرعة):</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${top10Html}</div>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold mb-1" for="sugg-note">ملاحظة أو مصدر الترتيب (اختياري)</label>
+              <textarea id="sugg-note" rows="2" maxlength="400" placeholder="مثال: حسب تصنيف الفيفا، أو ملاحظة لتلميح معيّن" class="sugg-input text-xs"></textarea>
+            </div>
+
+            <div id="sugg-error" class="hidden text-xs font-bold px-3 py-2 rounded-lg border-2 border-dashed border-[var(--accent)] text-[var(--accent)] bg-[var(--accent)]/10"></div>
+
+            <div class="flex gap-2 pt-2 border-t border-dashed border-[var(--border)]/40">
+              <button id="btn-sugg-submit" type="submit" class="sketch-btn btn-blue flex-1 py-2.5 text-sm">إرسال الاقتراح</button>
+              <button id="btn-sugg-cancel" type="button" class="sketch-btn btn-paper px-5 py-2.5 text-sm">إلغاء</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="sugg-success-wrap" class="hidden py-6 text-center space-y-3">
+          <div class="w-14 h-14 mx-auto rounded-full border-2 border-[var(--border)] bg-[var(--sage)] text-[#FAF5EB] flex items-center justify-center text-2xl font-bold shadow-[2px_2px_0_var(--shadow)]">✓</div>
+          <h3 class="font-hand text-3xl font-bold text-[var(--sage)]">وصل اقتراحك، عاشت إيدك!</h3>
+          <p class="text-xs sm:text-sm text-[var(--ink-soft)] max-w-sm mx-auto leading-relaxed">شكراً لمساهمتك في «سُلَّم». راح نراجع السؤال ونضيفه إذا ناسب اللعبة — تگدر ترسل فكرة ثانية بعد دقيقة.</p>
+          <div class="flex justify-center gap-2 pt-2">
+            <button id="btn-sugg-done" type="button" class="sketch-btn btn-blue px-6 py-2 text-sm">رجوع للعبة</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    // 4. Inject native-looking CTA inside screen-home
+    const homeScreen = $('screen-home');
+    if (homeScreen && !$('home-suggest-cta')) {
+      const cta = document.createElement('div');
+      cta.id = 'home-suggest-cta';
+      cta.className = 'mt-7 max-w-xl mx-auto sketch-soft p-3.5 sm:p-4 flex flex-col sm:flex-row items-center justify-between gap-3 border-2 border-dashed border-[var(--border)]/50';
+      cta.innerHTML = `
+        <div class="text-center sm:text-right">
+          <div class="font-bold text-sm">عندك فكرة سؤال أو قائمة عشرية؟</div>
+          <div class="text-[11px] text-[var(--ink-muted)]">اقترحها علينا وراح نراجعها ونضيفها للعبة.</div>
+        </div>
+        <button id="btn-open-suggest-home" type="button" class="sketch-btn btn-paper px-4 py-2 text-xs sm:text-sm font-bold shrink-0">+ اقترح سؤالاً</button>
+      `;
+      homeScreen.appendChild(cta);
+      $('btn-open-suggest-home').addEventListener('click', () => openSuggestModal());
+    }
+
+    // 5. Inject subtle button inside screen-categories
+    const catScreen = $('screen-categories');
+    if (catScreen && !$('cat-suggest-cta')) {
+      const wrap = document.createElement('div');
+      wrap.id = 'cat-suggest-cta';
+      wrap.className = 'mt-6 text-center';
+      wrap.innerHTML = `
+        <button id="btn-open-suggest-cat" type="button" class="sketch-btn btn-paper px-4 py-2 text-xs">
+          ما لقيت القسم أو السؤال ببالك؟ <span class="font-bold text-[var(--accent-2)]">اقترح سؤالاً +</span>
+        </button>
+      `;
+      catScreen.appendChild(wrap);
+      $('btn-open-suggest-cat').addEventListener('click', () => openSuggestModal());
+    }
+
+    // 6. Inject compact link inside modal-end
+    const endNext = $('btn-end-next');
+    if (endNext && endNext.parentElement && !$('btn-open-suggest-end')) {
+      const endBtn = document.createElement('button');
+      endBtn.id = 'btn-open-suggest-end';
+      endBtn.type = 'button';
+      endBtn.className = 'sketch-btn btn-paper px-3 py-2 text-xs';
+      endBtn.textContent = 'اقترح سؤالاً';
+      endBtn.addEventListener('click', () => {
+        $('modal-end').classList.add('hidden');
+        openSuggestModal(state.question ? state.question.category : undefined);
+      });
+      endNext.parentElement.appendChild(endBtn);
+    }
+
+    // 7. Wire modal events
+    $('btn-close-sugg').addEventListener('click', closeSuggestModal);
+    $('btn-sugg-cancel').addEventListener('click', closeSuggestModal);
+    $('btn-sugg-done').addEventListener('click', closeSuggestModal);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeSuggestModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeSuggestModal();
+    });
+
+    $('sugg-mode-quick').addEventListener('click', () => setSuggestMode('quick'));
+    $('sugg-mode-top10').addEventListener('click', () => setSuggestMode('top10'));
+    $('sugg-title').addEventListener('input', () => {
+      $('sugg-title-count').textContent = `${$('sugg-title').value.length}/160`;
+    });
+    $('sugg-answers-text').addEventListener('input', updateQuickPreview);
+
+    $('sugg-form').addEventListener('submit', submitSuggestion);
+    populateSuggestCategories();
+  }
+
+  async function submitSuggestion(e) {
+    e.preventDefault();
+    showSuggestError('');
+
+    // Honeypot bot check — silently fake success without touching Firebase
+    if ($('sugg-hp').value.trim()) {
+      $('sugg-form-wrap').classList.add('hidden');
+      $('sugg-success-wrap').classList.remove('hidden');
+      return;
+    }
+
+    const dbUrl = getDbBaseUrl();
+    if (!dbUrl || !dbUrl.startsWith('https://')) {
+      showSuggestError('الربط بقاعدة البيانات غير متاح حالياً — حاول لاحقاً.');
+      return;
+    }
+
+    const rate = getSuggestRate();
+    const waitMs = SUGG_COOLDOWN_MS - (Date.now() - rate.lastAt);
+    if (waitMs > 0) {
+      const secs = Math.ceil(waitMs / 1000);
+      showSuggestError(`انتظر ${secs} ثانية قبل إرسال اقتراح جديد.`);
+      return;
+    }
+    if (rate.count >= SUGG_DAILY_MAX) {
+      showSuggestError(`وصلت للحد اليومي للاقتراحات (${SUGG_DAILY_MAX} باليوم). شكراً لحماسك، ننتظرك باجر!`);
+      return;
+    }
+
+    const category = ($('sugg-cat').value || 'gen').trim().slice(0, 40);
+    const title = $('sugg-title').value.trim();
+    const author = $('sugg-author').value.trim().slice(0, 60);
+    const note = $('sugg-note').value.trim().slice(0, 400);
+
+    if (title.length < 5) {
+      showSuggestError('اكتب عنوان سؤال واضح (5 أحرف على الأقل).');
+      $('sugg-title').focus();
+      return;
+    }
+
+    let items = [];
+    let rawAnswers = '';
+    if (suggestMode === 'top10') {
+      for (let i = 0; i < 10; i++) {
+        const val = ($(`sugg-item-${i}`).value || '').trim().slice(0, 80);
+        if (val) items.push(val);
+      }
+      if (items.length < 3) {
+        showSuggestError('في وضع «قائمة الـ 10»، اكتب 3 إجابات على الأقل أو حوّل لوضع «إرسال سريع».');
+        return;
+      }
+      rawAnswers = items.join('\n').slice(0, 1000);
+    } else {
+      rawAnswers = $('sugg-answers-text').value.trim().slice(0, 1000);
+      if (rawAnswers) items = parseAnswersText(rawAnswers);
+    }
+
+    const id = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    const payload = {
+      id,
+      category,
+      title,
+      mode: suggestMode,
+      status: 'new',
+      createdAt: { '.sv': 'timestamp' },
+    };
+    if (author) payload.author = author;
+    if (note) payload.note = note;
+    if (rawAnswers) payload.answers = rawAnswers;
+    if (items.length) payload.items = items;
+
+    const btn = $('btn-sugg-submit');
+    btn.disabled = true;
+    btn.textContent = 'جارٍ الإرسال...';
+
+    try {
+      const res = await fetch(`${dbUrl}/suggestions/${encodeURIComponent(id)}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          throw new Error('تعذر الإرسال حالياً بسبب إعدادات صلاحيات القاعدة — جرّب لاحقاً.');
+        }
+        throw new Error('تعذر إرسال الاقتراح حالياً، تأكد من الاتصال بالإنترنت.');
+      }
+
+      if (author) {
+        try { localStorage.setItem('sullam_sugg_author', author); } catch (err) {}
+      }
+      recordSuggestSent();
+      resetSuggestForm();
+      $('sugg-form-wrap').classList.add('hidden');
+      $('sugg-success-wrap').classList.remove('hidden');
+      Sound.correct(1);
+    } catch (err) {
+      showSuggestError(err.message || 'صار خطأ أثناء الإرسال.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'إرسال الاقتراح';
+    }
+  }
+
+  /* -------------------------------------------------------------------
+     NAVIGATION, THEME & SOUND
+     ------------------------------------------------------------------- */
+  $('go-solo').addEventListener('click', () => {
+    Sound.click();
+    if (!ensureDataReady()) return;
+    renderCategoryGrid();
+    showScreen('screen-categories');
+  });
+
+  $('go-daily').addEventListener('click', () => {
+    Sound.click();
+    if (!ensureDataReady()) return;
+    const q = pickTodayDailyQuestion();
+    if (!q) {
+      toast('لا يوجد سؤال لتحدي اليوم حالياً');
+      return;
+    }
+    const done = getDailyDone();
+    loadQuestion(q, 'daily');
+    if (done) {
+      state.active = false;
+      renderLadder(true);
+      $('daily-done-card').classList.remove('hidden');
+      $('daily-done-score').textContent = String(done.score);
+      $('daily-chart-holder').innerHTML = buildDailyChart(done.score);
+    }
+  });
+
+  $('go-friends').addEventListener('click', () => {
+    Sound.click();
+    $('input-player-name').value = state.playerName;
+    setupCreateLobby();
+    showScreen('screen-friends');
+  });
+
+  $('btn-play-back').addEventListener('click', () => {
+    Sound.click();
+    if (state.mode === 'solo') {
+      renderCategoryGrid();
+      showScreen('screen-categories');
+    } else {
+      showScreen('screen-home');
+    }
+  });
+
+  $('btn-home-logo').addEventListener('click', () => showScreen('screen-home'));
+  document.querySelectorAll('.btn-back-home').forEach((b) => b.addEventListener('click', () => showScreen('screen-home')));
+  $('btn-play-rules').addEventListener('click', () => $('modal-rules').classList.remove('hidden'));
+  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => $(b.dataset.close).classList.add('hidden')));
+
+  $('btn-sound').addEventListener('click', () => {
+    const m = Sound.toggle();
+    $('icon-sound-on').classList.toggle('hidden', m);
+    $('icon-sound-off').classList.toggle('hidden', !m);
+  });
+
+  function syncThemeIcons() {
+    const d = document.documentElement.classList.contains('dark');
+    $('icon-moon').classList.toggle('hidden', d);
+    $('icon-sun').classList.toggle('hidden', !d);
+  }
+  $('btn-theme').addEventListener('click', () => {
+    const d = document.documentElement.classList.toggle('dark');
+    try { localStorage.setItem('sullam_theme', d ? 'dark' : 'light'); } catch (e) {}
+    syncThemeIcons();
+  });
+
+  if (getDbBaseUrl()) {
+    $('fb-dot').className = 'w-2 h-2 rounded-full bg-[var(--sage)]';
+  }
+  injectSuggestionsUI();
+  syncThemeIcons();
+  showScreen('screen-home');
+  loadGameData();
+})();
