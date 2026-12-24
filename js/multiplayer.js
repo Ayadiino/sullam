@@ -411,6 +411,14 @@
           await lbRef.set({ name, score: Math.round(score) || 0, at: firebase.database.ServerValue.TIMESTAMP });
         }
       }
+      const name2 = user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]);
+      const weekKey = (() => { const d = new Date(); const onejan = new Date(d.getFullYear(), 0, 1); const week = Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7); return `${d.getFullYear()}-W${week}`; })();
+      for (const path of [`leaderboardDaily/${day}/${user.uid}`, `leaderboardWeekly/${weekKey}/${user.uid}`]) {
+        const ref = db.ref(path);
+        const prevSnap = await ref.once('value');
+        const prev = prevSnap.val() || { score: 0, games: 0 };
+        await ref.set({ name: name2, score: (prev.score || 0) + Math.max(0, Math.round(score) || 0), games: (prev.games || 0) + 1, at: firebase.database.ServerValue.TIMESTAMP });
+      }
       await base.update(update);
     } catch (e) {}
   }
@@ -529,17 +537,25 @@
     } catch (e) {}
   }
 
+  let lbTab = 'daily';
   function renderGoldenLeaderboard() {
     const list = $('golden-leaderboard-list');
     if (!list) return;
-    db.ref('leaderboardGolden').orderByChild('score').limitToLast(10).once('value')
+    const day = todayKey();
+    const weekKey = (() => { const d = new Date(); const onejan = new Date(d.getFullYear(), 0, 1); const week = Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7); return `${d.getFullYear()}-W${week}`; })();
+    const path = lbTab === 'daily' ? `leaderboardDaily/${day}` : lbTab === 'weekly' ? `leaderboardWeekly/${weekKey}` : 'leaderboardGolden';
+    document.querySelectorAll('[data-lb]').forEach((b) => {
+      b.className = `sketch-btn ${b.dataset.lb === lbTab ? 'btn-blue' : 'btn-paper'} flex-1 py-1.5 text-xs`;
+      b.onclick = () => { lbTab = b.dataset.lb; renderGoldenLeaderboard(); };
+    });
+    db.ref(path).orderByChild('score').limitToLast(10).once('value')
       .then((snap) => {
         const rows = [];
         snap.forEach((child) => rows.push(child.val()));
         rows.reverse();
         list.innerHTML = rows.length
-          ? rows.map((r, i) => `<p class="text-sm py-1 border-b border-dashed border-[var(--border)]">${i + 1}. ${r.name || 'لاعب'} — <strong>${r.score || 0}</strong></p>`).join('')
-          : '<p class="text-xs text-[var(--ink-muted)]">لا نتائج بعد — كن أول المتصدرين بالدقيقة الذهبية.</p>';
+          ? rows.map((r, i) => `<p class="text-sm py-1 border-b border-dashed border-[var(--border)]">${i + 1}. ${r.name || 'لاعب'} — <strong>${r.score || 0}</strong> نقطة</p>`).join('')
+          : '<p class="text-xs text-[var(--ink-muted)]">لا نتائج بعد — العب وكن أول المتصدرين.</p>';
       })
       .catch(() => {});
   }
