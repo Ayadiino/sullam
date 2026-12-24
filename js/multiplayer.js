@@ -321,6 +321,14 @@
       }
     }
     if (!u) renderAuthBar();
+    const accLabel = $('account-label');
+    const accAvatar = $('account-avatar');
+    if (accLabel) accLabel.textContent = u ? (u.displayName || (u.isAnonymous ? 'ضيف' : 'حسابي')) : 'تسجيل الدخول';
+    if (accAvatar) {
+      if (u && u.photoURL) { accAvatar.src = u.photoURL; accAvatar.classList.remove('hidden'); }
+      else accAvatar.classList.add('hidden');
+    }
+    renderGoldenLeaderboard();
     if (u) {
       if (window.SullamGame) window.SullamGame.setPlayerName(u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0]));
       db.ref(`players/${u.uid}`).update({
@@ -334,5 +342,166 @@
   });
   auth.getRedirectResult().catch(() => {});
 
-  window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, signIn };
+
+  /* ---------- Profile, stats, golden leaderboard, share, install ---------- */
+  let deferredInstall = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstall = e;
+  });
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  function todayKey() {
+    return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
+  }
+
+  async function recordResult(mode, score, found) {
+    if (!user) return;
+    const base = db.ref(`players/${user.uid}/stats`);
+    try {
+      const snap = await base.once('value');
+      const st = snap.val() || {};
+      const day = todayKey();
+      const days = st.days || {};
+      const d = days[day] || { games: 0, score: 0 };
+      d.games += 1;
+      d.score += Math.max(0, Math.round(score) || 0);
+      days[day] = d;
+      const update = {
+        games: (st.games || 0) + 1,
+        totalScore: (st.totalScore || 0) + Math.max(0, Math.round(score) || 0),
+        totalFound: (st.totalFound || 0) + Math.max(0, Math.round(found) || 0),
+        days,
+        lastPlayed: firebase.database.ServerValue.TIMESTAMP,
+      };
+      if (mode === 'speed') {
+        update.bestGolden = Math.max(st.bestGolden || 0, Math.round(score) || 0);
+        const name = user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]);
+        const lbRef = db.ref(`leaderboardGolden/${user.uid}`);
+        const lbSnap = await lbRef.once('value');
+        const prev = lbSnap.val();
+        if (!prev || (score || 0) > (prev.score || 0)) {
+          await lbRef.set({ name, score: Math.round(score) || 0, at: firebase.database.ServerValue.TIMESTAMP });
+        }
+      }
+      await base.update(update);
+    } catch (e) {}
+  }
+
+  async function renderProfile() {
+    const body = $('profile-body');
+    if (!body) return;
+    if (!user) {
+      body.innerHTML = '<p class="text-sm mb-4">أنت غير مسجل دخول.</p>';
+      const btn = document.createElement('button');
+      btn.className = 'sketch-btn btn-blue w-full py-2.5 text-sm';
+      btn.textContent = 'تسجيل الدخول';
+      btn.addEventListener('click', () => {
+        $('profile-drawer').classList.add('hidden');
+        const gate = $('login-gate');
+        if (gate) gate.style.display = '';
+        renderAuthBar();
+      });
+      body.appendChild(btn);
+      return;
+    }
+    const name = user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]);
+    body.innerHTML = `
+      <div class="flex items-center gap-3 mb-4">
+        ${user.photoURL ? `<img src="${user.photoURL}" class="w-14 h-14 rounded-full border-2 border-[var(--border)]" alt="" />` : '<div class="w-14 h-14 rounded-full border-2 border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center text-2xl font-bold">' + name.slice(0, 1) + '</div>'}
+        <div>
+          <p class="font-bold">${name}</p>
+          <p class="text-xs text-[var(--ink-muted)]" dir="ltr">${user.email || 'حساب ضيف'}</p>
+        </div>
+      </div>
+      <div id="profile-stats" class="sketch-soft p-3.5 mb-4 text-sm">جارٍ تحميل تقدمك…</div>
+      <label class="text-xs font-bold block mb-1">الاسم</label>
+      <input id="profile-name" type="text" maxlength="18" value="${name}" class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm mb-2 focus:outline-none" />
+      <label class="text-xs font-bold block mb-1">رابط الصورة (اختياري)</label>
+      <input id="profile-photo" type="url" dir="ltr" placeholder="https://…" value="${user.photoURL || ''}" class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm mb-3 focus:outline-none" />
+      <button id="btn-save-profile" class="sketch-btn btn-blue w-full py-2.5 text-sm mb-2">حفظ التعديلات</button>
+      <button id="btn-install-app" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">تثبيت اللعبة كتطبيق</button>
+      <button id="btn-share-game" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">مشاركة اللعبة / دعوة صديق</button>
+      <button id="btn-profile-logout" class="sketch-btn btn-red w-full py-2.5 text-sm">تسجيل خروج</button>`;
+    $('btn-save-profile').addEventListener('click', async () => {
+      const newName = $('profile-name').value.trim();
+      const newPhoto = $('profile-photo').value.trim();
+      if (!newName) { toast('اكتب اسم صحيح'); return; }
+      try {
+        await user.updateProfile({ displayName: newName, photoURL: newPhoto || null });
+        await db.ref(`players/${user.uid}`).update({ name: newName, photo: newPhoto });
+        if (window.SullamGame) window.SullamGame.setPlayerName(newName);
+        toast('انحفظت تعديلات حسابك');
+        renderProfile();
+      } catch (e) { toast('تعذر حفظ التعديلات'); }
+    });
+    $('btn-profile-logout').addEventListener('click', async () => {
+      $('profile-drawer').classList.add('hidden');
+      await auth.signOut();
+    });
+    $('btn-share-game').addEventListener('click', () => shareGame());
+    $('btn-install-app').addEventListener('click', async () => {
+      if (deferredInstall) {
+        deferredInstall.prompt();
+        await deferredInstall.userChoice;
+        deferredInstall = null;
+      } else {
+        toast('من قائمة المتصفح اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»');
+      }
+    });
+    try {
+      const snap = await db.ref(`players/${user.uid}/stats`).once('value');
+      const st = snap.val() || {};
+      const days = Object.entries(st.days || {}).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 7);
+      const el = $('profile-stats');
+      if (el) {
+        el.innerHTML = `
+          <p>الجولات: <strong>${st.games || 0}</strong> · مجموع النقاط: <strong>${st.totalScore || 0}</strong></p>
+          <p>إجابات صحيحة: <strong>${st.totalFound || 0}</strong> · أفضل دقيقة ذهبية: <strong>${st.bestGolden || 0}</strong></p>
+          ${days.length ? '<p class="font-bold mt-2 mb-1">الأيام السابقة:</p>' + days.map(([day, d]) => `<p class="text-xs">${day}: ${d.games} جولة · ${d.score} نقطة</p>`).join('') : '<p class="text-xs mt-2">العب أول جولة حتى يظهر تقدمك هنا.</p>'}`;
+      }
+    } catch (e) {}
+  }
+
+  async function shareGame(text) {
+    const url = `${location.origin}${location.pathname}`;
+    const data = { title: 'سُلَّم', text: text || 'تعال العب سُلَّم وياي — تحدي العشرة الكبار', url };
+    try {
+      if (navigator.share) await navigator.share(data);
+      else {
+        await navigator.clipboard.writeText(`${data.text} ${url}`);
+        toast('اننسخ رابط الدعوة');
+      }
+    } catch (e) {}
+  }
+
+  function renderGoldenLeaderboard() {
+    const list = $('golden-leaderboard-list');
+    if (!list) return;
+    db.ref('leaderboardGolden').orderByChild('score').limitToLast(10).once('value')
+      .then((snap) => {
+        const rows = [];
+        snap.forEach((child) => rows.push(child.val()));
+        rows.reverse();
+        list.innerHTML = rows.length
+          ? rows.map((r, i) => `<p class="text-sm py-1 border-b border-dashed border-[var(--border)]">${i + 1}. ${r.name || 'لاعب'} — <strong>${r.score || 0}</strong></p>`).join('')
+          : '<p class="text-xs text-[var(--ink-muted)]">لا نتائج بعد — كن أول المتصدرين بالدقيقة الذهبية.</p>';
+      })
+      .catch(() => {});
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {});
+  const accountBtn = $('btn-account');
+  if (accountBtn) {
+    accountBtn.addEventListener('click', () => {
+      $('profile-drawer').classList.remove('hidden');
+      renderProfile();
+    });
+  }
+  const closeProfile = $('btn-close-profile');
+  if (closeProfile) closeProfile.addEventListener('click', () => $('profile-drawer').classList.add('hidden'));
+
+  window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, signIn, recordResult, shareGame, renderGoldenLeaderboard };
 })();

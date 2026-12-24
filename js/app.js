@@ -627,6 +627,7 @@
     $('end-score').textContent = String(state.score);
     $('end-found').textContent = `${totalCorrect}`;
     state.speedRun = null;
+    if (window.SullamMultiplayer) window.SullamMultiplayer.recordResult('speed', state.score, totalCorrect);
     $('modal-end').classList.remove('hidden');
   }
 
@@ -1042,6 +1043,7 @@
     }
     $('end-score').textContent = String(state.score);
     $('end-found').textContent = `${state.found.size}/${state.question.items.length}`;
+    if (window.SullamMultiplayer) window.SullamMultiplayer.recordResult(state.mode, state.score, state.found.size);
     $('modal-end').classList.remove('hidden');
   }
 
@@ -1880,4 +1882,14 @@
       if (window.SullamMultiplayer) window.SullamMultiplayer.syncScore(0, 0);
     },
   };
+
+  const shareBtn = document.getElementById('btn-share-result');
+  if (shareBtn) {
+    shareBtn.addEventListener('click', () => {
+      const score = document.getElementById('end-score').textContent;
+      if (window.SullamMultiplayer) {
+        window.SullamMultiplayer.shareGame('جمعت ' + score + ' نقطة بلعبة سُلَّم — تكدر تتفوق عليّ؟');
+      }
+    });
+  }
 })();
