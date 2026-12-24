@@ -3,7 +3,7 @@
 
   const $ = (id) => document.getElementById(id);
   const Sound = window.SullamSound;
-  const { normalize, buildUniverse, isRealWord } = window.SullamValidation;
+  const { normalize, buildUniverse, isRealWord, matchesAnswer } = window.SullamValidation;
   const Config = window.SullamConfig;
   const getRetention = () => window.SullamRetention || null;
 
@@ -1058,7 +1058,7 @@
 
     // Tier 1: Correct answer in Top 10
     const idx = state.question.items.findIndex(
-      (it) => normalize(it.name) === norm || (it.aliases || []).some((al) => normalize(al) === norm)
+      (it) => matchesAnswer(raw, it)
     );
     if (idx !== -1) {
       if (state.found.has(idx)) {
