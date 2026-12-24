@@ -1074,7 +1074,10 @@
       if (ret) ret.onCorrectAnswer(pts);
       renderLadder(false);
       setFeedback(`صح! الدرجة #${idx + 1}: ${state.question.items[idx].name} (+${pts})`, 'ok');
-      if (state.mode === 'room') renderRoomBoard();
+      if (state.mode === 'room') {
+        renderRoomBoard();
+        if (window.SullamMultiplayer) window.SullamMultiplayer.syncScore(state.score, state.found.size);
+      }
       if (state.found.size === state.question.items.length) finishRound(true);
       return;
     }
@@ -1165,30 +1168,27 @@
   }
 
   function setupCreateLobby() {
-    state.roomCode = genCode();
-    $('room-code-display').textContent = state.roomCode;
-    const inviteUrl = getInviteUrl(state.roomCode);
-    $('qr-image').src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(inviteUrl)}`;
-    state.rivals = ['حيدر', 'زينب', 'علي'].map((n) => ({ name: n, score: 0, found: 0 }));
-    const lp = $('lobby-players');
-    lp.textContent = '';
-    const list = [state.playerName, ...state.rivals.map((r) => r.name)];
-    $('lobby-count').textContent = String(list.length);
-    list.forEach((n, i) => {
-      const sp = document.createElement('span');
-      sp.className = `text-xs px-2.5 py-0.5 rounded-full border border-[var(--border)] ${i === 0 ? 'bg-[var(--ink)] text-[var(--bg-paper)] font-bold' : 'bg-[var(--bg-card)]'}`;
-      sp.textContent = i === 0 ? `${n} (أنت)` : n;
-      lp.appendChild(sp);
-    });
+    // Real rooms only: no ghost players. Room is created in Firebase
+    // by js/multiplayer.js after Google sign-in.
+    state.rivals = [];
+    state.roomPlayers = {};
+    $('room-code-display').textContent = '------';
+    $('lobby-count').textContent = '0';
+    $('lobby-players').innerHTML = '<span class="text-xs text-[var(--ink-muted)]">سجل دخولك بـ Google واضغط «ابدأ الجولة الآن» لإنشاء غرفة حقيقية</span>';
   }
 
   function renderRoomBoard() {
     const box = $('room-live-list');
     box.textContent = '';
-    const all = [
+    const real = Object.entries(state.roomPlayers || {}).map(([uid, p]) => ({
+      name: p.name || 'لاعب',
+      score: uid === state.myUid ? state.score : (Number(p.score) || 0),
+      found: uid === state.myUid ? state.found.size : (Number(p.found) || 0),
+      me: uid === state.myUid,
+    }));
+    const all = (real.length ? real : [
       { name: state.playerName, score: state.score, found: state.found.size, me: true },
-      ...state.rivals,
-    ].sort((a, b) => b.score - a.score);
+    ]).sort((a, b) => b.score - a.score);
     all.forEach((p, i) => {
       const d = document.createElement('div');
       d.className = `p-2 rounded-lg border border-[var(--border)] flex items-center justify-between text-xs ${p.me ? 'bg-[var(--accent-2)]/10 font-bold' : 'bg-[var(--bg-soft)]'}`;
@@ -1198,16 +1198,9 @@
   }
 
   function startRivals() {
+    // Real players only — scores arrive live from Firebase.
     clearInterval(state.rivalTimer);
-    state.rivalTimer = setInterval(() => {
-      if (!state.active || state.mode !== 'room') return;
-      const r = state.rivals[Math.floor(Math.random() * state.rivals.length)];
-      if (r && r.found < 10 && Math.random() < 0.5) {
-        r.found += 1;
-        r.score += 10;
-        renderRoomBoard();
-      }
-    }, 4200);
+    renderRoomBoard();
   }
 
   function copyText(txt, okMsg) {
@@ -1238,37 +1231,25 @@
 
   $('tab-create').addEventListener('click', () => switchFriendsTab('create'));
   $('tab-join').addEventListener('click', () => switchFriendsTab('join'));
-  $('btn-regen-code').addEventListener('click', setupCreateLobby);
+  $('btn-regen-code').addEventListener('click', () => {
+    if (window.SullamMultiplayer) window.SullamMultiplayer.createRoom();
+  });
   $('btn-copy-code').addEventListener('click', () => copyText(state.roomCode, `تم نسخ الكود: ${state.roomCode}`));
   $('btn-copy-link').addEventListener('click', () => copyText(getInviteUrl(state.roomCode), 'تم نسخ رابط الدعوة'));
   $('btn-start-created-room').addEventListener('click', () => {
     if (!ensureDataReady()) return;
-    loadQuestion(QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)], 'room');
+    if (window.SullamMultiplayer) window.SullamMultiplayer.startRoom();
   });
 
   $('btn-join-room').addEventListener('click', () => {
     if (!ensureDataReady()) return;
-    const n = $('input-player-name').value.trim();
-    if (n) {
-      state.playerName = n;
-      localStorage.setItem('sullam_name', n);
-    }
     const code = $('input-join-code').value.trim().toUpperCase();
-    if (code.length < 3) {
-      toast('اكتب كود غرفة صحيح');
-      return;
-    }
-    state.roomCode = code;
-    state.rivals = ['مصطفى', 'سارة', 'عمر'].map((nm) => ({ name: nm, score: 0, found: 0 }));
-    loadQuestion(QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)], 'room');
+    if (window.SullamMultiplayer) window.SullamMultiplayer.joinRoom(code);
   });
 
   $('btn-random-world').addEventListener('click', () => {
     if (!ensureDataReady()) return;
-    state.roomCode = 'WORLD';
-    const pool = ['أحمد', 'فاطمة', 'يوسف', 'نور', 'حسن', 'تقى'];
-    state.rivals = pool.slice(0, 2 + Math.floor(Math.random() * 4)).map((nm) => ({ name: nm, score: 0, found: 0 }));
-    loadQuestion(QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)], 'room');
+    if (window.SullamMultiplayer) window.SullamMultiplayer.randomWorld();
   });
 
   function handleInviteLinkFromUrl() {
@@ -1871,4 +1852,30 @@
   syncThemeIcons();
   showScreen('screen-home');
   loadGameData();
+
+  // Hooks for js/multiplayer.js (real rooms, no ghost players)
+  window.SullamGame = {
+    toast,
+    setPlayerName(name) {
+      state.playerName = name;
+      try { localStorage.setItem('sullam_name', name); } catch (e) {}
+    },
+    setRoomCode(code) { state.roomCode = code; },
+    setRoomPlayers(players, myUid) {
+      state.roomPlayers = players || {};
+      state.myUid = myUid || '';
+      if (state.mode === 'room') renderRoomBoard();
+    },
+    randomQuestionId() {
+      if (!QUESTION_BANK.length) return null;
+      return QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)].id;
+    },
+    loadRoomQuestion(questionId, code) {
+      const q = QUESTION_BANK.find((item) => item.id === questionId) || QUESTION_BANK[0];
+      if (!q) return;
+      state.roomCode = code;
+      loadQuestion(q, 'room');
+      if (window.SullamMultiplayer) window.SullamMultiplayer.syncScore(0, 0);
+    },
+  };
 })();
