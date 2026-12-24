@@ -82,6 +82,14 @@
     'ابحث عن خصوم وابدأ فوراً': 'Find opponents and start',
     'ربط أونلاين': 'Online',
     'حساب النقاط:': 'Scoring:',
+    'تحدي موحّد للجميع يتجدد كل 8 ساعات — أكمله مرة واحدة بكل فترة.': 'One challenge for everyone, renews every 8 hours — complete it once per period.',
+    'العب أول جولة حتى يظهر تقدمك هنا.': 'Play your first round to see your progress here.',
+    'جميع الحقوق محفوظة': 'All rights reserved',
+    'قناة': 'Channel',
+    'اليومي': 'Daily',
+    'فاتتك': 'Missed',
+    'اللاعبون في الغرفة': 'Players in room',
+
 
   };
   let lang = 'ar';

@@ -545,8 +545,14 @@
     return -avgAliases;
   }
 
+  function byLang(list) {
+    const lang = localStorage.getItem('sullam_lang') || 'ar';
+    const filtered = list.filter((q) => (q.lang || 'ar') === lang);
+    return filtered.length ? filtered : list;
+  }
+
   function pickSpeedQuestion() {
-    const pool = QUESTION_BANK.length ? QUESTION_BANK : DAILY_QUESTIONS;
+    const pool = byLang(QUESTION_BANK.length ? QUESTION_BANK : DAILY_QUESTIONS);
     if (!pool.length) return null;
     const run = state.speedRun;
     let candidates = pool.filter((q) => !run.usedIds.has(q.id));
@@ -907,20 +913,22 @@
       fresh = pool;
       toast('أكملت أسئلة هذا القسم — نبدأ من جديد!');
     }
-    loadQuestion(fresh[Math.floor(Math.random() * fresh.length)], 'solo');
+    const freshLang = byLang(fresh);
+    loadQuestion(freshLang[Math.floor(Math.random() * freshLang.length)], 'solo');
   }
 
   function pickTodayDailyQuestion() {
-    if (!DAILY_QUESTIONS.length) return null;
+    const dailyPool = byLang(DAILY_QUESTIONS);
+    if (!dailyPool.length) return null;
     const win = getDailyWindow();
     // A date-scheduled question serves the first window of its day;
     // later windows rotate deterministically through the pool.
     if (win.slot === 0) {
-      const scheduled = DAILY_QUESTIONS.find((q) => q.date === win.date);
+      const scheduled = dailyPool.find((q) => q.date === win.date);
       if (scheduled) return scheduled;
     }
-    const unscheduled = DAILY_QUESTIONS.filter((q) => !q.date);
-    const pool = unscheduled.length ? unscheduled : DAILY_QUESTIONS;
+    const unscheduled = dailyPool.filter((q) => !q.date);
+    const pool = unscheduled.length ? unscheduled : dailyPool;
     const seed = parseInt(win.date.replace(/-/g, ''), 10) * 3 + win.slot;
     return pool[seed % pool.length];
   }
