@@ -124,7 +124,7 @@
     try {
       await auth.signInWithPopup(provider);
     } catch (e) {
-      if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/popup-closed-by-user')) {
+      if (e && (e.code === 'auth/popup-blocked')) {
         await auth.signInWithRedirect(provider);
       } else {
         toast(authErrorText(e));
