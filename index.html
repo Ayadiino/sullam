@@ -49,7 +49,8 @@
   <!-- LOGIN GATE: first screen on site open -->
   <div id="login-gate" class="fixed inset-0 z-[90] bg-[var(--bg-paper)] overflow-y-auto">
     <div class="min-h-full flex flex-col items-center justify-center px-4 py-10">
-      <h1 class="font-hand text-6xl font-bold leading-[1.45] mb-1">سُلَّم</h1>
+      <img src="./assets/icon-512.png" alt="سُلَّم" class="w-28 h-28 rounded-[28px] shadow-lg mb-3" />
+      <h1 class="font-hand text-5xl font-bold leading-[1.45] mb-1">سُلَّم</h1>
       <p class="text-sm text-[var(--ink-soft)] mb-6 text-center">سجل دخولك حتى تنحفظ بياناتك ونقاطك، وبعدها العب.</p>
       <div id="login-gate-card" class="w-full max-w-xl"></div>
     </div>
@@ -60,12 +61,7 @@
     <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
       <button id="btn-home-logo" class="flex items-center gap-3 text-right focus:outline-none group shrink-0">
         <span class="w-11 h-11 rounded-xl border-2 border-[var(--border)] bg-[var(--bg-card)] shadow-[2px_2px_0_var(--shadow)] flex items-center justify-center group-hover:-rotate-3 transition-transform shrink-0">
-          <svg viewBox="0 0 32 32" class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M5 26c7-.4 15-.4 22 0" />
-            <path d="M7 26v-5h6v-5h6v-5h6v15" />
-            <path d="M19 6l3-3 3 3" stroke="var(--accent)" stroke-width="2" />
-            <line x1="22" y1="3" x2="22" y2="8.5" stroke="var(--accent)" stroke-width="2" />
-          </svg>
+          <img src="./assets/icon-192.png" alt="سُلَّم" class="w-9 h-9 rounded-lg" />
         </span>
         <span class="flex flex-col justify-center">
           <span class="font-hand text-2xl font-bold leading-[1.3] block">سُلَّم</span>
@@ -83,9 +79,9 @@
           <span class="hidden sm:inline font-bold">Ayadiino</span>
         </a>
 
-        <button id="btn-account" class="sketch-btn btn-paper h-9 px-2.5 flex items-center gap-1.5 text-xs" title="حسابي">
-          <img id="account-avatar" class="w-5 h-5 rounded-full hidden" alt="" />
-          <span id="account-label" class="font-bold">حسابي</span>
+        <button id="btn-account" class="w-9 h-9 rounded-full border-2 border-[var(--border)] overflow-hidden shrink-0 flex items-center justify-center bg-[var(--bg-soft)]" title="حسابي" aria-label="حسابي">
+          <img id="account-avatar" class="w-full h-full object-cover hidden" alt="" />
+          <span id="account-label" class="text-sm font-bold">؟</span>
         </button>
         <button id="btn-sound" class="sketch-btn btn-paper w-9 h-9 flex items-center justify-center" title="الصوت" aria-label="تبديل الصوت">
           <svg id="icon-sound-on" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
@@ -227,8 +223,8 @@
       <div id="category-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4"></div>
     </section>
 
-    <div id="profile-drawer" class="hidden fixed inset-0 z-[85] bg-black/50 backdrop-blur-[2px] flex items-start justify-center p-4 overflow-y-auto">
-      <div class="sketch-card max-w-md w-full p-6 mt-10">
+    <div id="profile-drawer" class="hidden fixed inset-0 z-[85] bg-black/50 backdrop-blur-[2px]">
+      <div class="absolute top-0 right-0 h-full w-[min(360px,92vw)] overflow-y-auto bg-[var(--bg-paper)] border-l-2 border-[var(--border)] p-5 shadow-2xl">
         <div class="flex items-center justify-between mb-4">
           <h2 class="font-hand text-3xl font-bold">حسابي</h2>
           <button id="btn-close-profile" class="text-lg font-bold px-2">✕</button>
