@@ -32,7 +32,7 @@
   }
 
   function renderAuthBar() {
-    const bar = $('auth-bar');
+    const bar = $('login-gate-card');
     if (!bar) return;
     bar.innerHTML = '';
     if (user) {
@@ -61,10 +61,18 @@
         <button id="btn-email-signin" class="sketch-btn btn-paper flex-1 py-2 text-xs">دخول بالإيميل</button>
         <button id="btn-email-register" class="sketch-btn btn-paper flex-1 py-2 text-xs">حساب جديد بالإيميل</button>
       </div>
-      <button id="btn-guest-signin" class="sketch-btn btn-red w-full py-2.5 text-sm">الدخول كضيف</button>`;
+      <button id="btn-guest-signin" class="sketch-btn btn-red w-full py-2.5 text-sm">الدخول كضيف</button>
+      <div id="guest-name-step" class="hidden mt-3">
+        <input id="guest-name" type="text" maxlength="18" placeholder="سجل اسمك..." class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none mb-2" />
+        <button id="btn-guest-confirm" class="sketch-btn btn-red w-full py-2.5 text-sm">ابدأ اللعب بهذا الاسم</button>
+      </div>`;
     bar.appendChild(card);
     $('btn-google-signin').addEventListener('click', signIn);
-    $('btn-guest-signin').addEventListener('click', signInGuest);
+    $('btn-guest-signin').addEventListener('click', () => {
+      $('guest-name-step').classList.remove('hidden');
+      $('guest-name').focus();
+    });
+    $('btn-guest-confirm').addEventListener('click', signInGuest);
     $('btn-email-signin').addEventListener('click', () => emailAuth(false));
     $('btn-email-register').addEventListener('click', () => emailAuth(true));
   }
@@ -82,9 +90,15 @@
   }
 
   async function signInGuest() {
+    const name = (($('guest-name') || {}).value || '').trim();
+    if (!name) {
+      toast('سجل اسمك أول');
+      return;
+    }
     try {
-      await auth.signInAnonymously();
-      toast('دخلت كضيف');
+      const cred = await auth.signInAnonymously();
+      await cred.user.updateProfile({ displayName: name });
+      toast(`أهلاً ${name}`);
     } catch (e) {
       toast(authErrorText(e));
     }
@@ -290,11 +304,29 @@
 
   auth.onAuthStateChanged(async (u) => {
     user = u;
-    renderAuthBar();
+    const gate = $('login-gate');
+    if (gate) gate.style.display = u ? 'none' : '';
+    const bar = $('auth-bar');
+    if (bar) {
+      bar.innerHTML = '';
+      if (u) {
+        const label = document.createElement('span');
+        label.className = 'text-xs font-bold';
+        label.textContent = `مسجل دخول: ${u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب'))}`;
+        const out = document.createElement('button');
+        out.className = 'sketch-btn btn-paper px-3 py-1.5 text-xs';
+        out.textContent = 'تسجيل خروج';
+        out.addEventListener('click', () => auth.signOut());
+        bar.append(label, out);
+      }
+    }
+    if (!u) renderAuthBar();
     if (u) {
       if (window.SullamGame) window.SullamGame.setPlayerName(u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0]));
       db.ref(`players/${u.uid}`).update({
-        name: (u.displayName || 'لاعب').slice(0, 40),
+        name: (u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0])).slice(0, 40),
+        email: u.email || '',
+        provider: u.isAnonymous ? 'guest' : ((u.providerData[0] || {}).providerId || 'email'),
         photo: u.photoURL || '',
         lastSeen: firebase.database.ServerValue.TIMESTAMP,
       }).catch(() => {});
