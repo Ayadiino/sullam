@@ -557,7 +557,7 @@
   function byLang(list) {
     const lang = localStorage.getItem('sullam_lang') || 'ar';
     const filtered = list.filter((q) => (q.lang || 'ar') === lang);
-    return filtered.length ? filtered : list;
+    return filtered;
   }
 
   function pickSpeedQuestion() {
@@ -774,7 +774,8 @@
     const grid = $('category-grid');
     grid.textContent = '';
     CATEGORIES.forEach((cat) => {
-      const count = QUESTION_BANK.filter((q) => q.category === cat.id).length;
+      const lang = localStorage.getItem('sullam_lang') || 'ar';
+      const count = QUESTION_BANK.filter((q) => q.category === cat.id && (q.lang || 'ar') === lang).length;
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'sketch-card sketch-card-hover p-4 text-center flex flex-col items-center justify-center gap-2.5 min-h-[132px]';
@@ -786,7 +787,7 @@
         <div class="text-[11px] text-[var(--ink-muted)]">${count} سؤال</div>
       `;
       card.addEventListener('click', () => {
-        
+        if (!count) { toast('ما متوفرة أسئلة بهذا القسم بهذه اللغة بعد'); return; }
         state.category = cat.id;
         pickNextSolo();
       });
