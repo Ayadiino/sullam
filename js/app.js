@@ -1393,7 +1393,7 @@
     }
     localStorage.setItem('sullam_fb_url', url);
     Config.online.firebaseDbUrl = url;
-    $('fb-dot').className = 'w-2 h-2 rounded-full bg-[var(--sage)]';
+    if ($('fb-dot')) $('fb-dot').className = 'w-2 h-2 rounded-full bg-[var(--sage)]';
     $('fb-modal').classList.add('hidden');
     toast('تم حفظ الرابط — جارٍ إعادة تحميل الأسئلة');
     loadGameData();
@@ -1983,7 +1983,7 @@
   });
 
   if (getDbBaseUrl()) {
-    $('fb-dot').className = 'w-2 h-2 rounded-full bg-[var(--sage)]';
+    if ($('fb-dot')) $('fb-dot').className = 'w-2 h-2 rounded-full bg-[var(--sage)]';
   }
   injectSuggestionsUI();
   syncThemeIcons();
