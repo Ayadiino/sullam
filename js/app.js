@@ -1362,8 +1362,7 @@
     if (e.key === 'Enter') $('btn-join-room').click();
   });
 
-  $('btn-random-world').addEventListener('click', async () => {
-    if (!(await ensureDataReady())) return;
+  $('btn-random-world').addEventListener('click', () => {
     if (window.SullamMultiplayer) window.SullamMultiplayer.randomWorld();
   });
 

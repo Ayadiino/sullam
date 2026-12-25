@@ -252,7 +252,7 @@
     const startBtn = $('btn-start-created-room');
     const host = user && roomHostUid === user.uid;
     if (status) status.textContent = host
-      ? `أنت صاحب ${roomVisibility === 'public' ? 'الغرفة العامة' : 'الغرفة الخاصة'} — ${list.length} لاعب، ${list.length >= 2 ? 'اضغط ابدأ من تجهزون' : 'بانتظار لاعب ثاني'}`
+      ? `أنت صاحب ${roomVisibility === 'public' ? 'الغرفة العامة (3 الى 6 لاعبين)' : 'الغرفة الخاصة'} — ${list.length} لاعب، ${list.length >= (roomVisibility === 'public' ? 3 : 2) ? 'اضغط ابدأ من تجهزون' : 'بانتظار لاعبين بعد'}`
       : `انضممت للغرفة — ${list.length} لاعب، بانتظار صاحب الغرفة يبدأ الجولة`;
     if (startBtn) {
       startBtn.disabled = !host;
@@ -350,6 +350,10 @@
       return false;
     }
     const room = snap.val();
+    if (room.visibility === 'public' && Object.keys(room.players || {}).length >= 6 && !(room.players && room.players[user.uid])) {
+      toast('الغرفة العامة مليانة (6 لاعبين) — ابحث مرة ثانية');
+      return false;
+    }
     if (room.status !== 'lobby' && !(room.players && room.players[user.uid])) {
       toast('بدأت الجولة بهذه الغرفة، ما تكدر تنضم هسه');
       return false;
@@ -376,8 +380,9 @@
       toast('صاحب الغرفة هو اللي يبدأ الجولة');
       return;
     }
-    if (prevPlayerUids.size < 2) {
-      toast('تحتاج لاعب ثاني على الأقل حتى تبدي الجولة');
+    const minPlayers = roomVisibility === 'public' ? 3 : 2;
+    if (prevPlayerUids.size < minPlayers) {
+      toast(roomVisibility === 'public' ? 'الغرفة العامة تبدي من 3 لاعبين الى 6 — بانتظار لاعبين بعد' : 'تحتاج لاعب ثاني على الأقل حتى تبدي الجولة');
       return;
     }
     toast('جارٍ بدء الجولة...');
@@ -403,7 +408,7 @@
 
   async function randomWorld() {
     if (!requireUser()) return;
-    toast('جارٍ البحث عن خصوم…');
+    toast('جارٍ البحث عن غرفة عامة…');
     const queueRef = db.ref('matchmaking');
     const snap = await queueRef.once('value');
     const waiting = Object.entries(snap.val() || {})
@@ -427,8 +432,8 @@
     queueRef.child(user.uid).onDisconnect().remove();
     if (window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby();
     const st = $('lobby-status');
-    if (st) st.textContent = 'غرفة انتظار عشوائية — بانتظار لاعب ينضم، راح نعلمك من يدخل';
-    toast('أنت بغرفة الانتظار — أول لاعب يدخل راح ينضم إلك');
+    if (st) st.textContent = 'ما متوفرة غرفة عامة جاهزة — أنشأنا لك غرفة انتظار عامة (3 الى 6 لاعبين)، راح نعلمك من يدخل لاعب';
+    toast('ما متوفرة غرفة عامة جاهزة — أنت بغرفة الانتظار');
   }
 
   function syncScore(score, found, attempts, done) {

@@ -24,7 +24,7 @@
     'غرفة خاصة (دعوة صديق)': 'Private room (invite a friend)',
     'انضمام / غرفة عامة': 'Join / Public room',
     'غرفة عامة — مواجهة عشوائية': 'Public room — random match',
-    'تدخل ويا لاعبين عشوائيين بغرفة عامة، والجولة تبدي من لاعبين فأكثر.': 'Join random players in a public room. Rounds start with 2 or more players.',
+    'تدخل ويا لاعبين عشوائيين بغرفة عامة من 3 الى 6 لاعبين.': 'Join random players in a public room of 3 to 6 players.',
     'ابحث عن خصوم وادخل غرفة عامة': 'Find opponents and join a public room',
     'وقت الجولة:': 'Round time:',
     '60 ثانية': '60 seconds',
