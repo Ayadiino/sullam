@@ -1380,32 +1380,6 @@
     } catch (e) {}
   }
 
-  const fbBtn = $('btn-open-fb');
-  if (fbBtn) fbBtn.addEventListener('click', () => {
-    $('input-fb-url').value = getDbBaseUrl();
-    $('fb-modal').classList.remove('hidden');
-  });
-  $('btn-save-fb').addEventListener('click', () => {
-    const url = $('input-fb-url').value.trim();
-    if (!url.startsWith('https://')) {
-      toast('الرجاء إدخال رابط https:// صحيح');
-      return;
-    }
-    localStorage.setItem('sullam_fb_url', url);
-    Config.online.firebaseDbUrl = url;
-    if ($('fb-dot')) $('fb-dot').className = 'w-2 h-2 rounded-full bg-[var(--sage)]';
-    $('fb-modal').classList.add('hidden');
-    toast('تم حفظ الرابط — جارٍ إعادة تحميل الأسئلة');
-    loadGameData();
-  });
-  $('btn-clear-fb').addEventListener('click', () => {
-    localStorage.removeItem('sullam_fb_url');
-    Config.online.firebaseDbUrl = (Config.firebase && Config.firebase.databaseURL) || '';
-    $('input-fb-url').value = Config.online.firebaseDbUrl;
-    $('fb-modal').classList.add('hidden');
-    toast('تم الرجوع للرابط الافتراضي للمشروع');
-    loadGameData();
-  });
 
   /* -------------------------------------------------------------------
      FOLLOWERS SUGGESTIONS (Dual-Mode Modal + Anti-Spam + Firebase PUT)
