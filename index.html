@@ -271,7 +271,12 @@
           <div id="lobby-players" class="flex flex-wrap gap-1.5"></div>
         </div>
         <p id="lobby-status" class="text-xs font-bold text-[var(--ink-muted)] mb-3">أنشئ غرفة أو انضم لغرفة صديقك</p>
-        <div class="flex items-center justify-center gap-2 mb-3 text-xs font-bold">
+        <div class="flex flex-wrap items-center justify-center gap-2 mb-3 text-xs font-bold">
+          <span>نوع الغرفة:</span>
+          <select id="room-visibility-select" class="bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-lg px-2 py-1">
+            <option value="private" selected>خاصة — أصدقاء بالكود</option>
+            <option value="public">عامة — أي لاعب يبحث</option>
+          </select>
           <span>وقت الجولة:</span>
           <select id="room-timer-select" class="bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-lg px-2 py-1">
             <option value="60">60 ثانية</option>
