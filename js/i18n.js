@@ -147,6 +147,7 @@
         [/إجابات صحيحة:/g, 'Correct answers:'], [/أفضل دقيقة ذهبية:/g, 'Best Golden Minute:'],
         [/العب أول جولة حتى يظهر تقدمك هنا\./g, 'Play your first round to see your progress here.'],
         [/القوانين/g, 'Rules'],
+        [/تحدي اليوم للمسجلين فقط — سجل دخولك بإيميل أو Google حتى ما يتعاد/g, 'Daily Challenge is for registered players only — sign in with email or Google'],
         [/أكملت تحدي اليوم/g, 'Daily Challenge completed'],
         [/نتيجتك:/g, 'Your score:'],
         [/مشاركة نتيجة تحدي اليوم/g, 'Share Daily Challenge result'],
