@@ -985,6 +985,7 @@
 
     // Golden Minute: finishing a question moves straight to the next one
     // while time remains; the run ends only when the 60 seconds end.
+    if (state.mode === 'speed' && state.speedRun && !(state.speedEndAt > Date.now())) { finishSpeedRun(); return; }
     if (state.mode === 'speed' && state.speedRun && state.speedEndAt > Date.now()) {
       if (won) Sound.win();
       advanceSpeedRun();
@@ -1032,7 +1033,7 @@
         localStorage.setItem('sullam_daily', JSON.stringify(dailyObj));
         if (window.SullamMultiplayer) window.SullamMultiplayer.saveDailyLock(dailyObj);
       } catch (e) {}
-      if (ret) {
+      if (ret && !(opts.revealed && state.found.size === 0)) {
         ret.onDailyComplete({ solvedCount: state.found.size, total: totalItems, perfect: won });
       }
       $('daily-done-card').classList.remove('hidden');
@@ -1101,7 +1102,7 @@
     }
     $('end-score').textContent = String(state.score);
     $('end-found').textContent = `${state.found.size}/${state.question.items.length}`;
-    if (window.SullamMultiplayer && !(state.mode === 'room' && state.roomVisibility !== 'public')) window.SullamMultiplayer.recordResult(state.mode, state.score, state.found.size);
+    if (!(opts.revealed && state.found.size === 0) && window.SullamMultiplayer && !(state.mode === 'room' && state.roomVisibility !== 'public')) window.SullamMultiplayer.recordResult(state.mode, state.score, state.found.size);
     $('modal-end').classList.remove('hidden');
   }
 
@@ -1226,7 +1227,7 @@
       });
       if (!allDone) { toast('كشف الإجابات بس من الكل تخلص حيواتهم'); return; }
     }
-    finishRound(false);
+    finishRound(false, { revealed: true });
   });
 
   $('btn-end-next').addEventListener('click', () => {
