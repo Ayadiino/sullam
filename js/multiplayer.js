@@ -26,7 +26,11 @@
     const lab = $('account-label');
     const img = $('account-avatar');
     if (!lab) return;
-    if (currentAvatar) {
+    if (currentAvatar && currentAvatar.startsWith('assets/') && img) {
+      img.src = currentAvatar;
+      img.classList.remove('hidden');
+      lab.classList.add('hidden');
+    } else if (currentAvatar) {
       lab.textContent = currentAvatar;
       lab.className = 'text-lg leading-none';
       lab.classList.remove('hidden');
@@ -42,7 +46,10 @@
       if (img) img.classList.add('hidden');
     }
     const circle = $('profile-avatar-circle');
-    if (circle && currentAvatar) circle.textContent = currentAvatar;
+    if (circle && currentAvatar) {
+      if (currentAvatar.startsWith('assets/')) circle.innerHTML = `<img src="${esc(currentAvatar)}" class="w-full h-full object-cover rounded-full" alt="" />`;
+      else circle.textContent = currentAvatar;
+    }
   }
 
   function playerNode() {
@@ -469,7 +476,7 @@
     const name = user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]);
     body.innerHTML = `
       <div class="flex items-center gap-3 mb-4">
-        ${(!currentAvatar && user.photoURL) ? `<img src="${user.photoURL}" class="w-14 h-14 rounded-full border-2 border-[var(--border)]" alt="" />` : '<div id="profile-avatar-circle" class="w-14 h-14 rounded-full border-2 border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center text-3xl font-bold">' + esc(currentAvatar || name.slice(0, 1)) + '</div>'}
+        ${(!currentAvatar && user.photoURL) ? `<img src="${user.photoURL}" class="w-14 h-14 rounded-full border-2 border-[var(--border)] object-cover" alt="" />` : '<div id="profile-avatar-circle" class="w-14 h-14 rounded-full border-2 border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center text-3xl font-bold overflow-hidden shrink-0">' + (currentAvatar && currentAvatar.startsWith('assets/') ? `<img src="${esc(currentAvatar)}" class="w-full h-full object-cover rounded-full" alt="" />` : esc(currentAvatar || name.slice(0, 1))) + '</div>'}
         <div>
           <p class="font-bold">${name}</p>
           <p class="text-xs text-[var(--ink-muted)]" dir="ltr">${user.email || 'حساب ضيف'}</p>
@@ -538,38 +545,48 @@
       const picker = $('avatar-picker');
       if (picker) {
         const games = num(st.games);
-        const avatars = [['🌱',0],['😀',0],['🔥',3],['⭐',5],['🎯',10],['🦁',15],['🐺',25],['🦅',40],['🏆',60],['👑',100],['💎',150],['🐉',250]];
+        const avatars = [
+          ['assets/avatars/01-sprout.webp', 0], ['assets/avatars/02-question.webp', 0],
+          ['assets/avatars/03-lightbulb.webp', 3], ['assets/avatars/04-owl.webp', 5],
+          ['assets/avatars/05-fox.webp', 10], ['assets/avatars/06-falcon.webp', 15],
+          ['assets/avatars/07-palm.webp', 25], ['assets/avatars/08-wave.webp', 40],
+          ['assets/avatars/09-lion.webp', 60], ['assets/avatars/10-ziggurat.webp', 100],
+          ['assets/avatars/11-knight.webp', 150], ['assets/avatars/12-king.webp', 250],
+        ];
         picker.innerHTML = '';
-        avatars.forEach(([emoji, need]) => {
+        avatars.forEach(([src, need]) => {
           const b = document.createElement('button');
           const unlocked = games >= need;
-          b.className = 'sketch-btn btn-paper w-11 h-11 text-xl relative overflow-hidden';
-          b.dataset.avatar = emoji;
-          if (emoji === currentAvatar) b.style.outline = '3px solid var(--accent-2)';
-          if (unlocked) {
-            b.textContent = emoji;
-          } else {
-            const ghost = document.createElement('span');
-            ghost.textContent = emoji;
-            ghost.style.filter = 'blur(4px) grayscale(85%)';
-            ghost.style.opacity = '0.55';
+          b.className = 'sketch-btn btn-paper w-14 h-14 relative overflow-hidden p-0';
+          b.dataset.avatar = src;
+          if (src === currentAvatar) b.style.outline = '3px solid var(--accent-2)';
+          const im = document.createElement('img');
+          im.src = src;
+          im.alt = '';
+          im.className = 'w-full h-full object-cover';
+          if (!unlocked) {
+            im.style.filter = 'blur(4px) saturate(0.55) brightness(0.75)';
+            im.style.transform = 'scale(1.15)';
             const badge = document.createElement('span');
             badge.textContent = need;
-            badge.className = 'absolute bottom-0 right-0.5 text-[9px] font-bold leading-none';
-            b.append(ghost, badge);
+            badge.className = 'absolute bottom-0.5 right-1 text-[10px] font-bold leading-none text-white';
+            badge.style.textShadow = '0 1px 3px #000';
+            b.append(im, badge);
+          } else {
+            b.appendChild(im);
           }
-          b.title = unlocked ? emoji : `${need} جولة`;
+          b.title = unlocked ? '' : `${need} جولة`;
           b.addEventListener('click', () => {
             if (!unlocked) { toast(`ينفتح بعد ${need} جولة — لعبت ${games}`); return; }
-            window.__sullamAvatar = emoji;
-            picker.querySelectorAll('button').forEach((x) => { x.style.outline = x.dataset.avatar === emoji ? '3px solid var(--accent-2)' : ''; });
+            window.__sullamAvatar = src;
+            picker.querySelectorAll('button').forEach((x) => { x.style.outline = x.dataset.avatar === src ? '3px solid var(--accent-2)' : ''; });
             const circle = $('profile-avatar-circle');
-            if (circle) circle.textContent = emoji;
+            if (circle) circle.innerHTML = `<img src="${src}" class="w-full h-full object-cover rounded-full" alt="" />`;
             const lab = $('account-label');
             const img = $('account-avatar');
-            if (lab) { lab.textContent = emoji; lab.className = 'text-lg leading-none'; lab.classList.remove('hidden'); }
-            if (img) img.classList.add('hidden');
-            toast(`اخترت ${emoji} — اضغط حفظ التعديلات`);
+            if (img) { img.src = src; img.classList.remove('hidden'); }
+            if (lab) lab.classList.add('hidden');
+            toast('اخترت الأفاتار — اضغط حفظ التعديلات');
           });
           picker.appendChild(b);
         });

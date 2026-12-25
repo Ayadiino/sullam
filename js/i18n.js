@@ -151,6 +151,7 @@
         [/أكملت تحدي اليوم/g, 'Daily Challenge completed'],
         [/نتيجتك:/g, 'Your score:'],
         [/مشاركة نتيجة تحدي اليوم/g, 'Share Daily Challenge result'],
+        [/اخترت الأفاتار — اضغط حفظ التعديلات/g, 'Avatar picked — press Save changes'],
         [/اخترت (.+) — اضغط حفظ التعديلات/g, 'You picked $1 — press Save changes'],
         [/ينفتح بعد (\d+) جولة — لعبت (\d+)/g, 'Unlocks after $1 rounds — you have played $2'],
         [/بانتظار اللاعبين… شارك الكود ويا أصدقائك/g, 'Waiting for players… share the code with your friends'],
