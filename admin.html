@@ -685,8 +685,8 @@
          ------------------------------------------------------------------- */
       async function dbRequest(path, method = 'GET', body = undefined) {
         const token = await getValidToken();
-        const url = `${DB_URL}/${path}.json`;
-        const opts = { method, headers: { Authorization: `Bearer ${token}` } };
+        const url = `${DB_URL}/${path}.json?auth=${encodeURIComponent(token)}`;
+        const opts = { method, headers: {} };
         if (body !== undefined) {
           opts.headers['Content-Type'] = 'application/json';
           opts.body = JSON.stringify(body);
