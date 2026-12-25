@@ -147,8 +147,9 @@
       <button id="btn-forgot-password" class="text-xs font-bold underline mb-3">نسيت رمز حسابي</button>
       <button id="btn-guest-signin" class="sketch-btn btn-red w-full py-2.5 text-sm">الدخول كضيف</button>
       <div id="guest-name-step" class="hidden mt-3">
-        <p class="text-xs text-[var(--ink-muted)] mb-2">اختر username خاص بيك — ما يقدر شخص ثاني ياخذه.</p>
+        <p class="text-xs text-[var(--ink-muted)] mb-2">اختر username ورمز PIN خاص بيك — ما يقدر شخص ثاني ياخذه، وترجع بيه لحسابك.</p>
         <input id="guest-name" type="text" maxlength="18" placeholder="اكتب الـ username مالتك..." class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none mb-2" />
+        <input id="guest-pin" type="password" inputmode="numeric" maxlength="8" placeholder="رمز PIN (4-8 أرقام)" class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none mb-2" />
         <button id="btn-guest-confirm" class="sketch-btn btn-red w-full py-2.5 text-sm">ابدأ اللعب بهذا الـ username</button>
         <button id="btn-guest-back" class="text-xs font-bold underline mt-3">رجوع لطرق الدخول</button>
       </div>`;
@@ -193,26 +194,37 @@
 
   async function signInGuest() {
     const name = (($('guest-name') || {}).value || '').trim();
+    const pin = (($('guest-pin') || {}).value || '').trim();
     const key = usernameKey(name);
-    if (key.length < 2) {
-      toast('اكتب username صحيح (حرفين على الأقل)');
-      return;
-    }
+    if (key.length < 2) { toast('اكتب username صحيح (حرفين على الأقل)'); return; }
+    if (!/^\d{4,8}$/.test(pin)) { toast('رمز الـ PIN لازم 4 إلى 8 أرقام'); return; }
+    const email = `${key}@sullam-guest.local`;
+    const password = `Sullam!${pin}Aa`;
     try {
-      const existing = await db.ref(`usernames/${key}`).once('value');
-      if (existing.exists()) {
-        toast('هذا الـ username مأخوذ — اختر واحد ثاني');
-        return;
+      let cred;
+      let isNew = false;
+      try {
+        cred = await auth.createUserWithEmailAndPassword(email, password);
+        isNew = true;
+      } catch (e) {
+        if (e && e.code && e.code.includes('email-already-in-use')) {
+          try {
+            cred = await auth.signInWithEmailAndPassword(email, password);
+          } catch (e2) {
+            toast('هذا الـ username مأخوذ أو رمز الـ PIN غلط');
+            return;
+          }
+        } else throw e;
       }
-      const cred = await auth.signInAnonymously();
       const claim = await db.ref(`usernames/${key}`).transaction((cur) => (cur === null || cur === cred.user.uid ? cred.user.uid : undefined));
       if (!claim.committed) {
+        if (isNew) { try { await cred.user.delete(); } catch (e) {} }
         await auth.signOut();
         toast('هذا الـ username مأخوذ — اختر واحد ثاني');
         return;
       }
       await cred.user.updateProfile({ displayName: name });
-      await db.ref(`players/${cred.user.uid}`).update({ name, username: name });
+      await db.ref(`players/${cred.user.uid}`).update({ name, username: name, provider: 'guest-pin' });
       toast(`أهلاً ${name}`);
     } catch (e) {
       toast(authErrorText(e));
@@ -594,9 +606,9 @@
       if (window.SullamGame) window.SullamGame.setPlayerName(u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0]));
       db.ref(`players/${u.uid}`).update({
         name: (u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0])).slice(0, 40),
-        email: u.email || '',
+        email: (u.email && u.email.endsWith('@sullam-guest.local')) ? '' : (u.email || ''),
         username: u.displayName || '',
-        provider: u.isAnonymous ? 'guest' : ((u.providerData[0] || {}).providerId || 'email'),
+        provider: u.isAnonymous ? 'guest' : ((u.email && u.email.endsWith('@sullam-guest.local')) ? 'guest-pin' : ((u.providerData[0] || {}).providerId || 'email')),
         photo: u.photoURL || '',
         lastSeen: firebase.database.ServerValue.TIMESTAMP,
       }).catch(() => {});

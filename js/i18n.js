@@ -13,6 +13,8 @@
     'حساب جديد بالإيميل': 'Create email account',
     'الدخول كضيف': 'Play as guest',
     'اختر username خاص بيك — ما يقدر شخص ثاني ياخذه.': 'Pick your own username — nobody else can take it.',
+    'اختر username ورمز PIN خاص بيك — ما يقدر شخص ثاني ياخذه، وترجع بيه لحسابك.': 'Pick a username and PIN — nobody else can take it, and you can return to your account.',
+    'رمز PIN (4-8 أرقام)': 'PIN code (4-8 digits)',
     'اكتب الـ username مالتك...': 'Type your username...',
     'ابدأ اللعب بهذا الـ username': 'Start playing with this username',
     'رجوع لطرق الدخول': 'Back to sign-in options',
