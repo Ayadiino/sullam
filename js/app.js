@@ -335,7 +335,7 @@
     };
 
     const refBtn = $('btn-lb-refresh');
-    if (refBtn) refBtn.addEventListener('click', () => { Sound.click(); loadRows(); });
+    if (refBtn) refBtn.addEventListener('click', () => { loadRows(); });
 
     const form = $('lb-submit-form');
     if (form) {
@@ -436,7 +436,7 @@
     const body = $('modal-lb-body');
     const dateEl = $('modal-lb-date');
     if (!modal || !body) return;
-    Sound.click();
+    
     const today = getBaghdadDate();
     if (dateEl) dateEl.textContent = today;
     body.innerHTML = '<p class="text-xs text-center text-[var(--ink-muted)] py-5">جارٍ تحميل ترتيب اليوم...</p>';
@@ -638,6 +638,7 @@
   }
 
   function showScreen(id) {
+    if (window.__sullamScreenReady) { if (id === 'screen-home') Sound.exit(); else Sound.enter(); }
     clearInterval(state.rivalTimer);
     // Keep the Golden Minute clock running while advancing between questions.
     if (!(id === 'screen-play' && state.mode === 'speed' && state.speedRun && state.speedEndAt > Date.now())) {
@@ -765,7 +766,7 @@
         <div class="text-[11px] text-[var(--ink-muted)]">${count} سؤال</div>
       `;
       card.addEventListener('click', () => {
-        Sound.click();
+        
         state.category = cat.id;
         pickNextSolo();
       });
@@ -1134,7 +1135,7 @@
   });
 
   $('btn-new-q').addEventListener('click', () => {
-    Sound.click();
+    
     if (state.mode === 'solo') pickNextSolo();
     else if (state.mode === 'room' && QUESTION_BANK.length) {
       loadQuestion(QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)], 'room');
@@ -1410,7 +1411,7 @@
 
   function openSuggestModal(preferredCat) {
     if (!$('modal-suggest')) return;
-    Sound.click();
+    
     populateSuggestCategories(preferredCat);
     showSuggestError('');
     $('sugg-form-wrap').classList.remove('hidden');
@@ -1752,7 +1753,7 @@
      NAVIGATION, THEME & SOUND
      ------------------------------------------------------------------- */
   $('go-solo').addEventListener('click', () => {
-    Sound.click();
+    
     if (!ensureDataReady()) return;
     renderCategoryGrid();
     showScreen('screen-categories');
@@ -1763,7 +1764,7 @@
       toast('تحدي اليوم للمسجلين فقط — سجل دخولك بإيميل أو Google حتى ما يتعاد');
       return;
     }
-    Sound.click();
+    
     if (!ensureDataReady()) return;
     const q = pickTodayDailyQuestion();
     if (!q) {
@@ -1796,7 +1797,7 @@
   });
 
   $('go-speed').addEventListener('click', () => {
-    Sound.click();
+    
     startSpeedRound();
   });
 
@@ -1824,31 +1825,41 @@
   });
 
   $('go-friends').addEventListener('click', () => {
-    Sound.click();
+    
     $('input-player-name').value = state.playerName;
     setupCreateLobby();
     showScreen('screen-friends');
   });
 
   $('btn-play-back').addEventListener('click', () => {
-    Sound.click();
+    
     if (state.mode === 'solo') {
       renderCategoryGrid();
       showScreen('screen-categories');
     } else {
       showScreen('screen-home');
+  window.__sullamScreenReady = true;
     }
   });
 
   $('btn-home-logo').addEventListener('click', () => showScreen('screen-home'));
   document.querySelectorAll('.btn-back-home').forEach((b) => b.addEventListener('click', () => showScreen('screen-home')));
-  $('btn-play-rules').addEventListener('click', () => $('modal-rules').classList.remove('hidden'));
-  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => $(b.dataset.close).classList.add('hidden')));
+  $('btn-play-rules').addEventListener('click', () => { Sound.open(); $('modal-rules').classList.remove('hidden'); });
+  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { Sound.close(); $(b.dataset.close).classList.add('hidden'); }));
 
-  $('btn-sound').addEventListener('click', () => {
-    const m = Sound.toggle();
-    $('icon-sound-on').classList.toggle('hidden', m);
-    $('icon-sound-off').classList.toggle('hidden', !m);
+  function syncSoundIcons() {
+    $('icon-sound-on').classList.toggle('hidden', Sound.isMuted());
+    $('icon-sound-off').classList.toggle('hidden', !Sound.isMuted());
+    $('icon-music-on').classList.toggle('hidden', Sound.isMusicMuted());
+    $('icon-music-off').classList.toggle('hidden', !Sound.isMusicMuted());
+  }
+  syncSoundIcons();
+  $('btn-sound').addEventListener('click', () => { Sound.toggle(); syncSoundIcons(); if (!Sound.isMuted()) Sound.click(); });
+  $('btn-music').addEventListener('click', () => { Sound.toggleMusic(); syncSoundIcons(); });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.id === 'btn-sound' || b.id === 'btn-music') return;
+    Sound.click();
   });
 
   function syncThemeIcons() {

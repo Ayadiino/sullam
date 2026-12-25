@@ -21,6 +21,49 @@
     if (window.SullamGame && window.SullamGame.toast) window.SullamGame.toast(msg);
   };
 
+  const AVATARS = [
+    ['assets/avatars/hero-01-baby.webp', 0, 'الطفل'], ['assets/avatars/hero-02-student.webp', 0, 'التلميذ'],
+    ['assets/avatars/hero-03-idea.webp', 3, 'الفكرة'], ['assets/avatars/hero-04-explorer.webp', 8, 'المستكشف'],
+    ['assets/avatars/hero-05-champion.webp', 20, 'البطل'], ['assets/avatars/hero-06-knight.webp', 40, 'الفارس'],
+    ['assets/avatars/hero-07-wizard.webp', 75, 'الساحر'], ['assets/avatars/hero-08-king.webp', 125, 'الملك الذهبي'],
+  ];
+
+  function showUnlockPopup(src, name) {
+    if (window.SullamSound) window.SullamSound.unlock();
+    let modal = $('modal-avatar-unlock');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'modal-avatar-unlock';
+      modal.className = 'hidden fixed inset-0 z-[110] bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4';
+      modal.innerHTML = `<div class="sketch-card p-5 w-full max-w-[320px] text-center">
+        <p class="text-2xl mb-1">🎉</p>
+        <h3 class="font-black text-lg mb-2">فتحت أفاتار جديد!</h3>
+        <img id="unlock-avatar-img" class="w-28 h-28 object-cover rounded-2xl mx-auto mb-2 border-2 border-[var(--border)]" alt="" />
+        <p id="unlock-avatar-name" class="font-bold mb-4"></p>
+        <button id="btn-unlock-use" class="sketch-btn btn-blue w-full py-2.5 text-sm mb-2">استخدمه هسه</button>
+        <button id="btn-unlock-later" class="sketch-btn btn-paper w-full py-2.5 text-sm">بعدين</button>
+      </div>`;
+      document.body.appendChild(modal);
+      modal.querySelector('#btn-unlock-later').addEventListener('click', () => modal.classList.add('hidden'));
+      modal.querySelector('#btn-unlock-use').addEventListener('click', async () => {
+        const srcNow = modal.dataset.src;
+        modal.classList.add('hidden');
+        if (!user || !srcNow) return;
+        try {
+          await db.ref(`players/${user.uid}`).update({ avatar: srcNow });
+          currentAvatar = srcNow;
+          window.__sullamAvatar = srcNow;
+          paintAccountAvatar();
+          toast('صار هذا أفاتارك');
+        } catch (e) { toast('تعذر حفظ الأفاتار'); }
+      });
+    }
+    modal.dataset.src = src;
+    modal.querySelector('#unlock-avatar-img').src = src;
+    modal.querySelector('#unlock-avatar-name').textContent = name;
+    modal.classList.remove('hidden');
+  }
+
   let currentAvatar = '';
   function paintAccountAvatar() {
     const lab = $('account-label');
@@ -453,6 +496,13 @@
         await ref.set({ name: name2, score: (prev.score || 0) + Math.max(0, Math.round(score) || 0), games: (prev.games || 0) + 1, at: firebase.database.ServerValue.TIMESTAMP });
       }
       await base.update(update);
+      const prevPoints = Math.floor(num(st.totalFound) / 10);
+      const newPoints = Math.floor(num(update.totalFound) / 10);
+      const newly = AVATARS.filter(([, need]) => need > prevPoints && need <= newPoints);
+      if (newly.length) {
+        const [src, , name] = newly[newly.length - 1];
+        setTimeout(() => showUnlockPopup(src, name), 900);
+      }
     } catch (e) {}
   }
 
@@ -548,12 +598,7 @@
       if (picker) {
         const found = num(st.totalFound);
         const games = Math.floor(found / 10);
-        const avatars = [
-          ['assets/avatars/hero-01-baby.webp', 0], ['assets/avatars/hero-02-student.webp', 0],
-          ['assets/avatars/hero-03-idea.webp', 3], ['assets/avatars/hero-04-explorer.webp', 8],
-          ['assets/avatars/hero-05-champion.webp', 20], ['assets/avatars/hero-06-knight.webp', 40],
-          ['assets/avatars/hero-07-wizard.webp', 75], ['assets/avatars/hero-08-king.webp', 125],
-        ];
+        const avatars = AVATARS;
         picker.innerHTML = '';
         const hint = $('avatar-hint');
         const nextAv = avatars.find(([, need]) => games < need);
@@ -659,6 +704,7 @@
   const accountBtn = $('btn-account');
   if (accountBtn) {
     accountBtn.addEventListener('click', () => {
+      if (window.SullamSound) window.SullamSound.open();
       $('profile-drawer').classList.remove('hidden');
       renderProfile();
     });
