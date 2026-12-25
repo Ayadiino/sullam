@@ -1562,11 +1562,11 @@
             const st = pl.stats && typeof pl.stats==='object' ? pl.stats : {};
             const card = document.createElement('div');
             card.className = 'sketch-soft p-4';
-            card.dataset.search = [pl.name, pl.email, pl.provider, uid, pl.email ? '' : 'حساب ضيف guest', pl.banned ? 'محظور banned' : ''].filter(Boolean).join(' ').toLowerCase();
+            card.dataset.search = [pl.name, pl.username, pl.email, pl.provider, uid, pl.email ? '' : 'حساب ضيف guest', pl.banned ? 'محظور banned' : ''].filter(Boolean).join(' ').toLowerCase();
             card.innerHTML = `
               <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <div class="min-w-0">
-                  <strong>${escapeHtml(pl.name || 'لاعب')}</strong>
+                  <strong>${escapeHtml(pl.name || 'لاعب')}</strong>${pl.username ? ` <span class="text-xs text-[var(--ink-muted)]" dir="ltr">@${escapeHtml(pl.username)}</span>` : ''}
                   ${pl.banned ? '<span class="text-xs font-bold text-[var(--accent)]">محظور</span>' : ''}
                   <div class="text-xs text-[var(--ink-muted)]" dir="ltr">${escapeHtml(pl.email || 'حساب ضيف')}</div>
                   <div class="text-xs">الدخول: ${escapeHtml(pl.provider || '-')} · الجولات: ${Number(st.games) || 0} · النقاط: ${Number(st.totalScore) || 0} · أفضل دقيقة ذهبية: ${Number(st.bestGolden) || 0}</div>
