@@ -3,8 +3,9 @@
 
   const Sound = (() => {
     let ctx = null;
-    let sfxMuted = localStorage.getItem('sullam_sfx_muted') === '1';
-    let musicMuted = localStorage.getItem('sullam_music_muted') === '1';
+    const store = { get(k){try{return localStorage.getItem(k)}catch(e){return null}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}} };
+    let sfxMuted = store.get('sullam_sfx_muted') === '1';
+    let musicMuted = store.get('sullam_music_muted') === '1';
     let musicTimer = null;
     let musicStep = 0;
 
@@ -88,6 +89,7 @@
       if (musicMuted) return;
       const c = ensure();
       if (!c) return;
+      if (nextNoteTime < c.currentTime) nextNoteTime = c.currentTime + 0.05;
       while (nextNoteTime < c.currentTime + 1.2) {
         const bar = Math.floor(musicStep / 8);
         const beat = musicStep % 8;
@@ -122,13 +124,13 @@
     return {
       toggle() {
         sfxMuted = !sfxMuted;
-        localStorage.setItem('sullam_sfx_muted', sfxMuted ? '1' : '0');
+        store.set('sullam_sfx_muted', sfxMuted ? '1' : '0');
         return sfxMuted;
       },
       isMuted() { return sfxMuted; },
       toggleMusic() {
         musicMuted = !musicMuted;
-        localStorage.setItem('sullam_music_muted', musicMuted ? '1' : '0');
+        store.set('sullam_music_muted', musicMuted ? '1' : '0');
         if (musicMuted) stopMusic(); else startMusic();
         return musicMuted;
       },
