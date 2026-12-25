@@ -217,6 +217,8 @@
         [/ابدأ الجولة الآن \((\d+) لاعب\)/g, 'Start round now ($1 players)'],
         [/بانتظار صاحب الغرفة…/g, 'Waiting for the host…'],
         [/جارٍ بدء الجولة\.\.\./g, 'Starting the round...'],
+        [/(\d+) سؤال/g, '$1 questions'],
+        [/اقترح سؤال:/g, 'Suggest a question:'],
         [/بالأونلاين تلميح واحد بس بالجولة/g, 'Only one hint per online round'],
         [/كشف الإجابات بس من الكل تخلص حيواتهم/g, 'Answers reveal only when everyone is out of lives'],
         [/هذه الكلمة غير موجودة أو غير مفهومة — لم تُخصم محاولة/g, 'That word is not recognised — no attempt deducted'],
