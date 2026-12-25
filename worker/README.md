@@ -1,8 +1,9 @@
 # sullam-verifier Worker
 
 Server-side answer verification for sullam. Design, leakage analysis and
-cutover: `docs/SERVER_VERIFIER.md`. Phase 1 is built and unit-tested
-locally; **not deployed**. Client flag (`js/verifier-config.js`) is empty.
+cutover: `docs/SERVER_VERIFIER.md`. Phase 1 + Phase 2 (rooms wired to the Worker, Golden finish fail-closed,
+health bank-source surface) are built and unit-tested locally; **not
+deployed**. Client flag (`js/verifier-config.js`) is empty.
 
 ## Layout
 
@@ -44,3 +45,20 @@ approved steps).
 
 Empty `SULLAM_VERIFIER_URL` → client returns to today's gameplay
 immediately. Deleting the Worker is safe; round state is ephemeral.
+
+## Workers Builds (GitHub) settings
+
+If deploying via Cloudflare Workers Builds instead of local wrangler:
+
+- Repository: `Ayadiino/sullam`, production branch for preview testing:
+  `feature/multiplayer-gmail`
+- Root directory: `worker`
+- Build command: *(empty)*
+- Deploy command: `npx wrangler deploy`
+- `worker/package.json` pins `wrangler` as a devDependency so the
+  default install works; secrets are set in the dashboard
+  (Settings → Variables and Secrets), never in the repo.
+
+`GET /api/health` reports `bankSource` (`rtdb`/`static`/`none`),
+`verifierAuth` (boolean), and question counts — no secret values — so a
+silent fallback to static files is visible immediately after deploy.
