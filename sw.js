@@ -1,6 +1,6 @@
 /* Sullam service worker: cache app shell for installable PWA.
    Network-first for pages/data so questions stay fresh. */
-const CACHE = 'sullam-v64';
+const CACHE = 'sullam-v65';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png'];
 
 self.addEventListener('install', (event) => {
