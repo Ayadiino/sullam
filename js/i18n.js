@@ -87,6 +87,9 @@
     'جميع الحقوق محفوظة': 'All rights reserved',
     'قناة': 'Channel',
     'اليومي': 'Daily',
+    'متاح': 'Available',
+    '© 2026 جميع الحقوق محفوظة — Ayadiino': '© 2026 All rights reserved — Ayadiino',
+    'قناة Ayadiino': 'Ayadiino channel',
     'فاتتك': 'Missed',
     'اللاعبون في الغرفة': 'Players in room',
 
