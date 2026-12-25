@@ -1,0 +1,397 @@
+// sullam verifier Worker — Phase 1.
+// Answers/aliases/facts/validPool never leave the server in the verified
+// path: clients get title/category/lang/total and submit guesses here.
+// Round state lives in a Durable Object per round (strongly consistent
+// attempts/score); daily claims in a DO per window+uid.
+//
+// Deploy notes, secrets and cutover: worker/README.md + docs/SERVER_VERIFIER.md
+import {
+  MAX_GUESSES_PER_ROUND, MODES, applyGuess, applyHint, advanceSpeedQuestion,
+  baghdadDailyWindow, claimDecision, createRoundState, joinRoundState,
+  parseJsonBody, pickSpeedQuestion, publicQuestion, resultPayload,
+  revealItems, roundNotFound, roundView, selectStartQuestion, signResult,
+  speedTotals, verifyResult,
+} from './core.js';
+import { getDbAuthToken, loadBank } from './bank.js';
+import { verifyFirebaseToken } from './auth.js';
+
+const ALLOWED_ORIGINS = new Set([
+  'https://sullam.mhamadfaruq28.workers.dev',
+  'https://feature-multiplayer-gmail-sullam.mhamadfaruq28.workers.dev',
+]);
+// Any branch preview of this same Worker: <branch>-sullam.mhamadfaruq28.workers.dev
+const PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+-sullam\.mhamadfaruq28\.workers\.dev$/;
+
+function corsHeaders(request) {
+  const origin = request.headers.get('Origin') || '';
+  const allowed = ALLOWED_ORIGINS.has(origin) || PREVIEW_ORIGIN.test(origin);
+  return {
+    ...(allowed ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {}),
+    'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Max-Age': '86400',
+  };
+}
+
+function json(request, body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...corsHeaders(request) },
+  });
+}
+
+// Best-effort per-isolate rate limit (per-round limits in the DO are the
+// authoritative ones). Keyed by IP; guest solo is the main abuse surface.
+const buckets = new Map();
+function rateLimited(key, limit, windowMs, now) {
+  const hits = (buckets.get(key) || []).filter((t) => now - t < windowMs);
+  hits.push(now);
+  buckets.set(key, hits);
+  if (buckets.size > 5000) buckets.clear();
+  return hits.length > limit;
+}
+
+async function sha256Hex(str) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function randomRoundId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function readBody(request) {
+  const declared = Number(request.headers.get('Content-Length') || 0);
+  if (declared > 2048) throw Object.assign(new Error('body_too_large'), { http: 413 });
+  return parseJsonBody(await request.text()); // 2KB cap + strict JSON
+}
+
+const banCache = new Map();
+async function authenticate(request, env) {
+  const header = request.headers.get('Authorization') || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  if (!token) return null;
+  const auth = await verifyFirebaseToken(token).catch(() => null);
+  if (!auth) throw Object.assign(new Error('invalid_token'), { http: 401 });
+  // Banned check when the DB secret is configured (cached bank isolate).
+  const dbAuth = env.FIREBASE_DB_URL ? await getDbAuthToken(env).catch(() => '') : '';
+  if (env.FIREBASE_DB_URL && dbAuth) {
+    const cachedBan = banCache.get(auth.uid);
+    if (cachedBan && Date.now() - cachedBan.at < 60_000) {
+      if (cachedBan.banned) throw Object.assign(new Error('banned'), { http: 403 });
+      return auth;
+    }
+    try {
+      const res = await fetch(
+        `${String(env.FIREBASE_DB_URL).replace(/\/$/, '')}/players/${encodeURIComponent(auth.uid)}/banned.json?auth=${encodeURIComponent(dbAuth)}`
+      );
+      if (res.ok) {
+        const banned = (await res.json()) === true;
+        banCache.set(auth.uid, { at: Date.now(), banned });
+        if (banned) throw Object.assign(new Error('banned'), { http: 403 });
+      }
+    } catch (e) {
+      if (e && e.http) throw e;
+      // Network hiccup on the ban check must not lock everyone out.
+    }
+  }
+  return auth;
+}
+
+async function playerIdentity(request, env) {
+  const auth = await authenticate(request, env);
+  if (auth) return { key: `uid:${auth.uid}`, uid: auth.uid, guest: auth.guest, registered: auth.registered };
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const ipHash = (await sha256Hex(ip)).slice(0, 24);
+  return { key: `guest:${ipHash}`, uid: '', guest: true, registered: false };
+}
+
+function doStub(env, name) {
+  return env.ROUNDS.get(env.ROUNDS.idFromName(name));
+}
+
+async function doCall(env, name, path, payload) {
+  const res = await doStub(env, name).fetch(`https://round.internal${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+export class RoundDO {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    const body = await request.json().catch(() => ({}));
+    const now = Date.now();
+    try {
+      if (url.pathname === '/claim') return this.claim(body, now);
+      if (url.pathname === '/consume') return this.consume(body, now);
+      if (url.pathname === '/init') return this.init(body, now);
+      const round = await this.state.storage.get('round');
+      if (!round) return Response.json({ error: roundNotFound().error }, { status: 404 });
+      if (url.pathname === '/view') return this.view(round, body);
+      if (url.pathname === '/join') return this.join(round, body);
+      if (url.pathname === '/guess') return this.guess(round, body, now);
+      if (url.pathname === '/hint') return this.hint(round, body, now);
+      if (url.pathname === '/next') return this.next(round, body, now);
+      if (url.pathname === '/finish') return this.finish(round, body, now);
+      return Response.json({ error: 'not_found' }, { status: 404 });
+    } catch (e) {
+      return Response.json({ error: 'internal' }, { status: 500 });
+    }
+  }
+
+  async claim(body, now) {
+    // Daily claim: one per window+uid. Repeat start resumes the same round.
+    const existing = await this.state.storage.get('claim');
+    const decision = claimDecision(existing, body.roundId);
+    if (!decision.ok) return Response.json(decision);
+    await this.state.storage.put('claim', { roundId: body.roundId, uid: body.uid, at: now });
+    await this.state.storage.setAlarm(now + 9 * 3600 * 1000);
+    return Response.json(decision);
+  }
+
+  async consume(body, now) {
+    // Single-use result token: first verify wins, replay is rejected.
+    // This DO is named result-jti:<jti>, so storage is per-token.
+    const existing = await this.state.storage.get('consumed');
+    if (existing) return Response.json({ ok: false, reason: 'replayed' }, { status: 401 });
+    await this.state.storage.put('consumed', { at: now });
+    await this.state.storage.setAlarm(Math.max(now + 60_000, Number(body.exp) || now + 3600_000));
+    return Response.json({ ok: true });
+  }
+
+  async init(body, now) {
+    const existing = await this.state.storage.get('round');
+    if (existing) return Response.json({ error: 'round_exists' }, { status: 409 });
+    const bank = await loadBank(this.env, now);
+    const question = (body.mode === 'daily' ? bank.daily : bank.questions)
+      .find((q) => q.id === body.questionId);
+    if (!question) return Response.json({ error: 'question_not_found' }, { status: 404 });
+    const state = createRoundState({ ...body, question, now });
+    await this.state.storage.put('round', state);
+    await this.state.storage.setAlarm(state.expiresAt + 3600 * 1000);
+    return Response.json(roundView(state, body.playerKey));
+  }
+
+  async save(round) { await this.state.storage.put('round', round); }
+
+  view(round, body) {
+    if (!round.players[body.playerKey]) return Response.json({ error: 'round_not_found' }, { status: 404 });
+    return Response.json(roundView(round, body.playerKey));
+  }
+
+  async join(round, body) {
+    if (round.mode !== 'room') return Response.json({ error: 'not_a_room_round' }, { status: 400 });
+    if (Date.now() >= round.expiresAt) return Response.json({ error: 'round_expired' }, { status: 409 });
+    if (!round.players[body.playerKey] && Object.keys(round.players).length >= 12) {
+      return Response.json({ error: 'room_full' }, { status: 409 });
+    }
+    joinRoundState(round, body.playerKey, body.uid, body.guest);
+    await this.save(round);
+    return Response.json(roundView(round, body.playerKey));
+  }
+
+  async guess(round, body, now) {
+    const p = round.players[body.playerKey];
+    if (!p) return Response.json({ error: 'round_not_found' }, { status: 404 });
+    if (now - p.lastGuessAt < 200) return Response.json({ error: 'too_fast' }, { status: 429 });
+    if (p.guessCount >= MAX_GUESSES_PER_ROUND) return Response.json({ error: 'guess_cap' }, { status: 429 });
+    const bank = await loadBank(this.env, now);
+    const out = applyGuess(round, body.playerKey, body.guess, bank.universe, now);
+    if (out.error) return Response.json(out, { status: out.http || 400 });
+    await this.save(round);
+    return Response.json({ ...out, roundId: round.roundId });
+  }
+
+  async hint(round, body, now) {
+    if (!round.players[body.playerKey]) return Response.json({ error: 'round_not_found' }, { status: 404 });
+    const out = applyHint(round, body.playerKey, now);
+    if (out.error) return Response.json(out, { status: out.http || 400 });
+    await this.save(round);
+    return Response.json({ ...out, roundId: round.roundId });
+  }
+
+  async next(round, body, now) {
+    if (round.mode !== 'speed') return Response.json({ error: 'not_speed' }, { status: 400 });
+    if (body.playerKey !== round.hostKey) return Response.json({ error: 'round_not_found' }, { status: 404 });
+    if (now >= round.expiresAt) return Response.json({ error: 'round_expired', expired: true }, { status: 409 });
+    const p = round.players[body.playerKey];
+    const questionDone = p.found.length >= round.question.items.length || p.attempts <= 0;
+    if (!questionDone) return Response.json({ error: 'question_not_done' }, { status: 409 });
+    const bank = await loadBank(this.env, now);
+    const pool = bank.questions.filter((q) => (q.lang || 'ar') === round.lang);
+    const level = Math.min(2, Math.floor((round.correctItems + p.found.length) / 10));
+    const nextQ = pickSpeedQuestion(pool, round.usedIds, level, round.lastQuestionId);
+    const advanced = advanceSpeedQuestion(round, nextQ);
+    await this.save(round);
+    if (!advanced) return Response.json({ error: 'pool_empty' }, { status: 409 });
+    return Response.json({ ...roundView(round, body.playerKey), level: round.level });
+  }
+
+  async finish(round, body, now) {
+    const p = round.players[body.playerKey];
+    if (!p) return Response.json({ error: 'round_not_found' }, { status: 404 });
+    if (!this.env.RESULT_SIGNING_SECRET) {
+      return Response.json({ error: 'signing_secret_missing' }, { status: 500 });
+    }
+    const expired = now >= round.expiresAt && (round.mode === 'speed' || round.mode === 'room');
+    const allDone = Object.values(round.players).every((pl) => pl.done);
+    if (round.mode === 'room' && body.reveal && !p.done && !allDone && !expired) {
+      return Response.json({ error: 'reveal_locked' }, { status: 403 });
+    }
+    if (p.resultToken) {
+      return Response.json({
+        roundId: round.roundId, items: revealItems(round),
+        resultToken: p.resultToken, result: p.resultPayload,
+        ...(round.mode === 'speed' ? speedTotals(round) : { score: p.score, found: p.found.length }),
+      });
+    }
+    p.done = true;
+    if (round.mode !== 'room' || allDone || expired) {
+      round.finished = true;
+      round.finishedAt = now;
+    }
+    const payload = resultPayload(round, body.playerKey, now); // jti+exp inside
+    p.resultPayload = payload;
+    p.resultToken = await signResult(payload, this.env.RESULT_SIGNING_SECRET);
+    await this.save(round);
+    return Response.json({
+      roundId: round.roundId,
+      items: revealItems(round),
+      resultToken: p.resultToken,
+      result: payload,
+      ...(round.mode === 'speed' ? speedTotals(round) : { score: p.score, found: p.found.length }),
+    });
+  }
+
+  async alarm() {
+    await this.state.storage.deleteAll();
+  }
+}
+
+async function handleStart(request, env, now) {
+  const body = await readBody(request);
+  const mode = String(body.mode || 'solo');
+  if (!MODES.includes(mode)) return json(request, { error: 'bad_mode' }, 400);
+  const lang = body.lang === 'en' ? 'en' : 'ar';
+  const identity = await playerIdentity(request, env);
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (rateLimited(`start:${ip}`, 30, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
+  if (rateLimited(`start-id:${identity.key}`, 20, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
+
+  if (mode === 'daily' && !identity.registered) {
+    return json(request, { error: 'registered_only' }, 403);
+  }
+  if (mode === 'room' && !identity.uid) {
+    return json(request, { error: 'auth_required' }, 401);
+  }
+
+  const bank = await loadBank(env, now);
+  // Server picks the question for EVERY mode. body.questionId is never
+  // read: solo category/lang only, daily server-derived window pick,
+  // golden server sequence, room host cannot pick or reroll.
+  const win = mode === 'daily' ? baghdadDailyWindow(now) : null;
+  const dailyWindowId = win ? win.id : '';
+  const question = selectStartQuestion(bank, {
+    mode, lang, category: String(body.category || 'gen').slice(0, 40),
+    excludeIds: body.excludeIds, win,
+  });
+  if (!question) return json(request, { error: 'no_questions' }, 404);
+
+  let roundId = randomRoundId();
+  if (mode === 'daily') {
+    const claim = await doCall(env, `daily-claim:${dailyWindowId}:${identity.uid}`, '/claim', {
+      roundId, uid: identity.uid,
+    });
+    if (!claim.body.ok) {
+      // Resume the already-claimed round instead of minting a second attempt.
+      const view = await doCall(env, `round:${claim.body.roundId}`, '/view', { playerKey: identity.key });
+      if (view.status === 200 && !view.body.done) {
+        return json(request, { ...view.body, resumed: true });
+      }
+      if (view.status !== 404) {
+        return json(request, { error: 'already_played', dailyWindowId }, 409);
+      }
+      // Claim exists but round init never completed: create it now under
+      // the claimed id instead of locking the player out of the window.
+      roundId = claim.body.roundId;
+    }
+  }
+
+  const init = await doCall(env, `round:${roundId}`, '/init', {
+    roundId, mode, lang,
+    category: String(body.category || question.category).slice(0, 40),
+    questionId: question.id,
+    playerKey: identity.key, uid: identity.uid, guest: identity.guest,
+    roomCode: mode === 'room' ? String(body.roomCode || '').slice(0, 16) : '',
+    timerSecs: Number(body.timerSecs) || 90,
+    dailyWindowId,
+  });
+  return json(request, init.body, init.status);
+}
+
+async function handleRoundAction(request, env, path, now) {
+  const body = await readBody(request);
+  const roundId = String(body.roundId || '');
+  if (!/^[a-f0-9]{32}$/.test(roundId)) return json(request, { error: 'bad_round_id' }, 400);
+  const identity = await playerIdentity(request, env);
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (rateLimited(`guess:${ip}`, 240, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
+  const out = await doCall(env, `round:${roundId}`, path, {
+    ...body, playerKey: identity.key, uid: identity.uid, guest: identity.guest,
+  });
+  return json(request, out.body, out.status);
+}
+
+export default {
+  async fetch(request, env) {
+    const now = Date.now();
+    const url = new URL(request.url);
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders(request) });
+    }
+    try {
+      if (url.pathname === '/api/health') return json(request, { ok: true, service: 'sullam-verifier' });
+      if (request.method !== 'POST') return json(request, { error: 'method_not_allowed' }, 405);
+      if (url.pathname === '/api/bank/titles') {
+        // Titles only — category counts / daily title without any answers.
+        const bank = await loadBank(env, now);
+        return json(request, {
+          questions: bank.questions.map(publicQuestion),
+          daily: bank.daily.map(publicQuestion),
+        });
+      }
+      if (url.pathname === '/api/round/start') return await handleStart(request, env, now);
+      if (url.pathname === '/api/round/join') return await handleRoundAction(request, env, '/join', now);
+      if (url.pathname === '/api/round/guess') return await handleRoundAction(request, env, '/guess', now);
+      if (url.pathname === '/api/round/hint') return await handleRoundAction(request, env, '/hint', now);
+      if (url.pathname === '/api/round/next') return await handleRoundAction(request, env, '/next', now);
+      if (url.pathname === '/api/round/finish') return await handleRoundAction(request, env, '/finish', now);
+      if (url.pathname === '/api/result/verify') {
+        const body = await readBody(request);
+        if (!env.RESULT_SIGNING_SECRET) return json(request, { error: 'signing_secret_missing' }, 500);
+        const payload = await verifyResult(body.token, env.RESULT_SIGNING_SECRET, now);
+        if (!payload) return json(request, { ok: false }, 401);
+        if (payload.uid) { // token bound to its player
+          const identity = await playerIdentity(request, env);
+          if (identity.uid !== payload.uid) return json(request, { ok: false }, 401);
+        }
+        const consumed = await doCall(env, `result-jti:${payload.jti}`, '/consume', { exp: payload.exp });
+        if (!consumed.body.ok) return json(request, { ok: false, error: 'result_replayed' }, 401);
+        return json(request, { ok: true, result: payload });
+      }
+      return json(request, { error: 'not_found' }, 404);
+    } catch (e) {
+      const http = (e && e.http) || 500;
+      return json(request, { error: http < 500 ? e.message : 'internal' }, http);
+    }
+  },
+};
