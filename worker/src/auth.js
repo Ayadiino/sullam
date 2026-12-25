@@ -6,6 +6,7 @@ const PROJECT_ID = 'sullam-c9522';
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 
 let jwksCache = { at: 0, keys: null };
+let lastForcedJwksAt = 0;
 
 function b64urlDecode(str) {
   const pad = str.length % 4 ? '='.repeat(4 - (str.length % 4)) : '';
@@ -15,7 +16,9 @@ function b64urlDecode(str) {
 
 async function getKeys(now, force = false) {
   if (!force && jwksCache.keys && now - jwksCache.at < 3600_000) return jwksCache.keys;
-  const res = await fetch(JWKS_URL);
+  if (force && jwksCache.keys && now - lastForcedJwksAt < 60_000) return jwksCache.keys; // unknown-kid DoS throttle
+  if (force) lastForcedJwksAt = now;
+  const res = await fetch(JWKS_URL, { signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error('jwks_fetch_failed');
   const data = await res.json();
   jwksCache = { at: now, keys: data.keys || [] };

@@ -195,6 +195,7 @@ export function roundView(state, playerKey) {
     question: publicQuestion(state.question),
     expiresAt: state.expiresAt,
     startedAt: state.startedAt,
+    serverNow: Date.now(),
     dailyWindowId: state.dailyWindowId || undefined,
     foundItems: p ? p.found.map((i) => ({
       rank: state.question.items[i].rank,
@@ -457,9 +458,9 @@ export function roomJoinError(state, playerKey, now) {
   if (state.mode !== 'room') return { error: 'not_a_room_round', http: 400 };
   const existing = Boolean(state.players[playerKey]);
   if (!existing && state.finished) return { error: 'round_finished', http: 409 };
-  if (!existing && Object.values(state.players).every((pl) => pl.done)) {
-    return { error: 'round_finished', http: 409 };
-  }
+  // NOTE: all existing players being done must NOT lock out lobby members
+  // whose join request arrives after a fast host finished (owner bug:
+  // host enters, everyone else stranded). Reveal gate protects answers.
   // Existing players may rejoin/resume after expiry to finish/reveal;
   // new players may not enter an expired round with fresh attempts.
   if (!existing && now >= state.expiresAt) return { error: 'round_expired', http: 409 };
@@ -476,4 +477,15 @@ export function canRevealRoom(state, playerKey, now) {
   if (now >= state.expiresAt) return true;
   return Object.entries(state.players)
     .every(([k, pl]) => k === playerKey || pl.done);
+}
+
+// Solo/daily reveal-farming gate: surrendering early must not extract the
+// bank. Items only when attempts exhausted, all found, or (room/speed)
+// timer expired. Room additionally uses canRevealRoom.
+export function canReveal(state, playerKey, now) {
+  const p = state.players[playerKey];
+  if (!p) return false;
+  if (state.mode === 'room') return canRevealRoom(state, playerKey, now);
+  if (state.mode === 'speed') return now >= state.expiresAt || state.finished;
+  return p.attempts <= 0 || p.found.length >= state.question.items.length;
 }

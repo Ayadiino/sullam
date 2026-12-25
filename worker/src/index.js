@@ -9,7 +9,7 @@ import {
   MAX_GUESSES_PER_ROUND, MODES, applyGuess, applyHint, advanceSpeedQuestion,
   baghdadDailyWindow, claimDecision, createRoundState, joinRoundState,
   parseJsonBody, pickSpeedQuestion, publicQuestion, resultPayload,
-  canRevealRoom, revealItems, roomJoinError, roundNotFound, roundView, selectStartQuestion, signResult,
+  canReveal, canRevealRoom, revealItems, roomJoinError, roundNotFound, roundView, selectStartQuestion, signResult,
   speedTotals, verifyResult,
 } from './core.js';
 import { getBankHealth, getDbAuthToken, loadBank } from './bank.js';
@@ -68,39 +68,46 @@ async function readBody(request) {
 }
 
 const banCache = new Map();
-async function authenticate(request, env) {
+async function dbGet(env, path, dbAuth) {
+  const res = await fetch(`${String(env.FIREBASE_DB_URL).replace(/\/$/, '')}/${path}.json`, {
+    headers: { Authorization: 'Bearer ' + dbAuth }, signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) throw Object.assign(new Error('db_check_failed'), { http: 503 });
+  return res.json();
+}
+async function authenticate(request, env, requireBanCheck = false) {
   const header = request.headers.get('Authorization') || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
   if (!token) return null;
   const auth = await verifyFirebaseToken(token).catch(() => null);
   if (!auth) throw Object.assign(new Error('invalid_token'), { http: 401 });
-  // Banned check when the DB secret is configured (cached bank isolate).
-  const dbAuth = env.FIREBASE_DB_URL ? await getDbAuthToken(env).catch(() => '') : '';
-  if (env.FIREBASE_DB_URL && dbAuth) {
+  if (env.FIREBASE_DB_URL) {
     const cachedBan = banCache.get(auth.uid);
     if (cachedBan && Date.now() - cachedBan.at < 60_000) {
       if (cachedBan.banned) throw Object.assign(new Error('banned'), { http: 403 });
       return auth;
     }
-    try {
-      const res = await fetch(
-        `${String(env.FIREBASE_DB_URL).replace(/\/$/, '')}/players/${encodeURIComponent(auth.uid)}/banned.json?auth=${encodeURIComponent(dbAuth)}`
-      );
-      if (res.ok) {
-        const banned = (await res.json()) === true;
-        banCache.set(auth.uid, { at: Date.now(), banned });
-        if (banned) throw Object.assign(new Error('banned'), { http: 403 });
-      }
-    } catch (e) {
-      if (e && e.http) throw e;
-      // Network hiccup on the ban check must not lock everyone out.
+    const dbAuth = await getDbAuthToken(env).catch(() => '');
+    if (!dbAuth) {
+      if (requireBanCheck) throw Object.assign(new Error('ban_check_failed'), { http: 503 });
+      return auth;
     }
+    try {
+      const banned = (await dbGet(env, `players/${encodeURIComponent(auth.uid)}/banned`, dbAuth)) === true;
+      banCache.set(auth.uid, { at: Date.now(), banned });
+      if (banned) throw Object.assign(new Error('banned'), { http: 403 });
+    } catch (e) {
+      if (e && e.http === 403) throw e;
+      if (requireBanCheck) throw Object.assign(new Error('ban_check_failed'), { http: 503 });
+    }
+  } else if (requireBanCheck) {
+    throw Object.assign(new Error('ban_check_failed'), { http: 503 });
   }
   return auth;
 }
 
-async function playerIdentity(request, env) {
-  const auth = await authenticate(request, env);
+async function playerIdentity(request, env, requireBanCheck = false) {
+  const auth = await authenticate(request, env, requireBanCheck);
   if (auth) return { key: `uid:${auth.uid}`, uid: auth.uid, guest: auth.guest, registered: auth.registered };
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   const ipHash = (await sha256Hex(ip)).slice(0, 24);
@@ -143,6 +150,7 @@ export class RoundDO {
       if (url.pathname === '/init') return this.init(body, now);
       const round = await this.state.storage.get('round');
       if (!round) return Response.json({ error: roundNotFound().error }, { status: 404 });
+      if (url.pathname === '/meta') return Response.json({ roomCode: round.roomCode || '', mode: round.mode, joined: Boolean(round.players[body.playerKey]) });
       if (url.pathname === '/view') return this.view(round, body);
       if (url.pathname === '/join') return this.join(round, body);
       if (url.pathname === '/guess') return this.guess(round, body, now);
@@ -253,7 +261,7 @@ export class RoundDO {
     // Room reveal gate: a player who finishes early must NOT receive the
     // answers while others still play (they could relay them). Items are
     // returned only when everyone is done or the timer expired.
-    const canReveal = canRevealRoom(round, body.playerKey, now);
+    const canReveal = body.reveal ? canReveal(round, body.playerKey, now) : false;
     if (round.mode === 'room' && body.reveal && !p.done && !canReveal) {
       return Response.json({ error: 'reveal_locked' }, { status: 403 });
     }
@@ -295,7 +303,7 @@ async function handleStart(request, env, now) {
   const mode = String(body.mode || 'solo');
   if (!MODES.includes(mode)) return json(request, { error: 'bad_mode' }, 400);
   const lang = body.lang === 'en' ? 'en' : 'ar';
-  const identity = await playerIdentity(request, env);
+  const identity = await playerIdentity(request, env, mode === 'room' || mode === 'daily');
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   if (rateLimited(`start:${ip}`, 30, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
   if (rateLimited(`start-id:${identity.key}`, 20, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
@@ -313,29 +321,25 @@ async function handleStart(request, env, now) {
   // caller must be host, roster must meet the mode minimum. This stops
   // solo "room" rounds and most question rerolling. If DB auth is not
   // configured yet, fall back to client-declared visibility (documented).
-  let roomVisibility = body.visibility === 'public' ? 'public' : 'private';
-  if (mode === 'room' && env.FIREBASE_DB_URL) {
-    const dbAuth = await getDbAuthToken(env, now).catch(() => '');
+  let roomVisibility = 'private';
+  let roomTimerSecs = 90;
+  if (mode === 'room') {
+    // Fail closed: no DB auth / bad code / unverifiable room = no round.
     const code = String(body.roomCode || '');
-    if (dbAuth && /^SL[A-Z0-9]{6,8}$/.test(code)) {
-      try {
-        const res = await fetch(
-          `${String(env.FIREBASE_DB_URL).replace(/\/$/, '')}/rooms/${encodeURIComponent(code)}.json?auth=${encodeURIComponent(dbAuth)}`
-        );
-        const room = res.ok ? await res.json() : null;
-        if (!room || room.hostUid !== identity.uid) {
-          return json(request, { error: 'not_room_host' }, 403);
-        }
-        roomVisibility = room.visibility === 'public' ? 'public' : 'private';
-        const count = Object.keys(room.players || {}).length;
-        const min = roomVisibility === 'public' ? 3 : 2;
-        if (count < min || (roomVisibility === 'public' && count > 6)) {
-          return json(request, { error: 'room_not_ready' }, 409);
-        }
-      } catch {
-        return json(request, { error: 'room_check_failed' }, 503);
-      }
-    }
+    if (!/^SL[A-Z0-9]{6,8}$/.test(code)) return json(request, { error: 'bad_room_code' }, 400);
+    if (!env.FIREBASE_DB_URL) return json(request, { error: 'room_check_failed' }, 503);
+    const dbAuth = await getDbAuthToken(env, now).catch(() => '');
+    if (!dbAuth) return json(request, { error: 'room_check_failed' }, 503);
+    let room;
+    try { room = await dbGet(env, `rooms/${encodeURIComponent(code)}`, dbAuth); }
+    catch { return json(request, { error: 'room_check_failed' }, 503); }
+    if (!room || room.hostUid !== identity.uid) return json(request, { error: 'not_room_host' }, 403);
+    roomVisibility = room.visibility === 'public' ? 'public' : 'private';
+    roomTimerSecs = [60, 90, 120].includes(Number(room.timerSecs)) ? Number(room.timerSecs) : 90;
+    const count = Object.keys(room.players || {}).length;
+    const min = roomVisibility === 'public' ? 3 : 2;
+    const cap = roomVisibility === 'public' ? 6 : 12;
+    if (count < min || count > cap) return json(request, { error: 'room_not_ready' }, 409);
   }
 
   const bank = await loadBank(env, now);
@@ -376,7 +380,7 @@ async function handleStart(request, env, now) {
     questionId: question.id,
     playerKey: identity.key, uid: identity.uid, guest: identity.guest,
     roomCode: mode === 'room' ? String(body.roomCode || '').slice(0, 16) : '',
-    timerSecs: Number(body.timerSecs) || 90,
+    timerSecs: mode === 'room' ? roomTimerSecs : (Number(body.timerSecs) || 90),
     dailyWindowId,
     visibility: roomVisibility,
   });
@@ -387,10 +391,27 @@ async function handleRoundAction(request, env, path, now) {
   const body = await readBody(request);
   const roundId = String(body.roundId || '');
   if (!/^[a-f0-9]{32}$/.test(roundId)) return json(request, { error: 'bad_round_id' }, 400);
-  const identity = await playerIdentity(request, env);
+  const identity = await playerIdentity(request, env, path === '/join');
   if (path === '/join' && !identity.uid) return json(request, { error: 'auth_required' }, 401);
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   if (rateLimited(`guess:${ip}`, 240, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
+  if (path === '/join') {
+    // Membership check: only RTDB room members (or roster) may join.
+    const meta = await doCall(env, `round:${roundId}`, '/meta', { playerKey: identity.key });
+    if (meta.status !== 200) return json(request, meta.body, meta.status);
+    if (!meta.body.joined) {
+      const code = String(meta.body.roomCode || '');
+      if (!/^SL[A-Z0-9]{6,8}$/.test(code) || !env.FIREBASE_DB_URL) return json(request, { error: 'room_check_failed' }, 503);
+      const dbAuth = await getDbAuthToken(env, now).catch(() => '');
+      if (!dbAuth) return json(request, { error: 'room_check_failed' }, 503);
+      let member = null, roster = null;
+      try {
+        member = await dbGet(env, `rooms/${encodeURIComponent(code)}/players/${encodeURIComponent(identity.uid)}`, dbAuth);
+        if (!member) roster = await dbGet(env, `rooms/${encodeURIComponent(code)}/roster/${encodeURIComponent(identity.uid)}`, dbAuth);
+      } catch { return json(request, { error: 'room_check_failed' }, 503); }
+      if (!member && !roster) return json(request, { error: 'not_room_member' }, 403);
+    }
+  }
   const out = await doCall(env, `round:${roundId}`, path, {
     ...body, playerKey: identity.key, uid: identity.uid, guest: identity.guest,
   });

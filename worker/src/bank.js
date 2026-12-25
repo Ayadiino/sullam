@@ -26,7 +26,7 @@ export function getBankHealth() { return { ...health }; }
 const CACHE_MS = 60_000;
 
 async function fetchJson(url) {
-  const res = await fetch(url, { headers: { accept: 'application/json' } });
+  const res = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`bank_fetch_${res.status}`);
   return res.json();
 }
@@ -50,7 +50,6 @@ export async function loadBank(env, now = Date.now()) {
   if (cache.bank && now - cache.at < CACHE_MS) return cache.bank;
   const dbUrl = String(env.FIREBASE_DB_URL || '').replace(/\/$/, '');
   const secret = await getDbAuthToken(env, now);
-  const origin = String(env.SITE_ORIGIN || 'https://sullam.mhamadfaruq28.workers.dev').replace(/\/$/, '');
 
   let rtQuestions = null, rtDaily = null;
   if (dbUrl && secret) {
@@ -60,14 +59,10 @@ export async function loadBank(env, now = Date.now()) {
       fetchJson(`${dbUrl}/daily.json${auth}`).catch(() => null),
     ]);
   }
-  const [staticQ, staticEn, staticDaily] = await Promise.all([
-    fetchJson(`${origin}/data/questions.json`).catch(() => null),
-    fetchJson(`${origin}/data/questions-en.json`).catch(() => null),
-    fetchJson(`${origin}/data/daily.json`).catch(() => null),
-  ]);
-
-  const questions = mergeById(mergeById(rtQuestions || [], staticQ || []), staticEn || []);
-  const daily = mergeById(rtDaily || [], staticDaily || []);
+  // Static fallback removed at answer-lock cutover: redacted data/*.json
+  // must never resurrect deleted/stale questions. RTDB is the only bank.
+  const questions = rtQuestions || [];
+  const daily = rtDaily || [];
   const bank = normalizeBank({ questions, daily });
   if (!bank.questions.length && !bank.daily.length) {
     health = { ...health, bankSource: 'none', questions: 0, daily: 0 };
@@ -75,7 +70,7 @@ export async function loadBank(env, now = Date.now()) {
   }
   health = {
     ...health,
-    bankSource: (rtQuestions || rtDaily) ? 'rtdb' : 'static',
+    bankSource: (rtQuestions || rtDaily) ? 'rtdb' : 'none',
     questions: bank.questions.length,
     daily: bank.daily.length,
   };
@@ -97,6 +92,7 @@ export async function getDbAuthToken(env, now = Date.now()) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: env.VERIFIER_EMAIL, password: env.VERIFIER_PASSWORD, returnSecureToken: true }),
+          signal: AbortSignal.timeout(8000),
         }
       );
       if (res.ok) {
