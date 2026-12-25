@@ -542,6 +542,7 @@
       <button id="btn-save-profile" class="sketch-btn btn-blue w-full py-2.5 text-sm mb-2">حفظ التعديلات</button>
       <button id="btn-install-app" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">تثبيت اللعبة كتطبيق</button>
       <button id="btn-share-game" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">مشاركة اللعبة / دعوة صديق</button>
+      <a href="https://youtube.com/@ayadiino" target="_blank" rel="noopener" class="sketch-btn btn-yt w-full py-2.5 text-sm mb-2 flex items-center justify-center">قناة Ayadiino على يوتيوب</a>
       <button id="btn-change-password" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">تغيير رمز الحساب</button>
       <button id="btn-profile-logout" class="sketch-btn btn-red w-full py-2.5 text-sm">تسجيل خروج</button>`;
     $('btn-save-profile').addEventListener('click', async () => {

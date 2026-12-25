@@ -255,11 +255,11 @@
   }
 
   function init() {
-    const header = document.querySelector('header .flex.items-center.gap-2.shrink-0');
+    const header = document.querySelector('header .flex.items-center.gap-1\\.5.shrink-0');
     if (header && !document.getElementById('btn-lang')) {
       const btn = document.createElement('button');
       btn.id = 'btn-lang';
-      btn.className = 'sketch-btn btn-paper h-9 px-2.5 text-xs font-bold';
+      btn.className = 'sketch-btn btn-paper h-9 px-2 text-xs font-bold';
       btn.textContent = lang === 'en' ? 'عربي' : 'EN';
       btn.addEventListener('click', () => {
         lang = lang === 'en' ? 'ar' : 'en';
