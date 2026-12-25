@@ -376,3 +376,18 @@ body.gate-open{overflow:hidden}
 .sketch-card svg{width:1.75rem;height:1.75rem;flex:none}
 .bg-\[var\(--accent-2\)\]\/10{background-color:color-mix(in srgb,var(--accent-2) 10%,transparent)}
 .sketch-card .mt-5 svg{width:1rem;height:1rem}
+
+/* v79 fixes: toast/emote floating pills (sketch-card position:relative was winning) */
+#toast,#emote-pop{position:fixed;width:max-content;max-width:calc(100vw - 24px);overflow-wrap:anywhere}
+#toast{bottom:calc(20px + env(safe-area-inset-bottom))}
+#emote-pop{white-space:nowrap}
+body.overlay-open{overflow:hidden}
+#profile-drawer>div,#modal-end>div,#modal-rules>div,#modal-leaderboard>div{overscroll-behavior:contain}
+@media (max-width:430px){
+  #btn-home-logo>span:last-child{display:none}
+  #btn-home-logo{gap:0;flex-shrink:1}
+  header .w-9{width:2rem;height:2rem}
+  header .gap-1\.5{gap:0.25rem}
+}
+@media (hover:none){.sketch-card-hover:hover,.sketch-btn:hover{transform:none}}
+img,svg{height:auto}
