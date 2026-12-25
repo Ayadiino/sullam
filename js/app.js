@@ -1181,8 +1181,9 @@
   $('btn-hint').addEventListener('click', () => {
     if (!state.active) return;
     if (state.mode === 'room' && state.hintsUsed >= 1) { toast('بالأونلاين تلميح واحد بس بالجولة'); return; }
+    if (state.mode !== 'room' && state.hintsUsed >= 3) { toast('خلصت التلميحات بهذه الجولة'); return; }
     state.hintsUsed += 1;
-    const missing = state.question.items.map((it, i) => ({ it, i })).filter((x) => !state.found.has(x.i));
+    const missing = state.question.items.map((it, i) => ({ it, i })).filter((x) => !state.found.has(x.i) && !state.hinted.has(x.i));
     if (!missing.length) return;
     const pick = missing[Math.floor(Math.random() * missing.length)];
     state.hinted.add(pick.i);
