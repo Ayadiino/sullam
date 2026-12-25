@@ -147,15 +147,21 @@
       <button id="btn-forgot-password" class="text-xs font-bold underline mb-3">نسيت رمز حسابي</button>
       <button id="btn-guest-signin" class="sketch-btn btn-red w-full py-2.5 text-sm">الدخول كضيف</button>
       <div id="guest-name-step" class="hidden mt-3">
-        <input id="guest-name" type="text" maxlength="18" placeholder="سجل اسمك..." class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none mb-2" />
-        <button id="btn-guest-confirm" class="sketch-btn btn-red w-full py-2.5 text-sm">ابدأ اللعب بهذا الاسم</button>
+        <p class="text-xs text-[var(--ink-muted)] mb-2">اختر username خاص بيك — ما يقدر شخص ثاني ياخذه.</p>
+        <input id="guest-name" type="text" maxlength="18" placeholder="اكتب الـ username مالتك..." class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none mb-2" />
+        <button id="btn-guest-confirm" class="sketch-btn btn-red w-full py-2.5 text-sm">ابدأ اللعب بهذا الـ username</button>
+        <button id="btn-guest-back" class="text-xs font-bold underline mt-3">رجوع لطرق الدخول</button>
       </div>`;
     bar.appendChild(card);
     $('btn-google-signin').addEventListener('click', signIn);
     $('btn-guest-signin').addEventListener('click', () => {
+      ['btn-google-signin','auth-email','auth-password','btn-email-signin','btn-email-register','btn-forgot-password','btn-guest-signin'].forEach((id) => { const el = $(id); if (el) el.classList.add('hidden'); });
+      const grid = card.querySelector('.grid'); if (grid) grid.classList.add('hidden');
+      const flex = card.querySelector('.flex.gap-2'); if (flex) flex.classList.add('hidden');
       $('guest-name-step').classList.remove('hidden');
       $('guest-name').focus();
     });
+    $('btn-guest-back').addEventListener('click', () => renderAuthBar());
     $('btn-guest-confirm').addEventListener('click', signInGuest);
     $('btn-email-signin').addEventListener('click', () => emailAuth(false));
     $('btn-email-register').addEventListener('click', () => emailAuth(true));
@@ -181,16 +187,33 @@
     return 'تعذر تسجيل الدخول، حاول مرة ثانية';
   }
 
+  function usernameKey(name) {
+    return String(name || '').trim().toLowerCase().replace(/[.#$[\]/\s]/g, '');
+  }
+
   async function signInGuest() {
     const name = (($('guest-name') || {}).value || '').trim();
-    if (!name) {
-      toast('سجل اسمك أول');
+    const key = usernameKey(name);
+    if (key.length < 2) {
+      toast('اكتب username صحيح (حرفين على الأقل)');
       return;
     }
     try {
+      const existing = await db.ref(`usernames/${key}`).once('value');
+      if (existing.exists()) {
+        toast('هذا الـ username مأخوذ — اختر واحد ثاني');
+        return;
+      }
       const cred = await auth.signInAnonymously();
+      const claim = await db.ref(`usernames/${key}`).transaction((cur) => (cur === null || cur === cred.user.uid ? cred.user.uid : undefined));
+      if (!claim.committed) {
+        await auth.signOut();
+        toast('هذا الـ username مأخوذ — اختر واحد ثاني');
+        return;
+      }
       await cred.user.updateProfile({ displayName: name });
-      toast(`أهلاً ${esc(name)}`);
+      await db.ref(`players/${cred.user.uid}`).update({ name, username: name });
+      toast(`أهلاً ${name}`);
     } catch (e) {
       toast(authErrorText(e));
     }
@@ -572,6 +595,7 @@
       db.ref(`players/${u.uid}`).update({
         name: (u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0])).slice(0, 40),
         email: u.email || '',
+        username: u.displayName || '',
         provider: u.isAnonymous ? 'guest' : ((u.providerData[0] || {}).providerId || 'email'),
         photo: u.photoURL || '',
         lastSeen: firebase.database.ServerValue.TIMESTAMP,
@@ -696,7 +720,7 @@
         const claim = await db.ref(`usernames/${key}`).transaction((cur) => (cur === null || cur === user.uid ? user.uid : undefined));
         if (!claim.committed) { toast('هذا الاسم مأخوذ، اختر اسم ثاني'); return; }
         await user.updateProfile({ displayName: newName });
-        await db.ref(`players/${user.uid}`).update(newAvatar ? { name: newName, avatar: newAvatar } : { name: newName });
+        await db.ref(`players/${user.uid}`).update(newAvatar ? { name: newName, username: newName, avatar: newAvatar } : { name: newName, username: newName });
         if (window.SullamGame) window.SullamGame.setPlayerName(newName);
         if (newAvatar) currentAvatar = newAvatar;
         paintAccountAvatar();
