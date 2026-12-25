@@ -231,7 +231,7 @@
   function genCode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let out = 'SL';
-    for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
     return out;
   }
 

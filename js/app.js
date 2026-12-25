@@ -580,8 +580,8 @@
     return q;
   }
 
-  function startSpeedRound() {
-    if (!ensureDataReady()) return;
+  async function startSpeedRound() {
+    if (!(await ensureDataReady())) return;
     state.speedRun = { usedIds: new Set(), questionsDone: 0, correctItems: 0, level: 0 };
     state.score = 0;
     const q = pickSpeedQuestion();
@@ -742,14 +742,19 @@
 
     if (banner) banner.classList.add('hidden');
     if (usingFirebase) {
-      $('fb-dot').className = 'w-2 h-2 rounded-full bg-[var(--sage)]';
+      if ($('fb-dot')) $('fb-dot').className = 'w-2 h-2 rounded-full bg-[var(--sage)]';
     }
     handleInviteLinkFromUrl();
   }
 
-  function ensureDataReady() {
+  let dataLoadPromise = null;
+  async function ensureDataReady() {
+    if (dataLoaded) return true;
+    toast('الأسئلة قيد التحميل...');
+    if (!dataLoadPromise) dataLoadPromise = loadGameData().finally(() => { dataLoadPromise = null; });
+    await Promise.race([dataLoadPromise, new Promise((r) => setTimeout(r, 9000))]);
     if (!dataLoaded) {
-      toast('الأسئلة قيد التحميل، حاول بعد ثانية...');
+      toast('تعذر تحميل الأسئلة — تأكد من الإنترنت وحاول مرة ثانية');
       return false;
     }
     return true;
@@ -1328,15 +1333,14 @@
     }
     copyText(`${text}\n${url}`, 'تم نسخ الدعوة');
   });
-  $('btn-start-created-room').addEventListener('click', () => {
-    if (!ensureDataReady()) return;
+  $('btn-start-created-room').addEventListener('click', async () => {
+    if (!(await ensureDataReady())) return;
     if (window.SullamMultiplayer) window.SullamMultiplayer.startRoom();
   });
 
   $('btn-join-room').addEventListener('click', () => {
-    if (!ensureDataReady()) return;
     const raw = $('input-join-code').value.trim().toUpperCase();
-    const m = raw.match(/ROOM=([A-Z0-9-]+)/) || raw.match(/(SL-?[A-Z0-9]{4})/);
+    const m = raw.match(/ROOM=([A-Z0-9-]+)/) || raw.match(/(SL-?[A-Z0-9]{6})/);
     const code = (m ? m[1] : raw).replace(/[^A-Z0-9]/g, '');
     $('input-join-code').value = code;
     if (window.SullamMultiplayer) window.SullamMultiplayer.joinRoom(code);
@@ -1344,14 +1348,14 @@
 
   $('input-join-code').addEventListener('input', (e) => {
     const v = e.target.value.toUpperCase();
-    if (!v.includes('ROOM=') && !v.includes('HTTP')) e.target.value = v.replace(/[^A-Z0-9-]/g, '').slice(0, 7);
+    if (!v.includes('ROOM=') && !v.includes('HTTP')) e.target.value = v.replace(/[^A-Z0-9-]/g, '').slice(0, 9);
   });
   $('input-join-code').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') $('btn-join-room').click();
   });
 
-  $('btn-random-world').addEventListener('click', () => {
-    if (!ensureDataReady()) return;
+  $('btn-random-world').addEventListener('click', async () => {
+    if (!(await ensureDataReady())) return;
     if (window.SullamMultiplayer) window.SullamMultiplayer.randomWorld();
   });
 
@@ -1842,20 +1846,20 @@
   /* -------------------------------------------------------------------
      NAVIGATION, THEME & SOUND
      ------------------------------------------------------------------- */
-  $('go-solo').addEventListener('click', () => {
+  $('go-solo').addEventListener('click', async () => {
     
-    if (!ensureDataReady()) return;
+    if (!(await ensureDataReady())) return;
     renderCategoryGrid();
     showScreen('screen-categories');
   });
 
-  $('go-daily').addEventListener('click', () => {
+  $('go-daily').addEventListener('click', async () => {
     if (window.SullamMultiplayer && window.SullamMultiplayer.isGuest()) {
       toast('تحدي اليوم للمسجلين فقط — سجل دخولك بإيميل أو Google حتى ما يتعاد');
       return;
     }
     
-    if (!ensureDataReady()) return;
+    if (!(await ensureDataReady())) return;
     const q = pickTodayDailyQuestion();
     if (!q) {
       toast('لا يوجد سؤال لتحدي اليوم حالياً');
