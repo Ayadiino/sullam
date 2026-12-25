@@ -273,7 +273,11 @@
         <div class="sketch-card p-5">
           <h2 class="font-hand text-2xl font-bold mb-1">اللاعبون المسجلون</h2>
           <p class="text-xs text-[var(--ink-muted)] mb-4">كل من سجل دخول بـ Google أو الإيميل أو كضيف. الحظر يمنع الحساب من اللعب، والحذف يمسح بياناته من اللعبة. رابط تغيير الرمز يوصل لإيميل اللاعب نفسه.</p>
-          <button id="btn-load-players" class="sketch-btn btn-blue px-4 py-2 text-sm mb-4">تحديث قائمة اللاعبين</button>
+          <div class="flex flex-wrap gap-2 mb-4">
+            <input id="players-search" type="search" placeholder="ابحث عن لاعب بالاسم أو الإيميل..." class="flex-1 min-w-[200px] bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm focus:outline-none" />
+            <button id="btn-load-players" class="sketch-btn btn-blue px-4 py-2 text-sm">تحديث قائمة اللاعبين</button>
+          </div>
+          <p id="players-search-empty" class="hidden text-sm text-[var(--ink-muted)] mb-3">ما لقيت لاعب يطابق البحث.</p>
           <div id="list-players" class="space-y-3"></div>
         </div>
       </div>
@@ -1548,6 +1552,7 @@
             const st = pl.stats && typeof pl.stats==='object' ? pl.stats : {};
             const card = document.createElement('div');
             card.className = 'sketch-soft p-4';
+            card.dataset.search = [pl.name, pl.email, pl.provider, uid, pl.email ? '' : 'حساب ضيف guest', pl.banned ? 'محظور banned' : ''].filter(Boolean).join(' ').toLowerCase();
             card.innerHTML = `
               <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <div class="min-w-0">
@@ -1600,6 +1605,18 @@
       }
       const loadPlayersBtn = $('btn-load-players');
       if (loadPlayersBtn) loadPlayersBtn.addEventListener('click', loadPlayers);
+      const playersSearch = $('players-search');
+      if (playersSearch) playersSearch.addEventListener('input', () => {
+        const q = playersSearch.value.trim().toLowerCase();
+        let visible = 0;
+        document.querySelectorAll('#list-players > div').forEach((card) => {
+          const show = !q || (card.dataset.search || '').includes(q);
+          card.classList.toggle('hidden', !show);
+          if (show) visible++;
+        });
+        const empty = $('players-search-empty');
+        if (empty) empty.classList.toggle('hidden', visible > 0 || !q);
+      });
       document.querySelectorAll('[data-tab="players"]').forEach((b) => b.addEventListener('click', loadPlayers));
     })();
 </script>

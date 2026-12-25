@@ -93,6 +93,7 @@
   </header>
 
   <!-- Toast Notification -->
+  <div id="emote-pop" class="fixed top-20 left-1/2 -translate-x-1/2 z-[101] pointer-events-none opacity-0 transition-all duration-200 sketch-card px-4 py-2 text-base font-bold text-center"></div>
   <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[100] pointer-events-none opacity-0 transition-opacity duration-200 sketch-card px-4 py-2 text-xs sm:text-sm font-bold max-w-[calc(100vw-24px)] text-center"></div>
 
   <!-- MAIN CONTAINER -->
@@ -375,18 +376,8 @@
         </div>
       </div>
 
-      <div id="ladder" class="flex flex-col gap-2"></div>
 
-      <div id="daily-done-card" class="hidden sketch-card p-5 mt-6 text-center">
-        <p class="text-xs font-bold text-[var(--sage)] mb-1">أكملت تحدي اليوم</p>
-        <h2 class="font-hand text-2xl font-bold mb-1">نتيجتك: <span id="daily-done-score" class="text-[var(--accent-2)]">0</span> نقطة</h2>
-        <p class="text-xs text-[var(--ink-muted)] mb-4">يتجدد التحدي بسؤال جديد كل 8 ساعات بتوقيت بغداد (12 ليلاً، 8 صباحاً، 4 عصراً) — نفس السؤال لكل اللاعبين.</p>
-        <div id="daily-chart-holder" class="max-w-md mx-auto"></div>
-        <div id="ret-result-card" class="mt-4"></div>
-        <div id="daily-leaderboard-card" class="lb-card"></div>
-      </div>
-
-      <div id="room-live-board" class="hidden sketch-card p-4 mt-6">
+      <div id="room-live-board" class="hidden sketch-card p-4 mb-5">
         <div class="flex items-center justify-between mb-2.5">
           <span class="font-hand text-xl font-bold">لوحة المتصدرين</span>
           <span class="flex items-center gap-2"><span id="room-timer" class="font-mono text-sm font-extrabold text-[var(--accent)]">90</span><span id="active-room-code" class="font-mono text-xs font-bold px-2.5 py-0.5 rounded bg-[var(--bg-soft)] border border-[var(--border)]">-----</span></span>
@@ -400,6 +391,17 @@
           <button type="button" data-emote="🐢" class="sketch-btn btn-paper w-10 h-10 text-lg">🐢</button>
         </div>
       </div>
+      <div id="ladder" class="flex flex-col gap-2"></div>
+
+      <div id="daily-done-card" class="hidden sketch-card p-5 mt-6 text-center">
+        <p class="text-xs font-bold text-[var(--sage)] mb-1">أكملت تحدي اليوم</p>
+        <h2 class="font-hand text-2xl font-bold mb-1">نتيجتك: <span id="daily-done-score" class="text-[var(--accent-2)]">0</span> نقطة</h2>
+        <p class="text-xs text-[var(--ink-muted)] mb-4">يتجدد التحدي بسؤال جديد كل 8 ساعات بتوقيت بغداد (12 ليلاً، 8 صباحاً، 4 عصراً) — نفس السؤال لكل اللاعبين.</p>
+        <div id="daily-chart-holder" class="max-w-md mx-auto"></div>
+        <div id="ret-result-card" class="mt-4"></div>
+        <div id="daily-leaderboard-card" class="lb-card"></div>
+      </div>
+
     </section>
   </main>
 
