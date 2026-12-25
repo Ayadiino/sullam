@@ -367,3 +367,12 @@ html.dark .btn-blue, html.dark .btn-red { color: #181613; }
 .border-\[var\(--ink-muted\)\]\/40 { border-color: color-mix(in srgb, var(--ink-muted) 40%, transparent); }
 .focus\:ring-\[var\(--accent-2\)\]\/30:focus { --tw-ring-color: color-mix(in srgb, var(--accent-2) 30%, transparent); }
 .focus-within\:ring-\[var\(--accent-2\)\]\/30:focus-within { --tw-ring-color: color-mix(in srgb, var(--accent-2) 30%, transparent); }
+
+/* Critical gate/icon sizing: must hold even if tailwind.css fails to load. */
+img,svg{max-width:100%}
+#login-gate{position:fixed;inset:0;z-index:90;overflow-y:auto;height:100dvh;overscroll-behavior:contain;background:var(--bg-paper)}
+#login-gate img{width:112px;height:112px;border-radius:28px}
+body.gate-open{overflow:hidden}
+.sketch-card svg{width:1.75rem;height:1.75rem;flex:none}
+.bg-\[var\(--accent-2\)\]\/10{background-color:color-mix(in srgb,var(--accent-2) 10%,transparent)}
+.sketch-card .mt-5 svg{width:1rem;height:1rem}
