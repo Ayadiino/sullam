@@ -659,7 +659,7 @@
       <button id="btn-profile-logout" class="sketch-btn btn-red w-full py-2.5 text-sm">تسجيل خروج</button>`;
     $('btn-save-profile').addEventListener('click', async () => {
       const newName = $('profile-name').value.trim();
-      const newAvatar = window.__sullamAvatar || '';
+      const rawAvatar = window.__sullamAvatar || ''; const newAvatar = AVATARS.some(([src]) => src === rawAvatar) ? rawAvatar : '';
       if (!newName) { toast('اكتب اسم صحيح'); return; }
       try {
         const key = newName.toLowerCase().replace(/[.#$[\]/]/g, '');
