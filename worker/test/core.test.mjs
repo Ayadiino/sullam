@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAX_GUESSES_PER_ROUND, applyGuess, applyHint, baghdadDailyWindow,
-  claimDecision, consumeJti, createRoundState, normalizeBank, parseJsonBody,
+  canRevealRoom, claimDecision, consumeJti, createRoundState, joinRoundState,
+  normalizeBank, parseJsonBody, roomJoinError,
   pickDailyQuestion, publicQuestion, resultPayload, roundNotFound,
   selectStartQuestion, signResult, verifyResult,
 } from '../src/core.js';
@@ -233,4 +234,79 @@ test('daily double-start resumes same round (claim decision)', () => {
   assert.equal(second.ok, false);
   assert.equal(second.roundId, 'r'.repeat(32)); // resume, not a new attempt
   assert.equal(second.resumed, true);
+});
+
+function roomRound(timerSecs = 90) {
+  return createRoundState({
+    roundId: 'd'.repeat(32), mode: 'room', lang: 'ar', question: q,
+    playerKey: 'uid:host', uid: 'host', guest: false,
+    roomCode: 'SLABC123', timerSecs, now: NOW,
+  });
+}
+
+test('room per-player isolation: score/attempts/found do not leak', () => {
+  const st = roomRound();
+  joinRoundState(st, 'uid:guest', 'guest', false);
+  applyGuess(st, 'uid:host', 'بركر', bank.universe, NOW); // host correct
+  applyGuess(st, 'uid:guest', 'ملح', bank.universe, NOW); // guest wrong real
+  assert.equal(st.players['uid:host'].found.length, 1);
+  assert.equal(st.players['uid:host'].attempts, 5);
+  assert.ok(st.players['uid:host'].score > 0);
+  assert.equal(st.players['uid:guest'].found.length, 0);
+  assert.equal(st.players['uid:guest'].attempts, 4);
+  assert.equal(st.players['uid:guest'].score, 0);
+  // Same answer still available to the guest (own found set).
+  const out = applyGuess(st, 'uid:guest', 'بركر', bank.universe, NOW);
+  assert.equal(out.result, 'correct');
+});
+
+test('room timer 60/90/120 server deadline + expiry rejects guess/hint/join', () => {
+  for (const secs of [60, 90, 120]) {
+    const st = roomRound(secs);
+    assert.equal(st.expiresAt - st.startedAt, secs * 1000);
+    assert.equal(applyGuess(st, 'uid:host', 'بركر', bank.universe, NOW + secs * 1000 - 1).result, 'correct');
+    const late = roomRound(secs);
+    assert.equal(applyGuess(late, 'uid:host', 'بركر', bank.universe, NOW + secs * 1000).error, 'round_expired');
+    assert.equal(applyHint(late, 'uid:host', NOW + secs * 1000).error, 'round_expired');
+    assert.equal(roomJoinError(late, 'uid:new', NOW + secs * 1000).error, 'round_expired');
+  }
+  // Invalid timer falls back to 90.
+  assert.equal(roomRound(45).timerSecs, 90);
+});
+
+test('room join cap 12, existing player rejoins, unknown round is 404-shaped', () => {
+  const st = roomRound();
+  for (let i = 0; i < 11; i++) joinRoundState(st, `uid:p${i}`, `p${i}`, false);
+  assert.equal(Object.keys(st.players).length, 12);
+  assert.equal(roomJoinError(st, 'uid:extra', NOW).error, 'room_full');
+  assert.equal(roomJoinError(st, 'uid:host', NOW), null); // resume allowed
+  // DO layer returns this exact shape when the round does not exist.
+  assert.deepEqual(roundNotFound(), { error: 'round_not_found', http: 404 });
+  assert.equal(applyGuess(st, 'uid:nobody', 'بركر', bank.universe, NOW).error, 'not_joined');
+});
+
+test('room reveal gate: early finisher cannot see answers', () => {
+  const st = roomRound();
+  joinRoundState(st, 'uid:guest', 'guest', false);
+  st.players['uid:host'].done = true;
+  assert.equal(canRevealRoom(st, 'uid:host', NOW), false); // guest still playing
+  st.players['uid:guest'].done = true;
+  assert.equal(canRevealRoom(st, 'uid:host', NOW), true);
+  const st2 = roomRound(60);
+  joinRoundState(st2, 'uid:guest', 'guest', false);
+  assert.equal(canRevealRoom(st2, 'uid:host', NOW + 60_000), true); // expired
+});
+
+test('room join: public cap 6, finished round closed to newcomers', () => {
+  const st = createRoundState({
+    roundId: 'e'.repeat(32), mode: 'room', lang: 'ar', question: q,
+    playerKey: 'uid:host', uid: 'host', guest: false,
+    roomCode: 'SLABC123', timerSecs: 90, visibility: 'public', now: NOW,
+  });
+  for (let i = 0; i < 5; i++) joinRoundState(st, `uid:p${i}`, `p${i}`, false);
+  assert.equal(roomJoinError(st, 'uid:extra', NOW).error, 'room_full');
+  const st2 = roomRound();
+  st2.finished = true;
+  assert.equal(roomJoinError(st2, 'uid:new', NOW).error, 'round_finished');
+  assert.equal(roomJoinError(st2, 'uid:host', NOW + 999_000), null); // resume
 });
