@@ -126,6 +126,14 @@
     'سجل دخولك بـ Google واضغط «ابدأ الجولة الآن» لإنشاء غرفة حقيقية': 'Sign in with Google and press Start round now to create a real room',
 
 
+    'جارٍ التحقق من تسجيل الدخول…': 'Checking sign-in…',
+    'إعادة المحاولة': 'Retry', 'إغلاق': 'Close', 'مغادرة الغرفة': 'Leave room',
+    'ادخل الجولة': 'Enter round', 'إعادة إنهاء الجولة': 'Retry finishing round',
+    'حرفين على الأقل، بدون مسافات': 'At least 2 characters, no spaces',
+    'كلمة المرور': 'Password', 'الصوت': 'Sound', 'الموسيقى': 'Music',
+    'تبديل الصوت': 'Toggle sound', 'تبديل الموسيقى': 'Toggle music',
+    'تبديل الوضع الليلي والنهاري': 'Toggle dark/light mode', 'الوضع الليلي / النهاري': 'Dark / light mode',
+    'المحاولات المتبقية (5)': 'Attempts left (5)', 'باركود الغرفة': 'Room QR code',
   };
   let lang = 'ar';
   try { lang = localStorage.getItem('sullam_lang') || 'ar'; } catch (e) {}
@@ -326,7 +334,25 @@
         [/الأفاتار — ينفتح كل ما تلعب أكثر/g, 'Avatar — unlock more as you play'],
         [/تعذر حفظ التعديلات/g, 'Could not save changes'],
         [/انحفظت تعديلات حسابك/g, 'Account changes saved'],
-        [/هذا الاسم مأخوذ، اختر اسم ثاني/g, 'That name is taken, choose another'], 
+        [/هذا الاسم مأخوذ، اختر اسم ثاني/g, 'That name is taken, choose another'],
+        [/تعذر إرسال التخمين — تأكد من الإنترنت/g, 'Could not send guess — check your internet'],
+        [/تعذر التلميح — تأكد من الإنترنت/g, 'Could not get hint — check your internet'],
+        [/تعذر إنهاء الجولة — تأكد من الإنترنت وحاول مرة ثانية/g, 'Could not finish round — check internet and retry'],
+        [/الإيميل أو كلمة المرور غير صحيحة/g, 'Email or password is incorrect'],
+        [/هذا الـ username مأخوذ — اختر واحد ثاني/g, 'That username is taken — choose another'],
+        [/اكتب username صحيح \(حرفين على الأقل\)/g, 'Enter a valid username (at least 2 characters)'],
+        [/جارٍ التحقق من تسجيل الدخول…/g, 'Checking sign-in…'],
+        [/تعذر الاتصال بخدمة تسجيل الدخول\./g, 'Could not reach the sign-in service.'],
+        [/إعادة المحاولة/g, 'Retry'], [/إغلاق/g, 'Close'],
+        [/مغادرة الغرفة/g, 'Leave room'], [/ادخل الجولة/g, 'Enter round'],
+        [/الكشف بعد ما يخلص الكل أو يخلص الوقت/g, 'Reveal unlocks when everyone finishes or time ends'],
+        [/تعذر دخول جولة الغرفة/g, 'Could not enter the room round'],
+        [/انتهت جولة الغرفة/g, 'The room round ended'],
+        [/على كيفك — انتظر لحظة/g, 'Slow down — wait a moment'],
+        [/خلصت التلميحات بهذه الجولة/g, 'No hints left this round'],
+        [/هذا الحساب محظور من اللعب/g, 'This account is banned'],
+        [/تعذر حفظ النتيجة — تأكد من الإنترنت/g, 'Could not save result — check internet'],
+        [/سجل دخولك حتى تنحفظ نتيجتك/g, 'Sign in so your result is saved'], 
 
       ];
       let node;
@@ -352,6 +378,15 @@
         ? (map[ar] || EN[ar] || ar.replace(/^الإجابة #(\d+)$/, 'Answer #$1').replace('تگدر تكتب الإجابات هنا (كل إجابة بسطر) أو تتركه فارغ وتكتفي بفكرة السؤال...', 'Write the answers here (one per line) or leave empty with just the question idea...'))
         : ar;
     });
+    document.querySelectorAll('[aria-label],[title]').forEach((el) => {
+      ['aria-label','title'].forEach((attr) => {
+        const cur = el.getAttribute(attr); if (!cur) return;
+        const key = 'ar' + attr.replace('-','');
+        if (!el.dataset[key]) el.dataset[key] = cur;
+        el.setAttribute(attr, lang === 'en' ? (EN[el.dataset[key]] || el.dataset[key]) : el.dataset[key]);
+      });
+    });
+    document.title = lang === 'en' ? 'Sullam — Top 10 Challenge' : 'سُلَّم — تحدي العشرة الكبار';
     const btn = document.getElementById('btn-lang');
     if (btn) btn.textContent = lang === 'en' ? 'عربي' : 'EN';
   }
@@ -388,6 +423,16 @@
       lang = next;
       try { localStorage.setItem('sullam_lang', lang); } catch (e) {}
       apply();
+    },
+    // Room language is session-only: do not overwrite stored preference.
+    setLangSession(next) {
+      if (next !== 'ar' && next !== 'en' || lang === next) return;
+      lang = next; apply();
+    },
+    restoreLang() {
+      let saved = 'ar';
+      try { saved = localStorage.getItem('sullam_lang') || 'ar'; } catch (e) {}
+      if (lang !== saved) { lang = saved; apply(); }
     },
   };
 

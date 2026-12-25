@@ -39,6 +39,13 @@
   let roomStartedAt = 0;
   let roomTimerSecs = 90;
   let roomPlayersCache = {};
+  let roomRoundId = '';
+  let authKnown = false;
+  let authBusy = false;
+  let matchmakingRef = null;
+  let mergingWorld = false;
+  let hostAbsentSince = 0;
+  let finishedWrittenFor = '';
 
   const toast = (msg) => {
     if (window.SullamGame && window.SullamGame.toast) window.SullamGame.toast(msg);
@@ -135,6 +142,8 @@
       ready: true,
       joinedAt: firebase.database.ServerValue.TIMESTAMP,
       lastSeen: firebase.database.ServerValue.TIMESTAMP,
+      roundId: '',
+      online: true,
     };
   }
 
@@ -160,19 +169,20 @@
       <h2 class="font-hand text-2xl font-bold mb-1">تسجيل الدخول للعب الجماعي</h2>
       <p class="text-xs text-[var(--ink-muted)] mb-4">اختر طريقة الدخول حتى تنشئ غرفة أو تنضم لأصدقائك.</p>
       <button id="btn-google-signin" class="sketch-btn btn-blue w-full py-2.5 text-sm mb-3">الدخول عبر Google</button>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
+      <form id="auth-email-form"><div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
         <input id="auth-email" type="email" dir="ltr" placeholder="email@example.com" class="w-full min-w-0 bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm focus:outline-none" />
         <input id="auth-password" type="password" dir="ltr" placeholder="كلمة المرور" class="w-full min-w-0 bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm focus:outline-none" />
       </div>
       <div class="flex gap-2 mb-3">
-        <button id="btn-email-signin" class="sketch-btn btn-paper flex-1 py-2 text-xs">دخول بالإيميل</button>
-        <button id="btn-email-register" class="sketch-btn btn-paper flex-1 py-2 text-xs">حساب جديد بالإيميل</button>
+        <button id="btn-email-signin" type="submit" class="sketch-btn btn-paper flex-1 py-2 text-xs">دخول بالإيميل</button>
+        <button id="btn-email-register" type="button" class="sketch-btn btn-paper flex-1 py-2 text-xs">حساب جديد بالإيميل</button>
       </div>
-      <button id="btn-forgot-password" class="text-xs font-bold underline mb-3">نسيت رمز حسابي</button>
+      </form><button id="btn-forgot-password" class="text-xs font-bold underline mb-3">نسيت رمز حسابي</button>
       <button id="btn-guest-signin" class="sketch-btn btn-red w-full py-2.5 text-sm">الدخول كضيف</button>
       <div id="guest-name-step" class="hidden mt-3">
         <p class="text-xs text-[var(--ink-muted)] mb-2">اختر username خاص بيك — ما يقدر شخص ثاني ياخذه.</p>
-        <input id="guest-name" type="text" maxlength="18" placeholder="اكتب الـ username مالتك..." class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none mb-2" />
+        <input id="guest-name" type="text" maxlength="18" placeholder="اكتب الـ username مالتك..." class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none mb-1" />
+        <p class="text-[11px] text-[var(--ink-muted)] mb-2">حرفين على الأقل، بدون مسافات</p>
         <button id="btn-guest-confirm" class="sketch-btn btn-red w-full py-2.5 text-sm">ابدأ اللعب بهذا الـ username</button>
         <button id="btn-guest-back" class="text-xs font-bold underline mt-2">رجوع لطرق الدخول</button>
       </div>`;
@@ -187,7 +197,9 @@
     });
     $('btn-guest-back').addEventListener('click', () => renderAuthBar());
     $('btn-guest-confirm').addEventListener('click', signInGuest);
-    $('btn-email-signin').addEventListener('click', () => emailAuth(false));
+    $('auth-email-form').addEventListener('submit', (e) => { e.preventDefault(); emailAuth(false); });
+    $('guest-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') signInGuest(); });
+    if (!authKnown) card.querySelectorAll('button,input').forEach((el) => { el.disabled = true; el.style.opacity = '0.55'; });
     $('btn-email-register').addEventListener('click', () => emailAuth(true));
     $('btn-forgot-password').addEventListener('click', async () => {
       const email = ($('auth-email').value || '').trim();
@@ -202,7 +214,13 @@
   function authErrorText(e) {
     const code = (e && e.code) || '';
     if (code.includes('unauthorized-domain')) return 'هذا النطاق غير مصرح لتسجيل الدخول بعد — حاول بعد دقيقة';
+    if (code.includes('popup-closed') || code.includes('cancelled-popup')) return 'انغلقت نافذة الدخول قبل ما تكمل';
     if (code.includes('popup')) return 'انحظر نافذة الدخول — جرب الدخول كضيف أو بالإيميل';
+    if (code.includes('user-not-found')) return 'هذا الإيميل غير مسجل — اضغط حساب جديد بالإيميل';
+    if (code.includes('too-many-requests')) return 'محاولات كثيرة — انتظر دقائق وحاول مجدداً';
+    if (code.includes('network-request-failed')) return 'تعذر الاتصال — تحقق من النت وحاول مجدداً';
+    if (code.includes('account-exists-with-different-credential')) return 'هذا الإيميل مسجل بطريقة دخول ثانية — جرب Google أو الإيميل';
+    if (code.includes('operation-not-allowed')) return 'طريقة الدخول هذه غير مفعلة حالياً';
     if (code.includes('wrong-password') || code.includes('invalid-credential')) return 'الإيميل أو كلمة المرور غير صحيحة';
     if (code.includes('email-already-in-use')) return 'هذا الإيميل مسجل — اضغط دخول بالإيميل';
     if (code.includes('weak-password')) return 'كلمة المرور ضعيفة — لازم حرف كبير وصغير ورقم';
@@ -243,10 +261,13 @@
   }
 
   async function signInGuest() {
+    if (authBusy || !authKnown) return;
+    if (auth.currentUser) { toast('أنت مسجل دخول أصلاً'); return; }
+    authBusy = true;
     const name = cleanName((($('guest-name') || {}).value || ''), 18);
     const key = usernameKey(name);
-    if (key.length < 2 || !/[\p{L}\p{N}]/u.test(key)) { toast('اكتب username صحيح (حرفين على الأقل)'); return; }
-    if (RESERVED_NAMES.has(key)) { toast('هذا الاسم محجوز — اختر اسم ثاني'); return; }
+    if (key.length < 2 || !/[\p{L}\p{N}]/u.test(key)) { toast('اكتب username صحيح — حرفين على الأقل، بدون مسافات'); authBusy = false; return; }
+    if (RESERVED_NAMES.has(key)) { toast('هذا الاسم محجوز — اختر اسم ثاني'); authBusy = false; return; }
     try {
       const existing = await db.ref(`usernames/${key}`).once('value');
       if (existing.exists()) { toast('هذا الـ username مأخوذ — اختر واحد ثاني'); return; }
@@ -269,25 +290,29 @@
       toast(`أهلاً ${name}`);
     } catch (e) {
       toast(authErrorText(e));
-    }
+    } finally { authBusy = false; }
   }
 
   async function emailAuth(register) {
+    if (authBusy || !authKnown) return;
     const email = ($('auth-email').value || '').trim();
     const password = $('auth-password').value || '';
-    if (!email || !password) {
-      toast('اكتب الإيميل وكلمة المرور');
-      return;
-    }
+    if (!email || !password) { toast('اكتب الإيميل وكلمة المرور'); return; }
+    authBusy = true;
     try {
-      if (register) await auth.createUserWithEmailAndPassword(email, password);
-      else await auth.signInWithEmailAndPassword(email, password);
-    } catch (e) {
-      toast(authErrorText(e));
-    }
+      if (register) {
+        const cred = await auth.createUserWithEmailAndPassword(email, password);
+        try { await cred.user.sendEmailVerification(); toast('انرسل رابط تأكيد لإيميلك — أكّده حتى تنحسب نتائجك بالليدر بورد'); } catch (e) {}
+      } else {
+        const cred = await auth.signInWithEmailAndPassword(email, password);
+        if (cred.user && !cred.user.emailVerified) toast('إيميلك بعد ما تأكد — أكّده من بروفايلك حتى تنحسب نتائجك');
+      }
+    } catch (e) { toast(authErrorText(e)); } finally { authBusy = false; }
   }
 
   async function signIn() {
+    if (authBusy || !authKnown) return;
+    authBusy = true;
     const provider = new firebase.auth.GoogleAuthProvider();
     try {
       await auth.signInWithPopup(provider);
@@ -297,13 +322,13 @@
       } else {
         toast(authErrorText(e));
       }
-    }
+    } finally { authBusy = false; }
   }
 
   function requireUser() {
     if (user) return true;
-    toast('سجل دخولك بـ Google أول حتى تلعب ويا أصدقائك');
-    signIn();
+    toast('سجل دخولك أول حتى تلعب ويا أصدقائك');
+    setGate(true); renderAuthBar();
     return false;
   }
 
@@ -376,9 +401,12 @@
       isHost = user && room.hostUid === user.uid;
       roomHostUid = room.hostUid || '';
       roomVisibility = room.visibility || 'private';
-      if ((room.lang === 'ar' || room.lang === 'en') && window.SullamI18n) window.SullamI18n.setLang(room.lang);
+      if ((room.lang === 'ar' || room.lang === 'en') && window.SullamI18n && window.SullamI18n.setLangSession) window.SullamI18n.setLangSession(room.lang);
+      roomRoundId = room.roundId || '';
       const visSel = $('room-visibility-select');
-      if (visSel) visSel.value = roomVisibility;
+      if (visSel) { visSel.value = roomVisibility; visSel.disabled = true; visSel.title = 'نوع الغرفة يثبت من تنشئها'; }
+      ['btn-leave-room','btn-leave-room-play'].forEach((id) => { const b = $(id); if (b) b.classList.remove('hidden'); });
+      if (user && room.players && room.players[user.uid]) { const meRef = db.ref(`rooms/${code}/players/${user.uid}`); meRef.onDisconnect().cancel(); if (room.status === 'playing') meRef.onDisconnect().update({ online: false, lastSeen: firebase.database.ServerValue.TIMESTAMP }); else meRef.onDisconnect().remove(); }
       if (window.SullamGame && window.SullamGame.setRoomVisibility) window.SullamGame.setRoomVisibility(roomVisibility);
       const nowUids = new Set(Object.keys(room.players || {}));
       nowUids.forEach((uid) => {
@@ -391,12 +419,23 @@
       if (window.SullamGame) {
         window.SullamGame.setRoomPlayers(room.players || {}, user ? user.uid : '');
       }
-      if (user && room.hostUid && room.players && !room.players[room.hostUid] && room.players[user.uid]) {
-        const oldest = Object.entries(room.players).sort((a, b) => ((a[1] && a[1].joinedAt) || 0) - ((b[1] && b[1].joinedAt) || 0))[0];
-        if (oldest && oldest[0] === user.uid) {
-          db.ref(`rooms/${code}/hostUid`).transaction((cur) => (cur && room.players[cur]) ? cur : user.uid).then((r) => {
-            if (r.committed) toast('صاحب الغرفة طلع — صرت أنت صاحب الغرفة');
+      if (user && room.hostUid && room.players && (!room.players[room.hostUid] || room.players[room.hostUid].online === false) && room.players[user.uid]) {
+        if (!hostAbsentSince) hostAbsentSince = Date.now();
+        const oldest = Object.entries(room.players).filter(([,pl]) => pl && pl.online !== false).sort((a, b) => ((a[1] && a[1].joinedAt) || 0) - ((b[1] && b[1].joinedAt) || 0))[0];
+        // Any remaining player may attempt after a grace period; transaction
+        // + rules ensure exactly one winner. Oldest goes first (no grace).
+        if ((oldest && oldest[0] === user.uid) || Date.now() - hostAbsentSince > 5000) {
+          db.ref(`rooms/${code}/hostUid`).transaction((cur) => (cur && room.players[cur] && room.players[cur].online !== false) ? cur : user.uid).then((r) => {
+            if (r.committed && r.snapshot.val() === user.uid) toast('صاحب الغرفة طلع — صرت أنت صاحب الغرفة');
           }).catch(() => {});
+        }
+      } else hostAbsentSince = 0;
+      // Host marks finished when everyone done (rematch gate / reveal).
+      if (isHost && room.status === 'playing') {
+        const ps = Object.values(room.players || {});
+        if (ps.length && ps.every((pl) => pl && pl.done) && finishedWrittenFor !== (room.roundId || code)) {
+          finishedWrittenFor = room.roundId || code;
+          db.ref(`rooms/${code}/status`).set('finished').catch(() => {});
         }
       }
       Object.entries(room.players || {}).forEach(([uid, rawP]) => {
@@ -407,13 +446,18 @@
           if (window.SullamGame && window.SullamGame.showEmote) window.SullamGame.showEmote(p.name || 'لاعب', p.emote);
         }
       });
+      const enterBtn = $('btn-enter-round');
+      if (enterBtn) enterBtn.classList.toggle('hidden', !(room.status === 'playing' && startedQuestionId !== (room.roundId || room.questionId)));
       if (room.status === 'playing' && room.questionId && (room.roundId || room.questionId) !== startedQuestionId) {
         startedQuestionId = room.roundId || room.questionId;
-        if (window.SullamGame) {
-          const loading = window.SullamGame.loadRoomQuestion(room.questionId, code, room.startedAt, room.timerSecs, room.roundId);
-          // Failed join/load must not dedupe-block a later retry.
-          if (loading && loading.then) loading.then((ok) => { if (!ok) startedQuestionId = null; }).catch(() => { startedQuestionId = null; });
-        }
+        const tryLoad = async (attempt) => {
+          if (!window.SullamGame) return;
+          const ok = await window.SullamGame.loadRoomQuestion(room.questionId, code, room.startedAt, room.timerSecs, room.roundId).catch(() => false);
+          if (ok) { const b = $('btn-enter-round'); if (b) b.classList.add('hidden'); return; }
+          if (attempt < 3 && roomCode === code) setTimeout(() => tryLoad(attempt + 1), [2000, 5000, 10000][attempt]);
+          else { startedQuestionId = null; const b = $('btn-enter-round'); if (b) b.classList.remove('hidden'); }
+        };
+        tryLoad(0);
       }
     });
   }
@@ -457,6 +501,8 @@
     if (lc) lc.textContent = '0';
     const startBtn = $('btn-start-created-room');
     if (startBtn) { startBtn.disabled = false; startBtn.textContent = 'ابدأ الجولة الآن'; startBtn.style.opacity = ''; }
+    const visSel2 = $('room-visibility-select'); if (visSel2) visSel2.disabled = false;
+    ['btn-leave-room','btn-leave-room-play','btn-enter-round'].forEach((id) => { const b = $(id); if (b) b.classList.add('hidden'); });
   }
 
   // Leave the current room cleanly: remove own player node + matchmaking
@@ -464,6 +510,16 @@
   async function leaveRoom() {
     const code = roomCode;
     const uid = user ? user.uid : '';
+    if (matchmakingRef) { try { matchmakingRef.off(); } catch (e) {} matchmakingRef = null; }
+    if (window.SullamI18n && window.SullamI18n.restoreLang) window.SullamI18n.restoreLang();
+    if (code && uid && roomHostUid === uid) {
+      const others = Object.entries(roomPlayersCache || {}).filter(([k, pl]) => k !== uid && pl && pl.online !== false)
+        .sort((a, b) => ((a[1] && a[1].joinedAt) || 0) - ((b[1] && b[1].joinedAt) || 0));
+      try {
+        if (others.length) await Promise.race([db.ref(`rooms/${code}/hostUid`).set(others[0][0]), new Promise((r) => setTimeout(r, 1500))]);
+        else await Promise.race([db.ref(`rooms/${code}`).remove(), new Promise((r) => setTimeout(r, 1500))]);
+      } catch (e) {}
+    }
     if (roomRef) { try { roomRef.off(); } catch (e) {} roomRef = null; }
     roomCode = null; isHost = false; roomHostUid = ''; roomStatus = 'lobby';
     roomStartedAt = 0; roomPlayersCache = {}; prevPlayerUids = new Set();
@@ -574,11 +630,13 @@
     }
     const room = snap.val();
     const existing = room.players && room.players[user.uid];
-    if (room.visibility === 'public' && Object.keys(room.players || {}).length >= 6 && !existing) {
-      if (!opts.quiet) toast('الغرفة العامة مليانة (6 لاعبين) — ابحث مرة ثانية');
+    const capJoin = room.visibility === 'public' ? 6 : 12;
+    if (Object.keys(room.players || {}).length >= capJoin && !existing) {
+      if (!opts.quiet) toast(room.visibility === 'public' ? 'الغرفة العامة مليانة (6 لاعبين) — ابحث مرة ثانية' : 'الغرفة الخاصة مليانة (12 لاعب)');
       return false;
     }
-    if (room.status !== 'lobby' && !existing) {
+    const inRoster = Boolean(room.roster && room.roster[user.uid]);
+    if (room.status !== 'lobby' && room.status !== 'finished' && !existing && !inRoster) {
       if (!opts.quiet) toast('بدأت الجولة بهذه الغرفة، ما تكدر تنضم هسه');
       return false;
     }
@@ -590,6 +648,7 @@
         name: playerNode().name,
         photo: user.photoURL || '',
         lastSeen: firebase.database.ServerValue.TIMESTAMP,
+        online: true,
       };
       if (currentAvatar) patch.avatar = currentAvatar;
       await ref.child(`players/${user.uid}`).update(patch);
@@ -623,17 +682,18 @@
       toast('صاحب الغرفة هو اللي يبدأ الجولة');
       return;
     }
-    if (roomStatus === 'playing') {
+    if (roomStatus === 'playing' || roomStatus === 'finished') {
       const players = Object.values(roomPlayersCache || {});
       const allDone = players.length > 0 && players.every((p) => p && p.done);
       const expired = roomStartedAt > 0 && Date.now() >= roomStartedAt + roomTimerSecs * 1000;
-      if (!allDone && !expired) {
+      if (roomStatus === 'playing' && !allDone && !expired) {
         toast('الجولة بعدها شغالة — الريماتش بس من تخلص الجولة أو الكل يخلص');
         return;
       }
     }
     const minPlayers = roomVisibility === 'public' ? 3 : 2;
-    if (prevPlayerUids.size < minPlayers) {
+    const onlineCount = Object.values(roomPlayersCache || {}).filter((pl) => pl && pl.online !== false).length;
+    if (onlineCount < minPlayers) {
       toast(roomVisibility === 'public' ? 'الغرفة العامة تبدي من 3 لاعبين الى 6 — بانتظار لاعبين بعد' : 'تحتاج لاعب ثاني على الأقل حتى تبدي الجولة');
       return;
     }
@@ -641,6 +701,10 @@
     try {
       const sel0 = $('room-timer-select');
       const timerSecs = [60, 90, 120].includes(sel0 ? Number(sel0.value) : 90) ? Number(sel0.value) : 90;
+      // Roster + timer must be in RTDB before verifier start: worker reads
+      // timer from the room and join checks membership against roster.
+      const roster = {}; Object.keys(roomPlayersCache || {}).forEach((k) => { roster[k] = true; });
+      await db.ref(`rooms/${roomCode}`).update({ timerSecs, roster }).catch(() => {});
       if (window.SullamVerifier && window.SullamVerifier.enabled()) {
         // Server picks the question and owns attempts/score; RTDB only
         // carries roundId+questionId+timer for guests to join the round.
@@ -721,6 +785,24 @@
       at: firebase.database.ServerValue.TIMESTAMP,
     });
     queueRef.child(user.uid).onDisconnect().remove();
+    // Live re-search: if another (older) waiting host appears, merge into
+    // their room instead of both waiting forever as separate hosts.
+    if (matchmakingRef) matchmakingRef.off();
+    matchmakingRef = db.ref('matchmaking');
+    matchmakingRef.on('value', async (snap2) => {
+      if (mergingWorld || !user || roomStatus !== 'lobby' || !roomCode) return;
+      const now2 = Date.now();
+      const cands = Object.entries(snap2.val() || {})
+        .filter(([uid2, v]) => uid2 !== user.uid && v && /^SL[A-Z0-9]{6}$/.test(String(v.roomCode || '')) && v.roomCode !== roomCode
+          && (v.lang || 'ar') === myLang && Number(v.at) > 0 && now2 - Number(v.at) <= 10 * 60 * 1000)
+        .sort((a, b) => Number(a[1].at) - Number(b[1].at));
+      if (!cands.length) return;
+      mergingWorld = true;
+      try {
+        const ok = await joinRoom(cands[0][1].roomCode, { quiet: true });
+        if (ok) toast('لقيت خصم وانضممت لغرفته — بانتظار صاحب الغرفة يبدأ');
+      } finally { mergingWorld = false; }
+    });
     if (window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby();
     const st = $('lobby-status');
     if (st) st.textContent = 'ما متوفرة غرفة عامة جاهزة — أنشأنا لك غرفة انتظار عامة (3 الى 6 لاعبين)، راح نعلمك من يدخل لاعب';
@@ -734,6 +816,8 @@
       found: Math.min(10, Math.max(0, Math.round(found) || 0)),
       attempts: Math.min(5, Math.max(0, Math.round(attempts == null ? 5 : attempts) || 0)),
       done: Boolean(done),
+      roundId: roomRoundId || '',
+      online: true,
       avatar: currentAvatar || '',
       lastSeen: firebase.database.ServerValue.TIMESTAMP,
     }).catch(() => {});
@@ -774,9 +858,9 @@
   }
 
   let authSeen = false;
-  setTimeout(() => { if (!authSeen && !user) renderAuthBar(); }, 1200);
+  setTimeout(() => { if (!authSeen && !user) renderAuthBar(); }, 1200); // disabled buttons until auth known
   auth.onAuthStateChanged(async (u) => {
-    authSeen = true;
+    authSeen = true; authKnown = true;
     // Direct account switch (no sign-out in between): tear the old account's
     // room/avatar/local state down before anything of the new account loads.
     if (u && prevUid && u.uid !== prevUid) clearUserLocalState();
@@ -785,7 +869,15 @@
     setGate(!u);
     if (u && !roomCode) {
       try {
-        const saved = sessionStorage.getItem('sullam_room');
+        const invite = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (/^SL[A-Z0-9]{6}$/.test(invite)) {
+          const okInvite = await joinRoom(invite, { quiet: true });
+          if (okInvite) {
+            try { history.replaceState(null, '', location.pathname); } catch (e) {}
+            toast('انضممت لغرفة الدعوة');
+          }
+        }
+        const saved = roomCode ? null : sessionStorage.getItem('sullam_room');
         if (saved && !/^SL[A-Z0-9]{6}$/.test(saved)) {
           sessionStorage.removeItem('sullam_room');
         } else if (saved) {
@@ -903,66 +995,49 @@
 
   async function recordResult(mode, score, found) {
     if (!user) { toast('سجل دخولك حتى تنحفظ نتيجتك'); return; }
-    // Mode-specific caps: solo/daily max 130 (30+20+10x8); room max 250
-    // (130 + combo/speed bonuses, matching syncScore); speed 600/60.
     const scoreCap = mode === 'speed' ? 600 : mode === 'room' ? 250 : 130;
     score = Math.min(scoreCap, Math.max(0, Math.round(score) || 0));
-    found = Math.min(mode === 'speed' ? 60 : 10, Math.max(0, Math.round(found) || 0)); const uid0=user.uid; const anon0=user.isAnonymous; const dispName=Array.from(user.displayName || (anon0 ? 'ضيف' : (user.email || 'لاعب').split('@')[0])).slice(0,40).join('');
-    const base = db.ref(`players/${uid0}/stats`);
-    let statsSaved = false;
+    found = Math.min(mode === 'speed' ? 60 : 10, Math.max(0, Math.round(found) || 0));
+    const uid0 = user.uid;
+    const provider = (user.providerData[0] || {}).providerId || '';
+    const registered = !user.isAnonymous && !(user.email && user.email.endsWith('@sullam-guest.local'))
+      && (provider === 'google.com' || user.emailVerified === true);
+    let profName = '';
+    try { const ps = await db.ref(`players/${uid0}`).once('value'); const prof = ps.val() || {}; profName = prof.username || prof.name || ''; } catch (e) {}
+    const dispName = cleanName(profName || user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]), 40) || 'لاعب';
+    const day = todayKey(); const weekKey = baghdadWeekKey();
+    let statsSaved = false; let prevFound = 0; let newFound = 0; const failed = [];
     try {
-      const snap = await base.once('value');
-      if (!user || user.uid !== uid0) return;
-      const st = snap.val() || {};
-      const day = todayKey();
-      const days = st.days || {};
-      const d = days[day] || { games: 0, score: 0 };
-      d.games = num(d.games) + 1;
-      d.score = num(d.score) + Math.max(0, Math.round(score) || 0);
-      days[day] = d;
-      const update = {
-        games: num(st.games) + 1,
-        totalScore: num(st.totalScore) + Math.max(0, Math.round(score) || 0),
-        totalFound: num(st.totalFound) + Math.max(0, Math.round(found) || 0),
-        days,
-        lastPlayed: firebase.database.ServerValue.TIMESTAMP,
+      const tx = await db.ref(`players/${uid0}/stats`).transaction((st) => {
+        st = st && typeof st === 'object' ? st : {};
+        prevFound = num(st.totalFound);
+        const days = st.days && typeof st.days === 'object' ? { ...st.days } : {};
+        const d = days[day] && typeof days[day] === 'object' ? { ...days[day] } : { games: 0, score: 0 };
+        d.games = num(d.games) + 1; d.score = num(d.score) + score; days[day] = d;
+        Object.keys(days).sort().slice(0, Math.max(0, Object.keys(days).length - 60)).forEach((k) => delete days[k]);
+        newFound = prevFound + found;
+        return { ...st, games: num(st.games) + 1, totalScore: num(st.totalScore) + score,
+          totalFound: newFound, days, lastPlayed: firebase.database.ServerValue.TIMESTAMP,
+          ...(mode === 'speed' ? { bestGolden: Math.max(num(st.bestGolden), score) } : {}) };
+      });
+      statsSaved = tx.committed;
+    } catch (e) { failed.push('الإحصائيات'); }
+    if (registered) {
+      const boardTx = async (path, apply) => {
+        try { await db.ref(path).transaction((cur) => apply(cur && typeof cur === 'object' ? cur : null)); }
+        catch (e) { failed.push('الليدر بورد'); }
       };
-      if (mode === 'speed') {
-        update.bestGolden = Math.max(num(st.bestGolden), Math.round(score) || 0);
+      if (mode === 'speed') await boardTx(`leaderboardGolden/${uid0}`, (prev) =>
+        (!prev || score > num(prev.score)) ? { name: dispName, score, at: firebase.database.ServerValue.TIMESTAMP } : prev);
+      for (const path of [`leaderboardDaily/${day}/${uid0}`, `leaderboardWeekly/${weekKey}/${uid0}`]) {
+        await boardTx(path, (prev) => ({ name: dispName, score: num(prev && prev.score) + score,
+          games: num(prev && prev.games) + 1, at: firebase.database.ServerValue.TIMESTAMP }));
       }
-      await base.update(update);
-      statsSaved = true;
-      if (!user || user.uid !== uid0) return;
-      if (mode === 'speed') {
-        const name = dispName;
-        const lbRef = db.ref(`leaderboardGolden/${uid0}`);
-        const lbSnap = await lbRef.once('value');
-        const prev = lbSnap.val();
-        if (!anon0 && (!prev || (score || 0) > (prev.score || 0))) {
-          await lbRef.set({ name, score: Math.round(score) || 0, at: firebase.database.ServerValue.TIMESTAMP });
-        }
-      }
-      const name2 = dispName;
-      const weekKey = baghdadWeekKey();
-      for (const path of (anon0 ? [] : [`leaderboardDaily/${day}/${uid0}`, `leaderboardWeekly/${weekKey}/${uid0}`])) {
-        const ref = db.ref(path);
-        const prevSnap = await ref.once('value');
-        const prev = prevSnap.val() || { score: 0, games: 0 };
-        await ref.set({ name: name2, score: num(prev.score) + Math.max(0, Math.round(score) || 0), games: num(prev.games) + 1, at: firebase.database.ServerValue.TIMESTAMP });
-      }
-      const prevPoints = num(st.totalFound) / 10;
-      const newPoints = num(update.totalFound) / 10;
-      const newly = AVATARS.filter(([, need]) => need > prevPoints && need <= newPoints);
-      if (newly.length) {
-        const [src, , name] = newly[newly.length - 1];
-        setTimeout(() => { if (user && user.uid === uid0) showUnlockPopup(src, name); }, 900);
-      }
-    } catch (e) {
-      if (!statsSaved) toast('تعذر حفظ النتيجة — تأكد من الإنترنت');
     }
+    if (failed.length) toast(statsSaved ? 'انحفظت إحصائياتك بس تعذر تحديث الليدر بورد' : 'تعذر حفظ النتيجة — تأكد من الإنترنت');
+    const newly = AVATARS.filter(([, need]) => need > prevFound / 10 && need <= newFound / 10);
+    if (statsSaved && newly.length) { const [src, , name] = newly[newly.length - 1]; setTimeout(() => { if (user && user.uid === uid0) showUnlockPopup(src, name); }, 900); }
     renderGoldenLeaderboard();
-    // If the profile drawer is open, refresh it so just-saved stats show
-    // instead of the stale pre-round numbers.
     const drawer = $('profile-drawer');
     if (statsSaved && drawer && !drawer.classList.contains('hidden')) renderProfile();
   }
@@ -993,6 +1068,7 @@
         </div>
       </div>
       <div id="profile-stats" class="sketch-soft p-3.5 mb-4 text-sm">جارٍ تحميل تقدمك…</div>
+      ${(user.email && !user.emailVerified && !user.isAnonymous) ? '<div class="sketch-soft p-3.5 mb-4 text-sm"><p class="mb-2">إيميلك بعد ما تأكد — نتائجك ما تنحسب بالليدر بورد لحد ما تأكده.</p><button id="btn-resend-verify" class="sketch-btn btn-blue w-full py-2 text-xs">إعادة إرسال رابط التأكيد</button></div>' : ''}
       <label class="text-xs font-bold block mb-1">الاسم</label>
       <input id="profile-name" type="text" maxlength="18" value="${esc(name)}" class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm mb-2 focus:outline-none" />
       <label class="text-xs font-bold block mb-1">الأفاتار — كل 10 إجابات صحيحة = نقطة</label>
@@ -1004,6 +1080,8 @@
       <button id="btn-share-game" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">مشاركة اللعبة / دعوة صديق</button>
       <a href="https://youtube.com/@ayadiino" target="_blank" rel="noopener" class="sketch-btn btn-yt w-full py-2.5 text-sm mb-2 flex items-center justify-center">قناة Ayadiino على يوتيوب</a>
       <button id="btn-profile-logout" class="sketch-btn btn-red w-full py-2.5 text-sm">تسجيل خروج</button>`;
+    const resendBtn = $('btn-resend-verify');
+    if (resendBtn) resendBtn.addEventListener('click', async () => { resendBtn.disabled = true; try { await user.sendEmailVerification(); toast('انرسل رابط التأكيد لإيميلك'); } catch (e) { toast(authErrorText(e)); } finally { resendBtn.disabled = false; } });
     $('btn-save-profile').addEventListener('click', async () => {
       const uid0 = user.uid;
       const newName = cleanName($('profile-name').value, 18);
@@ -1023,9 +1101,11 @@
             return;
           }
         }
-        const claimed = await claimUsername(key, uid0);
-        if (!claimed) { toast('هذا الاسم مأخوذ، اختر اسم ثاني'); return; }
-        claimedNew = key !== oldKey;
+        if (key !== oldKey) {
+          const claimed = await claimUsername(key, uid0);
+          if (!claimed) { toast('هذا الاسم مأخوذ، اختر اسم ثاني'); return; }
+          claimedNew = true;
+        }
         await user.updateProfile({ displayName: newName });
         await db.ref(`players/${uid0}`).update(newAvatar ? { name: newName, username: newName, usernameKey: key, avatar: newAvatar } : { name: newName, username: newName, usernameKey: key });
         // Release the old claim (only if this uid owns it) so renames cannot
@@ -1177,7 +1257,7 @@
      warning instead of breaking Daily. Only a definitive already-claimed
      result (the node exists) blocks play. */
   async function claimDailyAttempt(info) {
-    if (!user || user.isAnonymous) return { ok: false, reason: 'guest' };
+    if (!user || user.isAnonymous || (((user.providerData[0] || {}).providerId !== 'google.com') && !user.emailVerified)) return { ok: false, reason: 'guest' };
     const wid = String((info && info.windowId) || '');
     if (!/^\d{4}-\d{2}-\d{2}-[0-2]$/.test(wid)) return { ok: false, reason: 'window' };
     const uid0 = user.uid;
@@ -1208,7 +1288,7 @@
      One create-only entry per registered player per 8-hour window, keyed
      by uid, name taken from the profile — no free-text impersonation. */
   async function submitChallengeResult(done) {
-    if (!user || user.isAnonymous || (user.email && user.email.endsWith('@sullam-guest.local'))) {
+    if (!user || user.isAnonymous || (user.email && user.email.endsWith('@sullam-guest.local')) || (((user.providerData[0] || {}).providerId !== 'google.com') && !user.emailVerified)) {
       return { ok: false, reason: 'guest' };
     }
     if (!done || !/^\d{4}-\d{2}-\d{2}-[0-2]$/.test(String(done.windowId || ''))) {
@@ -1319,16 +1399,18 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {});
+  ['btn-leave-room','btn-leave-room-play'].forEach((id) => { const b = $(id); if (b) b.addEventListener('click', async () => { if (isHost && !confirm('أنت صاحب الغرفة — مغادرتك تنقل الصاحبية للاعب ثاني. متأكد؟')) return; await leaveRoom(); toast('غادرت الغرفة'); if (window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby(); }); });
+  const enterRoundBtn = $('btn-enter-round');
+  if (enterRoundBtn) enterRoundBtn.addEventListener('click', () => { startedQuestionId = null; if (roomRef) roomRef.once('value').then((snap) => { const room = snap.val(); if (room && window.SullamGame) window.SullamGame.loadRoomQuestion(room.questionId, roomCode, room.startedAt, room.timerSecs, room.roundId); }); });
   const accountBtn = $('btn-account');
   if (accountBtn) {
     accountBtn.addEventListener('click', () => {
       if (window.SullamSound) window.SullamSound.open();
-      $('profile-drawer').classList.remove('hidden');
-      renderProfile();
+      $('profile-drawer').classList.remove('hidden'); document.body.classList.add('overlay-open'); renderProfile();
     });
   }
   const closeProfile = $('btn-close-profile');
-  if (closeProfile) closeProfile.addEventListener('click', () => $('profile-drawer').classList.add('hidden'));
+  if (closeProfile) closeProfile.addEventListener('click', () => { $('profile-drawer').classList.add('hidden'); document.body.classList.remove('overlay-open'); });
 
   window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, sendEmote, rematch, signIn, recordResult, shareGame, renderGoldenLeaderboard, leaveRoom, submitChallengeResult, fetchChallengeLeaderboard, claimDailyAttempt,
     isGuest: () => !user || user.isAnonymous,
