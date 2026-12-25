@@ -147,11 +147,9 @@
       <button id="btn-forgot-password" class="text-xs font-bold underline mb-3">نسيت رمز حسابي</button>
       <button id="btn-guest-signin" class="sketch-btn btn-red w-full py-2.5 text-sm">الدخول كضيف</button>
       <div id="guest-name-step" class="hidden mt-3">
-        <p class="text-xs text-[var(--ink-muted)] mb-2">اختر username ورمز PIN خاص بيك — ما يقدر شخص ثاني ياخذه، وترجع بيه لحسابك.</p>
+        <p class="text-xs text-[var(--ink-muted)] mb-2">اختر username خاص بيك — ما يقدر شخص ثاني ياخذه.</p>
         <input id="guest-name" type="text" maxlength="18" placeholder="اكتب الـ username مالتك..." class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none mb-2" />
-        <input id="guest-pin" type="password" inputmode="numeric" maxlength="8" placeholder="رمز PIN (4-8 أرقام)" class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none mb-2" />
         <button id="btn-guest-confirm" class="sketch-btn btn-red w-full py-2.5 text-sm">ابدأ اللعب بهذا الـ username</button>
-        <button id="btn-guest-forgot" class="text-xs font-bold underline mt-3 block mx-auto">نسيت الـ PIN؟</button>
         <button id="btn-guest-back" class="text-xs font-bold underline mt-2">رجوع لطرق الدخول</button>
       </div>`;
     bar.appendChild(card);
@@ -164,18 +162,6 @@
       $('guest-name').focus();
     });
     $('btn-guest-back').addEventListener('click', () => renderAuthBar());
-    $('btn-guest-forgot').addEventListener('click', async () => {
-      const name = (($('guest-name') || {}).value || '').trim();
-      if (usernameKey(name).length < 2) { toast('اكتب الـ username مالتك أول حتى نرسل الطلب'); return; }
-      try {
-        if (!auth.currentUser) await auth.signInAnonymously();
-        const id = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-        await db.ref(`suggestions/${id}`).set({ id, category: 'gen', title: `طلب تصفير PIN: ${name}`, author: name, note: 'اللاعب نسي رمز الـ PIN ويطلب تصفيره', answers: 'طلب تصفير PIN', items: ['طلب تصفير PIN', name, 'نسيت الرمز'], mode: 'quick', status: 'new', lang: 'ar', createdAt: firebase.database.ServerValue.TIMESTAMP });
-        toast('انرسل طلبك للأدمن — راح يصفّر الـ PIN وتقدر تسوي حساب جديد بنفس الاسم');
-        try { await auth.signOut(); } catch (e) {}
-      } catch (e) { toast('تعذر إرسال الطلب، حاول مرة ثانية'); try { await auth.signOut(); } catch (e2) {} }
-    });
-    $('btn-guest-confirm').addEventListener('click', signInGuest);
     $('btn-email-signin').addEventListener('click', () => emailAuth(false));
     $('btn-email-register').addEventListener('click', () => emailAuth(true));
     $('btn-forgot-password').addEventListener('click', async () => {
@@ -206,48 +192,21 @@
 
   async function signInGuest() {
     const name = (($('guest-name') || {}).value || '').trim();
-    const pin = (($('guest-pin') || {}).value || '').trim();
     const key = usernameKey(name);
     if (key.length < 2) { toast('اكتب username صحيح (حرفين على الأقل)'); return; }
-    if (!/^\d{4,8}$/.test(pin)) { toast('رمز الـ PIN لازم 4 إلى 8 أرقام'); return; }
-    const password = `Sullam!${pin}Aa`;
     try {
-      const claimSnap = await db.ref(`usernames/${key}`).once('value');
-      const claimedBy = claimSnap.val();
-      for (let v = 1; v <= 5; v++) {
-        const email = v === 1 ? `${key}@sullam-guest.local` : `${key}.r${v}@sullam-guest.local`;
-        let cred = null;
-        let isNew = false;
-        try {
-          cred = await auth.createUserWithEmailAndPassword(email, password);
-          isNew = true;
-        } catch (e) {
-          if (!(e && e.code && e.code.includes('email-already-in-use'))) throw e;
-          try { cred = await auth.signInWithEmailAndPassword(email, password); }
-          catch (e2) {
-            if (claimedBy) { toast('هذا الـ username مأخوذ أو رمز الـ PIN غلط'); return; }
-            continue;
-          }
-        }
-        if (claimedBy && claimedBy !== cred.user.uid) {
-          if (isNew) { try { await cred.user.delete(); } catch (e) {} }
-          await auth.signOut();
-          toast('هذا الـ username مأخوذ أو رمز الـ PIN غلط');
-          return;
-        }
-        const claim = await db.ref(`usernames/${key}`).transaction((cur) => (cur === null || cur === cred.user.uid ? cred.user.uid : undefined));
-        if (!claim.committed) {
-          if (isNew) { try { await cred.user.delete(); } catch (e) {} }
-          await auth.signOut();
-          toast('هذا الـ username مأخوذ — اختر واحد ثاني');
-          return;
-        }
-        await cred.user.updateProfile({ displayName: name });
-        await db.ref(`players/${cred.user.uid}`).update({ name, username: name, provider: 'guest-pin' });
-        toast(`أهلاً ${name}`);
+      const existing = await db.ref(`usernames/${key}`).once('value');
+      if (existing.exists()) { toast('هذا الـ username مأخوذ — اختر واحد ثاني'); return; }
+      const cred = await auth.signInAnonymously();
+      const claim = await db.ref(`usernames/${key}`).transaction((cur) => (cur === null || cur === cred.user.uid ? cred.user.uid : undefined));
+      if (!claim.committed) {
+        await auth.signOut();
+        toast('هذا الـ username مأخوذ — اختر واحد ثاني');
         return;
       }
-      toast('هذا الـ username مأخوذ أو رمز الـ PIN غلط');
+      await cred.user.updateProfile({ displayName: name });
+      await db.ref(`players/${cred.user.uid}`).update({ name, username: name, provider: 'guest' });
+      toast(`أهلاً ${name}`);
     } catch (e) {
       toast(authErrorText(e));
     }
