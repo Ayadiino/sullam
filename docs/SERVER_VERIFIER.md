@@ -210,3 +210,18 @@ No KV, no paid Firebase plan needed. Watch: DO requests count per guess.
   round (registered play unaffected).
 - Daily resume: abandoning and returning resumes the same round/state —
   intentional, prevents retry farming without punishing disconnects.
+
+## v79 audit fixes (2026-12-26, preview branch)
+- Worker fail-closed room binding/join membership, timer from RTDB, ban check
+  fail-closed for room/daily/join, solo/daily reveal-farming gate, RTDB-only
+  bank (static fallback removed), JWKS refetch throttle + fetch timeouts.
+- Repo `database.rules.json` updated (room roster/roundId/online, finished
+  status, verified-email leaderboard writes) — NOT live until published as a
+  delta on the live rules export (repo file lacks verifier grant; never paste
+  it wholesale). Client writes roster/roundId/online/status=finished, so
+  publish the rules delta BEFORE or WITH the preview upload, else those
+  writes are denied (game still plays; rematch/reveal degrade).
+- Server-side result recording still deferred: recordResult is now
+  transactional + cleanName + verified-only, but scores remain client-written
+  within rules caps. Signed result token exists for a future verifier
+  record endpoint (needs scoped verifier write grant in live rules).
