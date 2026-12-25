@@ -460,9 +460,8 @@
       <div id="profile-stats" class="sketch-soft p-3.5 mb-4 text-sm">جارٍ تحميل تقدمك…</div>
       <label class="text-xs font-bold block mb-1">الاسم</label>
       <input id="profile-name" type="text" maxlength="18" value="${esc(name)}" class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm mb-2 focus:outline-none" />
-      <label class="text-xs font-bold block mb-1">صورة الحساب</label>
-      <input id="profile-photo-file" type="file" accept="image/*" class="hidden" />
-      <button id="btn-upload-photo" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-3">رفع صورة من الجهاز</button>
+      <label class="text-xs font-bold block mb-1">الأفاتار — ينفتح كل ما تلعب أكثر</label>
+      <div id="avatar-picker" class="flex flex-wrap gap-2 mb-3"></div>
       <button id="btn-save-profile" class="sketch-btn btn-blue w-full py-2.5 text-sm mb-2">حفظ التعديلات</button>
       <button id="btn-install-app" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">تثبيت اللعبة كتطبيق</button>
       <button id="btn-share-game" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">مشاركة اللعبة / دعوة صديق</button>
@@ -470,14 +469,14 @@
       <button id="btn-profile-logout" class="sketch-btn btn-red w-full py-2.5 text-sm">تسجيل خروج</button>`;
     $('btn-save-profile').addEventListener('click', async () => {
       const newName = $('profile-name').value.trim();
-      const newPhoto = window.__sullamNewPhoto || user.photoURL || '';
+      const newAvatar = window.__sullamAvatar || '';
       if (!newName) { toast('اكتب اسم صحيح'); return; }
       try {
         const key = newName.toLowerCase().replace(/[.#$[\]/]/g, '');
         const claim = await db.ref(`usernames/${key}`).transaction((cur) => (cur === null || cur === user.uid ? user.uid : undefined));
         if (!claim.committed) { toast('هذا الاسم مأخوذ، اختر اسم ثاني'); return; }
-        await user.updateProfile({ displayName: newName, photoURL: newPhoto || null });
-        await db.ref(`players/${user.uid}`).update({ name: newName, photo: newPhoto });
+        await user.updateProfile({ displayName: newName });
+        await db.ref(`players/${user.uid}`).update(newAvatar ? { name: newName, avatar: newAvatar } : { name: newName });
         if (window.SullamGame) window.SullamGame.setPlayerName(newName);
         toast('انحفظت تعديلات حسابك');
         renderProfile();
@@ -488,24 +487,6 @@
       await auth.signOut();
     });
     $('btn-share-game').addEventListener('click', () => shareGame());
-    $('btn-upload-photo').addEventListener('click', () => $('profile-photo-file').click());
-    $('profile-photo-file').addEventListener('change', (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const size = 256;
-        canvas.width = size; canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        const side = Math.min(img.width, img.height);
-        ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
-        window.__sullamNewPhoto = canvas.toDataURL('image/jpeg', 0.85);
-        toast('انختارت الصورة — اضغط حفظ التعديلات');
-        URL.revokeObjectURL(img.src);
-      };
-      img.src = URL.createObjectURL(file);
-    });
     $('btn-change-password').addEventListener('click', async () => {
       if (!user.email) { toast('حساب الضيف ما عنده رمز — سجل بالإيميل أو Google'); return; }
       try {
@@ -526,6 +507,25 @@
       const snap = await db.ref(`players/${user.uid}/stats`).once('value');
       const st = snap.val() || {};
       const days = Object.entries(st.days || {}).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 7);
+      const picker = $('avatar-picker');
+      if (picker) {
+        const games = num(st.games);
+        const avatars = [['🌱',0],['😀',0],['🔥',3],['⭐',5],['🎯',10],['🦁',15],['🐺',25],['🦅',40],['🏆',60],['👑',100],['💎',150],['🐉',250]];
+        picker.innerHTML = '';
+        avatars.forEach(([emoji, need]) => {
+          const b = document.createElement('button');
+          const unlocked = games >= need;
+          b.className = 'sketch-btn btn-paper w-11 h-11 text-xl ' + (unlocked ? '' : 'opacity-40');
+          b.textContent = unlocked ? emoji : '🔒';
+          b.title = unlocked ? emoji : `${need} جولة`;
+          b.addEventListener('click', () => {
+            if (!unlocked) { toast(`ينفتح بعد ${need} جولة — لعبت ${games}`); return; }
+            window.__sullamAvatar = emoji;
+            toast(`اخترت ${emoji} — اضغط حفظ التعديلات`);
+          });
+          picker.appendChild(b);
+        });
+      }
       const el = $('profile-stats');
       if (el) {
         el.innerHTML = `

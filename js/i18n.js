@@ -157,6 +157,10 @@
         [/متصدرو اليوم/g, "Today's leaders"],
         [/أرسل نتيجتي/g, 'Submit my result'],
         [/تحديث/g, 'Refresh'],
+        [/الأفاتار — ينفتح كل ما تلعب أكثر/g, 'Avatar — unlock more as you play'],
+        [/تعذر حفظ التعديلات/g, 'Could not save changes'],
+        [/انحفظت تعديلات حسابك/g, 'Account changes saved'],
+        [/هذا الاسم مأخوذ، اختر اسم ثاني/g, 'That name is taken, choose another'], 
 
       ];
       let node;
