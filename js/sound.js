@@ -8,6 +8,7 @@
     let musicMuted = store.get('sullam_music_muted') === '1';
     let musicTimer = null;
     let musicStep = 0;
+    let musicWanted = false;
 
     function ensure() {
       if (!ctx) {
@@ -15,7 +16,7 @@
         if (!AC) return null;
         ctx = new AC();
       }
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      if (ctx.state === 'suspended' && !document.hidden) ctx.resume().catch(() => {});
       return ctx;
     }
 
@@ -109,16 +110,30 @@
         musicStep += 1;
       }
     }
+    function rampMusicGain(target, secs = 0.2) {
+      if (!ctx || !musicNodes) return;
+      const g = musicNodes.gain;
+      const now = ctx.currentTime;
+      try {
+        g.cancelScheduledValues(now);
+        g.setValueAtTime(Math.max(0.0001, g.value), now);
+        g.linearRampToValueAtTime(Math.max(0.0001, target), now + secs);
+      } catch (e) {}
+    }
     function startMusic() {
-      if (musicMuted || musicTimer) return;
+      musicWanted = true;
+      if (musicMuted || musicTimer || document.hidden) return;
       const c = ensure();
       if (!c) return;
+      rampMusicGain(0.9);
       nextNoteTime = c.currentTime + 0.1;
       musicScheduler();
       musicTimer = setInterval(musicScheduler, 400);
     }
     function stopMusic() {
       if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+      // Silence already-scheduled notes/echo, not just future scheduling.
+      rampMusicGain(0.0001);
     }
 
     return {
@@ -131,7 +146,7 @@
       toggleMusic() {
         musicMuted = !musicMuted;
         store.set('sullam_music_muted', musicMuted ? '1' : '0');
-        if (musicMuted) stopMusic(); else startMusic();
+        if (musicMuted) { musicWanted = false; stopMusic(); } else startMusic();
         return musicMuted;
       },
       isMusicMuted() { return musicMuted; },
@@ -177,6 +192,16 @@
       win() {
         sfx(() => [392, 494, 587, 784].forEach((f, i) => tone(f, 0.25, 'triangle', 0.08, i * 0.08)));
       },
+      _pauseForHidden() {
+        if (!musicTimer) return;
+        stopMusic();
+        if (ctx) setTimeout(() => { if (document.hidden && ctx) ctx.suspend().catch(() => {}); }, 250);
+      },
+      _resumeFromHidden() {
+        if (!musicWanted || musicMuted) return;
+        if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+        startMusic();
+      },
       unlock() {
         sfx(() => {
           [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.3, 'triangle', 0.085, i * 0.09));
@@ -190,4 +215,13 @@
 
   // Music starts on the first interaction (browser autoplay rule), if not muted.
   document.addEventListener('pointerdown', () => Sound.startMusic(), { once: true });
+
+  // Pause music while the tab is hidden; resume only if it was playing.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      Sound._pauseForHidden();
+    } else {
+      Sound._resumeFromHidden();
+    }
+  });
 })();

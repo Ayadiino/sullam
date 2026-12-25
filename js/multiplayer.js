@@ -5,6 +5,14 @@
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const num = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0; };
+  // Strip zero-width / bidi-control / control chars so names cannot spoof
+  // another player with invisible characters (e.g. "admin\u200B").
+  const cleanName = (raw, max = 40) => Array.from(String(raw || '')
+    .normalize('NFKC')
+    .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
+    .replace(/\s+/g, ' ').trim()).slice(0, max).join('');
+  const RESERVED_NAMES = new Set(['admin','administrator','sullam','ayad','ayadiino','support','moderator','mod','owner','system','official','guest','player','ادمن','المشرف','الدعم','سلم','ضيف','لاعب']);
+  const avatarNeed = (src) => { const a = AVATARS.find(([x]) => x === src); return a ? a[1] : null; };
   const Config = window.SullamConfig || {};
   if (!window.firebase || !Config.firebase) return;
 
@@ -55,10 +63,14 @@
       modal.querySelector('#btn-unlock-later').addEventListener('click', () => modal.classList.add('hidden'));
       modal.querySelector('#btn-unlock-use').addEventListener('click', async () => {
         const srcNow = modal.dataset.src;
+        const uid0 = modal.dataset.uid || '';
         modal.classList.add('hidden');
-        if (!user || !srcNow) return;
+        if (!user || user.uid !== uid0 || avatarNeed(srcNow) === null) return;
         try {
-          await db.ref(`players/${user.uid}`).update({ avatar: srcNow });
+          const stSnap = await db.ref(`players/${uid0}/stats`).once('value');
+          if (num((stSnap.val() || {}).totalFound) / 10 < avatarNeed(srcNow)) { toast('هذا الأفاتار بعد ما انفتح'); return; }
+          if (!user || user.uid !== uid0) return;
+          await db.ref(`players/${uid0}`).update({ avatar: srcNow });
           currentAvatar = srcNow;
           window.__sullamAvatar = srcNow;
           paintAccountAvatar();
@@ -67,6 +79,7 @@
       });
     }
     modal.dataset.src = src;
+    modal.dataset.uid = user ? user.uid : '';
     modal.querySelector('#unlock-avatar-img').src = src;
     modal.querySelector('#unlock-avatar-name').textContent = name;
     modal.classList.remove('hidden');
@@ -105,7 +118,7 @@
 
   function playerNode() {
     return {
-      name: (user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0])).slice(0, 40),
+      name: cleanName(user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]), 40) || 'لاعب',
       photo: user.photoURL || '',
       avatar: currentAvatar || '',
       attempts: 5,
@@ -192,13 +205,14 @@
   }
 
   function usernameKey(name) {
-    return String(name || '').trim().toLowerCase().replace(/[.#$[\]/\s]/g, '');
+    return cleanName(name, 40).toLowerCase().replace(/[.#$[\]/\s]/g, '');
   }
 
   async function signInGuest() {
-    const name = (($('guest-name') || {}).value || '').trim();
+    const name = cleanName((($('guest-name') || {}).value || ''), 18);
     const key = usernameKey(name);
-    if (key.length < 2) { toast('اكتب username صحيح (حرفين على الأقل)'); return; }
+    if (key.length < 2 || !/[\p{L}\p{N}]/u.test(key)) { toast('اكتب username صحيح (حرفين على الأقل)'); return; }
+    if (RESERVED_NAMES.has(key)) { toast('هذا الاسم محجوز — اختر اسم ثاني'); return; }
     try {
       const existing = await db.ref(`usernames/${key}`).once('value');
       if (existing.exists()) { toast('هذا الـ username مأخوذ — اختر واحد ثاني'); return; }
@@ -209,8 +223,15 @@
         toast('هذا الـ username مأخوذ — اختر واحد ثاني');
         return;
       }
-      await cred.user.updateProfile({ displayName: name });
-      await db.ref(`players/${cred.user.uid}`).update({ name, username: name, provider: 'guest' });
+      try {
+        await cred.user.updateProfile({ displayName: name });
+        await db.ref(`players/${cred.user.uid}`).update({ name, username: name, provider: 'guest' });
+      } catch (e2) {
+        // Roll the claim back so a failed profile write cannot squat the name.
+        try { await db.ref(`usernames/${key}`).transaction((cur) => (cur === cred.user.uid ? null : undefined)); } catch (e3) {}
+        await auth.signOut().catch(() => {});
+        throw e2;
+      }
       toast(`أهلاً ${name}`);
     } catch (e) {
       toast(authErrorText(e));
@@ -303,7 +324,14 @@
     roomRef.on('value', (snap) => {
       const room = snap.val();
       if (!room) {
+        const deadRef = roomRef;
+        roomRef = null; roomCode = null; isHost = false; roomHostUid = '';
         roomStatus = 'lobby'; roomStartedAt = 0; roomPlayersCache = {};
+        prevPlayerUids = new Set(); lastEmotes = {}; startedQuestionId = null;
+        try { sessionStorage.removeItem('sullam_room'); } catch (e) {}
+        if (deadRef) { try { deadRef.off(); } catch (e) {} }
+        clearInviteUi();
+        if (window.SullamGame && window.SullamGame.setRoomCode) window.SullamGame.setRoomCode(null);
         toast('انتهت الغرفة أو انحذفت');
         return;
       }
@@ -352,11 +380,28 @@
     });
   }
 
+  function paintInvite(code) {
+    const disp = $('room-code-display');
+    if (disp) disp.textContent = code.replace(/^(SL)(.+)$/, '$1-$2');
+    const arc = $('active-room-code');
+    if (arc) arc.textContent = code.replace(/^(SL)(.+)$/, '$1-$2');
+    const invite = `${location.origin}${location.pathname}?room=${encodeURIComponent(code)}`;
+    const qr = $('qr-image');
+    if (qr) {
+      qr.onerror = () => { qr.style.display = 'none'; };
+      qr.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(invite)}`;
+      qr.style.display = '';
+    }
+    if (window.SullamGame) window.SullamGame.setRoomCode(code);
+  }
+
   function clearInviteUi() {
     const qr = $('qr-image');
     if (qr) { qr.removeAttribute('src'); qr.style.display = 'none'; }
     const disp = $('room-code-display');
     if (disp) disp.textContent = '------';
+    const arc = $('active-room-code');
+    if (arc) arc.textContent = '';
     const st = $('lobby-status');
     if (st) st.textContent = 'أنشئ غرفة أو انضم لغرفة صديقك';
     const lp = $('lobby-players');
@@ -392,6 +437,21 @@
 
   async function signOutClean() {
     try { await leaveRoom(); } catch (e) {}
+    // A guest uid dies at sign-out; release its username claim (only if this
+    // uid owns it) so the same person can return with the same name instead
+    // of the name being squatted forever by a dead account.
+    if (user && user.isAnonymous && user.displayName) {
+      const key = usernameKey(user.displayName);
+      const uid0 = user.uid;
+      if (key) {
+        try {
+          await Promise.race([
+            db.ref(`usernames/${key}`).transaction((cur) => (cur === uid0 ? null : undefined)),
+            new Promise((r) => setTimeout(r, 1500)),
+          ]);
+        } catch (e) {}
+      }
+    }
     await auth.signOut();
   }
 
@@ -427,12 +487,7 @@
       });
       ref.child(`players/${user.uid}`).onDisconnect().remove();
       listenRoom(code);
-      $('room-code-display').textContent = code.replace(/^(SL)(.+)$/, '$1-$2');
-      const invite = `${location.origin}${location.pathname}?room=${encodeURIComponent(code)}`;
-      const qr = $('qr-image');
-      qr.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(invite)}`;
-      qr.style.display = '';
-      if (window.SullamGame) window.SullamGame.setRoomCode(code);
+      paintInvite(code);
       if (visibility === 'public') {
         await db.ref(`matchmaking/${user.uid}`).set({ roomCode: code, lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar', at: firebase.database.ServerValue.TIMESTAMP });
         db.ref(`matchmaking/${user.uid}`).onDisconnect().remove();
@@ -457,8 +512,8 @@
   async function joinRoomInner(codeRaw, opts = {}) {
     if (!requireUser()) return false;
     const code = String(codeRaw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (code.length < 3) {
-      if (!opts.quiet) toast('اكتب كود غرفة صحيح');
+    if (!/^SL[A-Z0-9]{6}$/.test(code)) {
+      if (!opts.quiet) toast('اكتب كود غرفة صحيح (SL- وبعدها 6 أحرف/أرقام)');
       return false;
     }
     const ref = db.ref(`rooms/${code}`);
@@ -493,8 +548,7 @@
     }
     ref.child(`players/${user.uid}`).onDisconnect().remove();
     listenRoom(code);
-    $('room-code-display').textContent = code.replace(/^(SL)(.+)$/, '$1-$2');
-    if (window.SullamGame) window.SullamGame.setRoomCode(code);
+    paintInvite(code);
     if (window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby();
     if (!opts.quiet) toast(`تم الانضمام للغرفة ${code.replace(/^(SL)(.+)$/, '$1-$2')}`);
     return true;
@@ -632,19 +686,46 @@
     await startRoom();
   }
 
+  let prevUid = '';
+  function clearUserLocalState() {
+    currentAvatar = ''; window.__sullamAvatar = '';
+    try {
+      ['sullam_daily','sullam_daily_claim','sullam_name','sullam_lb_name',
+       'sullam_speed_best','sullam_seen','sullam_sugg_author'].forEach((k) => localStorage.removeItem(k));
+      sessionStorage.removeItem('sullam_room');
+    } catch (e) {}
+    if (window.SullamRetention && window.SullamRetention.reset) window.SullamRetention.reset();
+    if (window.SullamGame && window.SullamGame.resetUserLocalState) window.SullamGame.resetUserLocalState();
+    if (roomRef) { try { roomRef.off(); } catch (e) {} roomRef = null; }
+    roomCode = null; isHost = false; roomHostUid = ''; roomStatus = 'lobby'; roomStartedAt = 0; roomPlayersCache = {}; prevPlayerUids = new Set(); lastEmotes = {}; startedQuestionId = null;
+    clearInviteUi();
+    if (window.SullamGame && window.SullamGame.setRoomCode) window.SullamGame.setRoomCode(null);
+  }
+
   auth.onAuthStateChanged(async (u) => {
+    // Direct account switch (no sign-out in between): tear the old account's
+    // room/avatar/local state down before anything of the new account loads.
+    if (u && prevUid && u.uid !== prevUid) clearUserLocalState();
+    if (!u) prevUid = ''; else prevUid = u.uid;
     user = u;
     if (u && !roomCode) {
       try {
         const saved = sessionStorage.getItem('sullam_room');
-        if (saved) {
+        if (saved && !/^SL[A-Z0-9]{6}$/.test(saved)) {
+          sessionStorage.removeItem('sullam_room');
+        } else if (saved) {
+          const uid0 = u.uid;
           const snap = await db.ref(`rooms/${saved}`).once('value');
           const room = snap.val();
-          if (room && room.players && room.players[u.uid]) {
+          if (!user || user.uid !== uid0 || roomCode) {
+            // Signed out / switched / joined elsewhere while loading: do not resurrect.
+          } else if (room && room.players && room.players[uid0]) {
+            db.ref(`rooms/${saved}/players/${uid0}`).onDisconnect().remove();
             listenRoom(saved);
-            const disp = $('room-code-display');
-            if (disp) disp.textContent = saved.replace(/^(SL)(.+)$/, '$1-$2');
-            if (window.SullamGame) window.SullamGame.setRoomCode(saved);
+            paintInvite(saved);
+          } else {
+            sessionStorage.removeItem('sullam_room');
+            clearInviteUi();
           }
         }
       } catch (e) {}
@@ -666,42 +747,42 @@
       }
     }
     if (!u) renderAuthBar();
-    if (!u) {
-      currentAvatar = ''; window.__sullamAvatar = '';
-      try { localStorage.removeItem('sullam_daily'); localStorage.removeItem('sullam_daily_claim'); sessionStorage.removeItem('sullam_room'); } catch (e) {}
-      if (roomRef) { try { roomRef.off(); } catch (e) {} roomRef = null; }
-      roomCode = null; isHost = false; roomHostUid = ''; roomStatus = 'lobby'; roomStartedAt = 0; roomPlayersCache = {}; prevPlayerUids = new Set(); lastEmotes = {}; startedQuestionId = null;
-      clearInviteUi();
-      if (window.SullamGame && window.SullamGame.setRoomCode) window.SullamGame.setRoomCode(null);
-    }
+    if (!u) clearUserLocalState();
     paintAccountAvatar();
     renderGoldenLeaderboard();
     if (u) {
-      db.ref(`players/${u.uid}/avatar`).once('value').then((snap) => {
-        currentAvatar = snap.val() || '';
+      const uidA = u.uid;
+      db.ref(`players/${uidA}/avatar`).once('value').then((snap) => {
+        if (!user || user.uid !== uidA) return;
+        const av = snap.val() || '';
+        currentAvatar = avatarNeed(av) !== null ? av : '';
         window.__sullamAvatar = currentAvatar;
         paintAccountAvatar();
       }).catch(() => {});
     }
     if (u) {
-      db.ref(`players/${u.uid}/banned`).once('value').then(async (snap) => {
-        if (snap.val() === true) {
+      const uidB = u.uid;
+      db.ref(`players/${uidB}/banned`).once('value').then(async (snap) => {
+        if (snap.val() === true && user && user.uid === uidB) {
           toast('هذا الحساب محظور من اللعب');
           await signOutClean();
         }
       }).catch(() => {});
     }
     if (u) {
+      const uidC = u.uid;
+      try { localStorage.removeItem('sullam_daily'); } catch (e) {}
       try {
-        const lockSnap = await db.ref(`players/${u.uid}/dailyLock`).once('value');
+        const lockSnap = await db.ref(`players/${uidC}/dailyLock`).once('value');
         const lock = lockSnap.val();
-        if (lock && lock.windowId) localStorage.setItem('sullam_daily', JSON.stringify(lock));
+        if (user && user.uid === uidC && lock && lock.windowId) localStorage.setItem('sullam_daily', JSON.stringify(lock));
       } catch (e) {}
-      if (window.SullamGame) window.SullamGame.setPlayerName(u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0]));
+      if (!user || user.uid !== uidC) return;
+      if (window.SullamGame) window.SullamGame.setPlayerName(cleanName(u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0]), 40) || 'لاعب');
       db.ref(`players/${u.uid}`).update({
-        name: (u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0])).slice(0, 40),
+        name: cleanName(u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0]), 40) || 'لاعب',
         email: (u.email && u.email.endsWith('@sullam-guest.local')) ? '' : (u.email || ''),
-        username: u.displayName || '',
+        username: cleanName(u.displayName || '', 40),
         provider: u.isAnonymous ? 'guest' : ((u.email && u.email.endsWith('@sullam-guest.local')) ? 'guest-pin' : ((u.providerData[0] || {}).providerId || 'email')),
         photo: u.photoURL || '',
         lastSeen: firebase.database.ServerValue.TIMESTAMP,
@@ -725,8 +806,30 @@
     return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
   }
 
+  // ISO week (Mon-start) of the Baghdad date, e.g. 2026-W52. Both the
+  // weekly-board write and read use this so timezones cannot split boards.
+  function baghdadWeekKey() {
+    const [y, m, d] = todayKey().split('-').map(Number);
+    const date = new Date(Date.UTC(y, m - 1, d));
+    const dow = (date.getUTCDay() + 6) % 7; // Mon=0
+    date.setUTCDate(date.getUTCDate() - dow + 3); // Thursday of this week
+    const isoYear = date.getUTCFullYear();
+    const jan4 = new Date(Date.UTC(isoYear, 0, 4));
+    const janDow = (jan4.getUTCDay() + 6) % 7;
+    jan4.setUTCDate(jan4.getUTCDate() - janDow + 3);
+    const week = 1 + Math.round((date - jan4) / (7 * 86400000));
+    return `${isoYear}-W${String(week).padStart(2, '0')}`;
+  }
+
+  function challengeWindowId() {
+    const baghdad = new Date(Date.now() + 3 * 3600 * 1000);
+    const slot = Math.floor(baghdad.getUTCHours() / 8);
+    const date = `${baghdad.getUTCFullYear()}-${String(baghdad.getUTCMonth() + 1).padStart(2, '0')}-${String(baghdad.getUTCDate()).padStart(2, '0')}`;
+    return `${date}-${slot}`;
+  }
+
   async function recordResult(mode, score, found) {
-    if (!user) return;
+    if (!user) { toast('سجل دخولك حتى تنحفظ نتيجتك'); return; }
     // Mode-specific caps: solo/daily max 130 (30+20+10x8); room max 250
     // (130 + combo/speed bonuses, matching syncScore); speed 600/60.
     const scoreCap = mode === 'speed' ? 600 : mode === 'room' ? 250 : 130;
@@ -741,8 +844,8 @@
       const day = todayKey();
       const days = st.days || {};
       const d = days[day] || { games: 0, score: 0 };
-      d.games += 1;
-      d.score += Math.max(0, Math.round(score) || 0);
+      d.games = num(d.games) + 1;
+      d.score = num(d.score) + Math.max(0, Math.round(score) || 0);
       days[day] = d;
       const update = {
         games: num(st.games) + 1,
@@ -767,12 +870,12 @@
         }
       }
       const name2 = dispName;
-      const weekKey = (() => { const d = new Date(); const onejan = new Date(d.getFullYear(), 0, 1); const week = Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7); return `${d.getFullYear()}-W${week}`; })();
+      const weekKey = baghdadWeekKey();
       for (const path of (anon0 ? [] : [`leaderboardDaily/${day}/${uid0}`, `leaderboardWeekly/${weekKey}/${uid0}`])) {
         const ref = db.ref(path);
         const prevSnap = await ref.once('value');
         const prev = prevSnap.val() || { score: 0, games: 0 };
-        await ref.set({ name: name2, score: (prev.score || 0) + Math.max(0, Math.round(score) || 0), games: (prev.games || 0) + 1, at: firebase.database.ServerValue.TIMESTAMP });
+        await ref.set({ name: name2, score: num(prev.score) + Math.max(0, Math.round(score) || 0), games: num(prev.games) + 1, at: firebase.database.ServerValue.TIMESTAMP });
       }
       const prevPoints = num(st.totalFound) / 10;
       const newPoints = num(update.totalFound) / 10;
@@ -785,6 +888,10 @@
       if (!statsSaved) toast('تعذر حفظ النتيجة — تأكد من الإنترنت');
     }
     renderGoldenLeaderboard();
+    // If the profile drawer is open, refresh it so just-saved stats show
+    // instead of the stale pre-round numbers.
+    const drawer = $('profile-drawer');
+    if (statsSaved && drawer && !drawer.classList.contains('hidden')) renderProfile();
   }
 
   async function renderProfile() {
@@ -804,7 +911,7 @@
       body.appendChild(btn);
       return;
     }
-    const name = user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]);
+    const name = cleanName(user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]), 40) || 'لاعب';
     body.innerHTML = `
       <div class="flex items-center gap-3 mb-4">
         ${(!currentAvatar && user.photoURL) ? `<img src="${esc(user.photoURL)}" class="w-14 h-14 rounded-full border-2 border-[var(--border)] object-cover" alt="" />` : '<div id="profile-avatar-circle" class="w-14 h-14 rounded-full border-2 border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center text-3xl font-bold overflow-hidden shrink-0">' + (currentAvatar && currentAvatar.startsWith('assets/') ? `<img src="${esc(currentAvatar)}" class="w-full h-full object-cover rounded-full" alt="" />` : esc(currentAvatar || name.slice(0, 1))) + '</div>'}
@@ -826,22 +933,45 @@
       <a href="https://youtube.com/@ayadiino" target="_blank" rel="noopener" class="sketch-btn btn-yt w-full py-2.5 text-sm mb-2 flex items-center justify-center">قناة Ayadiino على يوتيوب</a>
       <button id="btn-profile-logout" class="sketch-btn btn-red w-full py-2.5 text-sm">تسجيل خروج</button>`;
     $('btn-save-profile').addEventListener('click', async () => {
-      const newName = $('profile-name').value.trim();
-      const rawAvatar = window.__sullamAvatar || ''; const newAvatar = AVATARS.some(([src]) => src === rawAvatar) ? rawAvatar : '';
+      const uid0 = user.uid;
+      const newName = cleanName($('profile-name').value, 18);
+      const rawAvatar = window.__sullamAvatar || '';
+      const newAvatar = avatarNeed(rawAvatar) !== null ? rawAvatar : '';
       if (!newName) { toast('اكتب اسم صحيح'); return; }
+      const key = usernameKey(newName);
+      const oldKey = usernameKey(user.displayName || '');
+      if (key.length < 2 || !/[\p{L}\p{N}]/u.test(key)) { toast('الاسم قصير أو غير صالح — اختر اسم ثاني'); return; }
+      if (RESERVED_NAMES.has(key) && key !== oldKey) { toast('هذا الاسم محجوز — اختر اسم ثاني'); return; }
+      let claimedNew = false;
       try {
-        const key = newName.toLowerCase().replace(/[.#$[\]/\s]/g, '');
-        if (key.length < 2) { toast('الاسم قصير أو غير صالح — اختر اسم ثاني'); return; }
-        const claim = await db.ref(`usernames/${key}`).transaction((cur) => (cur === null || cur === user.uid ? user.uid : undefined));
+        if (newAvatar && newAvatar !== currentAvatar) {
+          const stSnap = await db.ref(`players/${uid0}/stats`).once('value');
+          if (num((stSnap.val() || {}).totalFound) / 10 < avatarNeed(newAvatar)) {
+            toast('هذا الأفاتار بعد ما انفتح — العب أكثر حتى تفتحه');
+            return;
+          }
+        }
+        const claim = await db.ref(`usernames/${key}`).transaction((cur) => (cur === null || cur === uid0 ? uid0 : undefined));
         if (!claim.committed) { toast('هذا الاسم مأخوذ، اختر اسم ثاني'); return; }
+        claimedNew = key !== oldKey;
         await user.updateProfile({ displayName: newName });
-        await db.ref(`players/${user.uid}`).update(newAvatar ? { name: newName, username: newName, avatar: newAvatar } : { name: newName, username: newName });
+        await db.ref(`players/${uid0}`).update(newAvatar ? { name: newName, username: newName, avatar: newAvatar } : { name: newName, username: newName });
+        // Release the old claim (only if this uid owns it) so renames cannot
+        // squat unlimited usernames.
+        if (oldKey && oldKey !== key) {
+          try { await db.ref(`usernames/${oldKey}`).transaction((cur) => (cur === uid0 ? null : undefined)); } catch (e2) {}
+        }
         if (window.SullamGame) window.SullamGame.setPlayerName(newName);
         if (newAvatar) currentAvatar = newAvatar;
         paintAccountAvatar();
         toast('انحفظت تعديلات حسابك');
         renderProfile();
-      } catch (e) { toast('تعذر حفظ التعديلات'); }
+      } catch (e) {
+        if (claimedNew) {
+          try { await db.ref(`usernames/${key}`).transaction((cur) => (cur === uid0 ? null : undefined)); } catch (e2) {}
+        }
+        toast('تعذر حفظ التعديلات');
+      }
     });
     $('btn-profile-logout').addEventListener('click', async () => {
       $('profile-drawer').classList.add('hidden');
@@ -941,38 +1071,144 @@
   }
 
   async function shareGame(text) {
-    const url = `${location.origin}${location.pathname}`;
+    const url = location.protocol && location.protocol.startsWith('http')
+      ? `${location.origin}${location.pathname}` : '';
     const data = { title: 'سُلَّم', text: text || 'تعال العب سُلَّم وياي — تحدي العشرة الكبار', url };
+    if (navigator.share) {
+      try { await navigator.share(data); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const full = url ? `${data.text} ${url}` : data.text;
+    let copied = false;
     try {
-      if (navigator.share) await navigator.share(data);
-      else {
-        await navigator.clipboard.writeText(`${data.text} ${url}`);
-        toast('اننسخ رابط الدعوة');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(full);
+        copied = true;
       }
     } catch (e) {}
+    if (!copied) {
+      const t = document.createElement('textarea');
+      t.value = full;
+      document.body.appendChild(t);
+      t.select();
+      try { copied = document.execCommand('copy'); } catch (e) { copied = false; }
+      t.remove();
+    }
+    toast(copied ? 'اننسخ رابط الدعوة' : 'تعذر النسخ — انسخ الرابط يدوياً من شريط العنوان');
+  }
+
+  /* ---------- Daily Challenge leaderboard (leaderboardChallenge) ----------
+     One create-only entry per registered player per 8-hour window, keyed
+     by uid, name taken from the profile — no free-text impersonation. */
+  async function submitChallengeResult(done) {
+    if (!user || user.isAnonymous || (user.email && user.email.endsWith('@sullam-guest.local'))) {
+      return { ok: false, reason: 'guest' };
+    }
+    if (!done || !/^\d{4}-\d{2}-\d{2}-[0-2]$/.test(String(done.windowId || ''))) {
+      return { ok: false, reason: 'window' };
+    }
+    const uid0 = user.uid;
+    let name = cleanName(user.displayName || (user.email || 'لاعب').split('@')[0], 40) || 'لاعب';
+    try {
+      const pSnap = await db.ref(`players/${uid0}`).once('value');
+      const prof = pSnap.val() || {};
+      name = cleanName(prof.username || prof.name || name, 40) || name;
+    } catch (e) {}
+    const total = Math.max(1, Math.min(10, Math.round(Number(done.total) || 10)));
+    const payload = {
+      name,
+      score: Math.max(0, Math.min(130, Math.round(Number(done.score) || 0))),
+      found: Math.max(0, Math.min(total, Math.round(Number(done.found) || 0))),
+      total,
+      streak: Math.max(0, Math.min(3650, Math.round(Number(done.streak) || 0))),
+      submittedAt: firebase.database.ServerValue.TIMESTAMP,
+    };
+    try {
+      const ref = db.ref(`leaderboardChallenge/${done.windowId}/${uid0}`);
+      const tx = ref.transaction((cur) => (cur === null ? payload : undefined));
+      const result = await Promise.race([
+        tx,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000)),
+      ]);
+      if (result.committed) return { ok: true, name, uid: uid0 };
+      // Not committed: an entry already exists. Confirm it is ours.
+      const snap = await ref.once('value');
+      if (snap.exists()) return { ok: true, already: true, name: cleanName((snap.val() || {}).name || name, 40), uid: uid0 };
+      return { ok: false, reason: 'rules' };
+    } catch (e) {
+      const code = String((e && (e.code || e.message)) || '');
+      return { ok: false, reason: /permission|denied/i.test(code) ? 'rules' : 'network' };
+    }
+  }
+
+  async function fetchChallengeLeaderboard(windowId) {
+    const wid = /^\d{4}-\d{2}-\d{2}-[0-2]$/.test(String(windowId || '')) ? windowId : challengeWindowId();
+    try {
+      const snap = await Promise.race([
+        db.ref(`leaderboardChallenge/${wid}`).orderByChild('score').limitToLast(20).once('value'),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000)),
+      ]);
+      const rows = [];
+      snap.forEach((child) => {
+        const v = child.val();
+        if (!v || typeof v !== 'object') return;
+        rows.push({
+          _key: child.key,
+          name: cleanName(v.name || 'لاعب', 40) || 'لاعب',
+          score: Math.max(0, Math.min(130, Math.round(Number(v.score) || 0))),
+          found: Math.max(0, Math.min(10, Math.round(Number(v.found) || 0))),
+          total: Math.max(1, Math.min(10, Math.round(Number(v.total) || 10))),
+          streak: Math.max(0, Math.min(3650, Math.round(Number(v.streak) || 0))),
+          submittedAt: Number(v.submittedAt) || Number.MAX_SAFE_INTEGER,
+        });
+      });
+      rows.sort((a, b) => (b.score - a.score) || (b.found - a.found) || (a.submittedAt - b.submittedAt));
+      return { ok: true, rows: rows.slice(0, 20), myUid: user ? user.uid : '' };
+    } catch (e) {
+      const code = String((e && (e.code || e.message)) || '');
+      return { ok: false, reason: /permission|denied/i.test(code) ? 'rules' : 'network', rows: [], myUid: user ? user.uid : '' };
+    }
   }
 
   let lbTab = 'daily';
+  let lbSeq = 0;
   function renderGoldenLeaderboard() {
     const list = $('golden-leaderboard-list');
     if (!list) return;
     const day = todayKey();
-    const weekKey = (() => { const d = new Date(); const onejan = new Date(d.getFullYear(), 0, 1); const week = Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7); return `${d.getFullYear()}-W${week}`; })();
-    const path = lbTab === 'daily' ? `leaderboardDaily/${day}` : lbTab === 'weekly' ? `leaderboardWeekly/${weekKey}` : lbTab === 'challenge' ? `leaderboard/daily/${day}` : 'leaderboardGolden';
+    const path = lbTab === 'daily' ? `leaderboardDaily/${day}`
+      : lbTab === 'weekly' ? `leaderboardWeekly/${baghdadWeekKey()}`
+      : lbTab === 'challenge' ? `leaderboardChallenge/${challengeWindowId()}`
+      : 'leaderboardGolden';
+    const tabAtStart = lbTab;
+    const seq = ++lbSeq;
     document.querySelectorAll('[data-lb]').forEach((b) => {
       b.className = `sketch-btn ${b.dataset.lb === lbTab ? 'btn-blue' : 'btn-paper'} flex-1 py-1.5 text-xs`;
       b.onclick = () => { lbTab = b.dataset.lb; renderGoldenLeaderboard(); };
     });
+    list.innerHTML = '<p class="text-xs text-[var(--ink-muted)]">جارٍ تحميل الترتيب...</p>';
     db.ref(path).orderByChild('score').limitToLast(10).once('value')
       .then((snap) => {
+        if (seq !== lbSeq) return; // a newer tab render superseded this one
+        const cap = tabAtStart === 'golden' ? 600 : tabAtStart === 'challenge' ? 130 : 10000000;
         const rows = [];
-        snap.forEach((child) => rows.push(child.val()));
-        rows.reverse();
+        snap.forEach((child) => {
+          const v = child.val();
+          if (!v || typeof v !== 'object') return;
+          rows.push({
+            name: cleanName(v.name || 'لاعب', 40) || 'لاعب',
+            score: Math.min(num(v.score), cap),
+          });
+        });
+        rows.sort((a, b) => b.score - a.score);
         list.innerHTML = rows.length
-          ? rows.map((r, i) => `<p class="text-sm py-1 border-b border-dashed border-[var(--border)]">${i + 1}. <span class="i18n-skip">${esc(String(r.name || 'لاعب').slice(0,40))}</span> — <strong>${num(r.score)}</strong> نقطة</p>`).join('')
+          ? rows.map((r, i) => `<p class="text-sm py-1 border-b border-dashed border-[var(--border)]">${i + 1}. <span class="i18n-skip">${esc(r.name)}</span> — <strong>${r.score}</strong> نقطة</p>`).join('')
           : '<p class="text-xs text-[var(--ink-muted)]">لا نتائج بعد — العب وكن أول المتصدرين.</p>';
       })
-      .catch(() => {});
+      .catch(() => {
+        if (seq !== lbSeq) return;
+        list.innerHTML = '<p class="text-xs text-[var(--accent)] font-semibold">تعذر تحميل الترتيب حالياً — تأكد من الاتصال.</p>';
+      });
   }
 
   document.addEventListener('DOMContentLoaded', () => {});
@@ -987,7 +1223,7 @@
   const closeProfile = $('btn-close-profile');
   if (closeProfile) closeProfile.addEventListener('click', () => $('profile-drawer').classList.add('hidden'));
 
-  window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, sendEmote, rematch, signIn, recordResult, shareGame, renderGoldenLeaderboard, leaveRoom,
+  window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, sendEmote, rematch, signIn, recordResult, shareGame, renderGoldenLeaderboard, leaveRoom, submitChallengeResult, fetchChallengeLeaderboard,
     isGuest: () => !user || user.isAnonymous,
     saveDailyLock: async (lock) => { if (user) { try { await db.ref(`players/${user.uid}/dailyLock`).set(lock); } catch (e) {} } } };
 })();

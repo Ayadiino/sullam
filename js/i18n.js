@@ -121,6 +121,7 @@
     'قناة Ayadiino': 'Ayadiino channel',
     'فاتتك': 'Missed',
     'اللاعبون في الغرفة': 'Players in room',
+    'سجل دخولك بـ Google واضغط «ابدأ الجولة الآن» لإنشاء غرفة حقيقية': 'Sign in with Google and press Start round now to create a real room',
 
 
   };
@@ -207,6 +208,16 @@
         [/صار هذا أفاتارك/g, 'This is now your avatar'],
         [/تعذر حفظ الأفاتار/g, 'Could not save the avatar'],
         [/بانتظار اللاعبين… شارك الكود ويا أصدقائك/g, 'Waiting for players… share the code with your friends'],
+        [/أنت صاحب الغرفة العامة \(3 الى 6 لاعبين\) — (\d+) لاعب، اضغط ابدأ من تجهزون/g, 'You host the public room (3 to 6 players) — $1 players, press Start when ready'],
+        [/أنت صاحب الغرفة العامة \(3 الى 6 لاعبين\) — (\d+) لاعب، بانتظار لاعبين بعد/g, 'You host the public room (3 to 6 players) — $1 players, waiting for more players'],
+        [/أنت صاحب الغرفة الخاصة — (\d+) لاعب، بانتظار لاعبين بعد/g, 'You host the private room — $1 players, waiting for more players'],
+        [/ما متوفرة غرفة عامة جاهزة — أنشأنا لك غرفة انتظار عامة \(3 الى 6 لاعبين\)، راح نعلمك من يدخل لاعب/g, 'No public room ready — we created a public waiting room for you (3 to 6 players) and will tell you when a player joins'],
+        [/ما متوفرة غرفة عامة جاهزة — أنت بغرفة الانتظار/g, 'No public room ready — you are in the waiting room'],
+        [/الغرفة العامة تبدي من 3 لاعبين الى 6 — بانتظار لاعبين بعد/g, 'The public room starts with 3 to 6 players — waiting for more players'],
+        [/انشئت غرفة عامة — بانتظار لاعبين ينضمون/g, 'Public room created — waiting for players to join'],
+        [/انشئت غرفة خاصة (\S+) — شارك الكود ويا صديقك بس/g, 'Private room $1 created — share the code only with your friend'],
+        [/اكتب كود غرفة صحيح \(SL- وبعدها 6 أحرف\/أرقام\)/g, 'Enter a valid room code (SL- plus 6 letters/numbers)'],
+        [/اكتب كود غرفة صحيح \(6 أحرف\/أرقام بعد SL-\)/g, 'Enter a valid room code (6 letters/numbers after SL-)'],
         [/أنت غير مسجل دخول\./g, 'You are not signed in.'],
         [/تم تسجيل نتيجتك في لوحة متصدري اليوم! 🏆/g, "Your score was saved to today's leaderboard! 🏆"],
         [/لا توجد أسئلة متاحة حالياً/g, 'No questions available right now'],
@@ -333,7 +344,7 @@
       const ar = input.dataset.arPlaceholder;
       const map = { 'اكتب إجابتك هنا...': 'Type your answer...', 'اسمك...': 'Your name...', 'كلمة المرور': 'Password', 'سجل اسمك...': 'Enter your name...', 'اكتب اسمك للترتيب...': 'Your name for the leaderboard...', 'مثال: @username أو محمد': 'Example: @username or Mohammed', 'مثال: أكثر 10 أكلات شعبية عراقية': 'Example: Top 10 Iraqi dishes', 'مثال: حسب تصنيف الفيفا، أو ملاحظة لتلميح معيّن': 'Example: According to FIFA, or a hint note' };
       input.placeholder = lang === 'en'
-        ? (map[ar] || ar.replace(/^الإجابة #(\d+)$/, 'Answer #$1').replace('تگدر تكتب الإجابات هنا (كل إجابة بسطر) أو تتركه فارغ وتكتفي بفكرة السؤال...', 'Write the answers here (one per line) or leave empty with just the question idea...'))
+        ? (map[ar] || EN[ar] || ar.replace(/^الإجابة #(\d+)$/, 'Answer #$1').replace('تگدر تكتب الإجابات هنا (كل إجابة بسطر) أو تتركه فارغ وتكتفي بفكرة السؤال...', 'Write the answers here (one per line) or leave empty with just the question idea...'))
         : ar;
     });
     const btn = document.getElementById('btn-lang');

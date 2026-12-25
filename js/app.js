@@ -40,7 +40,10 @@
   function safeParseSet(key) {
     try {
       const parsed = JSON.parse(localStorage.getItem(key) || '[]');
-      return new Set(Array.isArray(parsed) ? parsed : []);
+      if (!Array.isArray(parsed)) return new Set();
+      return new Set(parsed
+        .filter((v) => typeof v === 'string' && v.length <= 80)
+        .slice(-1000));
     } catch (e) {
       return new Set();
     }
@@ -118,7 +121,7 @@
   const state = {
     mode: 'home', // 'solo' | 'daily' | 'speed' | 'room'
     category: 'gen',
-    playerName: localStorage.getItem('sullam_name') || 'لاعب',
+    playerName: (() => { try { return localStorage.getItem('sullam_name') || 'لاعب'; } catch (e) { return 'لاعب'; } })(),
     seen: safeParseSet('sullam_seen'),
     question: null,
     found: new Set(),
@@ -149,7 +152,7 @@
   };
 
   const saveSeen = () => {
-    try { localStorage.setItem('sullam_seen', JSON.stringify([...state.seen])); } catch (e) {}
+    try { localStorage.setItem('sullam_seen', JSON.stringify([...state.seen].slice(-1000))); } catch (e) {}
   };
 
   function getBaghdadDate() {
@@ -214,94 +217,34 @@
   }
 
   /* -------------------------------------------------------------------
-     DAILY LEADERBOARD (Firebase RTDB: /leaderboard/daily/{YYYY-MM-DD})
+     DAILY CHALLENGE LEADERBOARD
+     (Firebase RTDB: /leaderboardChallenge/{windowId}/{uid}, create-only,
+      registered players only, name from profile — see js/multiplayer.js)
      ------------------------------------------------------------------- */
-  const LB_NAME_KEY = 'sullam_lb_name';
-
-  function getSavedLbName() {
-    const saved = localStorage.getItem(LB_NAME_KEY) || localStorage.getItem('sullam_name') || '';
-    return saved === 'لاعب' ? '' : saved;
-  }
-
   function sanitizeLbName(raw) {
-    return String(raw || '')
-      .replace(/[\u0000-\u001F\u007F]/g, '')
+    return Array.from(String(raw || '')
+      .normalize('NFKC')
+      .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
       .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 20);
+      .trim()).slice(0, 40).join('');
   }
 
-  async function fetchDailyLeaderboard(dateKey) {
-    const dbUrl = getDbBaseUrl();
-    if (!dbUrl || !dbUrl.startsWith('https://')) {
-      return { ok: false, reason: 'offline', rows: [] };
+  async function fetchChallengeLeaderboard(windowId) {
+    if (window.SullamMultiplayer && window.SullamMultiplayer.fetchChallengeLeaderboard) {
+      return window.SullamMultiplayer.fetchChallengeLeaderboard(windowId);
     }
-    const base = `${dbUrl}/leaderboard/daily/${encodeURIComponent(dateKey)}.json`;
-    const indexedUrl = `${base}?orderBy=%22score%22&limitToLast=20`;
-
-    async function doGet(url) {
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = controller ? setTimeout(() => controller.abort(), 6500) : null;
-      try {
-        return await fetch(url, {
-          cache: 'no-store',
-          signal: controller ? controller.signal : undefined,
-        });
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-    }
-
-    try {
-      let res = await doGet(indexedUrl);
-      if (res.status === 401 || res.status === 403) {
-        return { ok: false, reason: 'rules', rows: [] };
-      }
-      if (res.status === 400) {
-        res = await doGet(base);
-        if (res.status === 401 || res.status === 403) {
-          return { ok: false, reason: 'rules', rows: [] };
-        }
-      }
-      if (!res.ok) {
-        return { ok: false, reason: 'network', rows: [] };
-      }
-      const raw = await res.json();
-      const rows = toList(raw)
-        .filter((it) => it && typeof it === 'object' && typeof it.name === 'string')
-        .map((it) => ({
-          _key: String(it._key || ''),
-          name: sanitizeLbName(it.name) || 'لاعب',
-          score: Math.max(0, Math.min(130, Math.round(Number(it.score) || 0))),
-          found: Math.max(0, Math.min(10, Math.round(Number(it.found) || 0))),
-          total: Math.max(1, Math.min(10, Math.round(Number(it.total) || 10))),
-          streak: Math.max(0, Math.min(3650, Math.round(Number(it.streak) || 0))),
-          submittedAt: Number(it.submittedAt) || Number.MAX_SAFE_INTEGER,
-        }))
-        .sort((a, b) => {
-          if (b.score !== a.score) return b.score - a.score;
-          if (b.found !== a.found) return b.found - a.found;
-          return a.submittedAt - b.submittedAt;
-        })
-        .slice(0, 20);
-      return { ok: true, rows };
-    } catch (e) {
-      return { ok: false, reason: 'network', rows: [] };
-    }
+    return { ok: false, reason: 'offline', rows: [], myUid: '' };
   }
 
   function renderLbRowsHtml(res, highlightId) {
     if (!res.ok) {
-      if (res.reason === 'rules') {
-        return '<p class="text-xs text-center text-[var(--amber)] font-semibold py-3 leading-relaxed">لوحة المتصدرين تحتاج نشر قواعد الأمان في Firebase لتفعيلها.</p>';
-      }
       if (res.reason === 'offline') {
         return '<p class="text-xs text-center text-[var(--ink-muted)] py-3">الربط الأونلاين غير مفعّل حالياً.</p>';
       }
       return '<p class="text-xs text-center text-[var(--accent)] font-semibold py-3">تعذر تحميل الترتيب حالياً — تأكد من الاتصال بالإنترنت.</p>';
     }
     if (!res.rows.length) {
-      return '<p class="text-xs text-center text-[var(--ink-muted)] py-3">لا توجد نتائج مسجّلة اليوم بعد — كن أول متصدر!</p>';
+      return '<p class="text-xs text-center text-[var(--ink-muted)] py-3">لا توجد نتائج مسجّلة بهذه الفترة بعد — كن أول متصدر!</p>';
     }
     return `<div class="space-y-1.5 mt-2">${res.rows.map((r, i) => {
       const rankTxt = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
@@ -312,7 +255,7 @@
       return `
         <div class="lb-row ${isMe ? 'me' : ''} ${i === 0 ? 'top1' : ''}">
           <span class="lb-rank">${rankTxt}</span>
-          <span class="lb-name">${escapeHtml(r.name)}</span>${isMe ? '<span class="text-[10px] text-[var(--accent-2)]">(أنت)</span>' : ''}
+          <span class="lb-name i18n-skip">${escapeHtml(r.name)}</span>${isMe ? '<span class="text-[10px] text-[var(--accent-2)]">(أنت)</span>' : ''}
           <div class="lb-meta">
             ${streakBadge}
             <span class="text-[var(--ink-muted)]">${r.found}/${r.total}</span>
@@ -323,38 +266,61 @@
     }).join('')}</div>`;
   }
 
+  // Submit the finished Daily result to the challenge board. Sets the local
+  // submitted flag only after the server confirms (or an own entry exists).
+  let challengeSubmitting = false;
+  async function submitChallengeScore(done) {
+    if (challengeSubmitting || !done) return null;
+    if (!window.SullamMultiplayer || !window.SullamMultiplayer.submitChallengeResult) return null;
+    challengeSubmitting = true;
+    try {
+      const ret = getRetention();
+      const retState = ret && typeof ret.getState === 'function' ? ret.getState() : null;
+      const res = await window.SullamMultiplayer.submitChallengeResult({
+        ...done,
+        streak: Math.max(0, Math.min(3650, Math.round(Number(retState && retState.streak) || 0))),
+      });
+      if (res && res.ok) {
+        const updated = { ...done, submittedLb: true, lbBoard: 'challenge', lbEntryId: res.uid, lbName: res.name };
+        try { localStorage.setItem('sullam_daily', JSON.stringify(updated)); } catch (e) {}
+        return updated;
+      }
+      return null;
+    } finally {
+      challengeSubmitting = false;
+    }
+  }
+
   async function renderDailyLeaderboardCard(done) {
     const host = $('daily-leaderboard-card');
     if (!host) return;
-    const today = (done && done.date) || getBaghdadDate();
-    const dbReady = /^https:\/\//.test(getDbBaseUrl());
-    const submitted = Boolean(done && done.submittedLb);
-    const savedName = escapeHtml((done && done.lbName) || getSavedLbName());
+    const windowId = (done && done.windowId) || getDailyWindow().id;
+    // Only a submission to the new uid-keyed board counts; a legacy
+    // free-text submission must not claim registration here.
+    const submitted = Boolean(done && done.submittedLb && done.lbBoard === 'challenge');
+    const isGuest = !window.SullamMultiplayer || window.SullamMultiplayer.isGuest();
 
     let submitBlock = '';
-    if (done && dbReady) {
-      if (submitted) {
-        submitBlock = `
-          <div class="text-xs font-bold text-[var(--sage)] bg-[var(--sage)]/10 border border-dashed border-[var(--sage)] rounded-lg px-3 py-2 mb-2.5 text-center">
-            ✓ نتيجتك مسجّلة اليوم باسم «<span class="i18n-skip">${escapeHtml(done.lbName || 'لاعب')}</span>»
-          </div>
-        `;
-      } else {
-        submitBlock = `
-          <form id="lb-submit-form" class="flex gap-2 w-full min-w-0 mb-2" autocomplete="off">
-            <input id="lb-name-input" type="text" maxlength="20" value="${savedName}" placeholder="اكتب اسمك للترتيب..." class="flex-1 min-w-0 w-full bg-[var(--bg-card)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold focus:outline-none" />
-            <button id="lb-submit-btn" type="submit" class="sketch-btn btn-blue px-3.5 py-2 text-xs shrink-0">أرسل نتيجتي</button>
-          </form>
-          <p id="lb-submit-msg" class="hidden text-[11px] font-bold mb-2 text-center"></p>
-        `;
-      }
+    if (done && submitted) {
+      submitBlock = `
+        <div class="text-xs font-bold text-[var(--sage)] bg-[var(--sage)]/10 border border-dashed border-[var(--sage)] rounded-lg px-3 py-2 mb-2.5 text-center">
+          ✓ نتيجتك مسجّلة بهذه الفترة باسم «<span class="i18n-skip">${escapeHtml(done.lbName || 'لاعب')}</span>»
+        </div>
+      `;
+    } else if (done && isGuest) {
+      submitBlock = '<p class="text-[11px] font-bold mb-2 text-center text-[var(--ink-muted)]">لوحة تحدي اليوم للمسجلين فقط.</p>';
+    } else if (done) {
+      submitBlock = `
+        <button id="lb-submit-btn" type="button" class="sketch-btn btn-blue w-full px-3.5 py-2 text-xs mb-2">أرسل نتيجتي للوحة تحدي اليوم</button>
+        <p id="lb-submit-msg" class="hidden text-[11px] font-bold mb-2 text-center"></p>
+      `;
     }
 
     host.innerHTML = `
       <div class="flex items-center justify-between gap-2 mb-2">
         <div class="flex items-center gap-1.5 min-w-0">
-          <span class="font-hand text-xl font-bold leading-none">🏆 متصدرو اليوم</span>
-          <span class="text-[10px] font-mono text-[var(--ink-muted)]">${escapeHtml(today)}</span>
+          <span class="font-hand text-xl font-bold leading-none">🏆 متصدرو تحدي اليوم</span>
+          <span class="text-[10px] font-mono text-[var(--ink-muted)]">${escapeHtml(windowId)}</span>
         </div>
         <button id="btn-lb-refresh" type="button" class="sketch-btn btn-paper px-2.5 py-1 text-[11px] shrink-0">تحديث</button>
       </div>
@@ -366,101 +332,35 @@
       const wrap = $('lb-rows-wrap');
       if (!wrap) return;
       wrap.innerHTML = '<p class="text-xs text-center text-[var(--ink-muted)] py-3">جارٍ تحميل الترتيب...</p>';
+      const res = await fetchChallengeLeaderboard(windowId);
       const latestDone = getDailyDone() || done;
-      const res = await fetchDailyLeaderboard(today);
-      wrap.innerHTML = renderLbRowsHtml(res, latestDone && latestDone.lbEntryId ? latestDone.lbEntryId : '');
+      const highlight = (latestDone && latestDone.lbBoard === 'challenge' && latestDone.lbEntryId)
+        || res.myUid || '';
+      if ($('lb-rows-wrap')) $('lb-rows-wrap').innerHTML = renderLbRowsHtml(res, highlight);
     };
 
     const refBtn = $('btn-lb-refresh');
     if (refBtn) refBtn.addEventListener('click', () => { loadRows(); });
 
-    const form = $('lb-submit-form');
-    if (form) {
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
+    const submitBtn = $('lb-submit-btn');
+    if (submitBtn) {
+      submitBtn.addEventListener('click', async () => {
         const msg = $('lb-submit-msg');
-        const inp = $('lb-name-input');
-        const btn = $('lb-submit-btn');
-        const showMsg = (txt, isErr) => {
-          if (!msg) return;
-          msg.textContent = txt;
-          msg.className = `text-[11px] font-bold mb-2 text-center ${isErr ? 'text-[var(--accent)]' : 'text-[var(--sage)]'}`;
-        };
-
-        const currentDone = getDailyDone();
-        if (!currentDone) {
-          showMsg('أكمل تحدي اليوم أولاً قبل إرسال النتيجة.', true);
-          return;
-        }
-        if (currentDone.submittedLb) {
-          renderDailyLeaderboardCard(currentDone);
-          return;
-        }
-
-        const cleanName = sanitizeLbName(inp ? inp.value : '');
-        if (cleanName.length < 2) {
-          showMsg('اكتب اسماً من حرفين على الأقل.', true);
-          if (inp) inp.focus();
-          return;
-        }
-
-        const dbUrl = getDbBaseUrl();
-        if (!dbUrl || !dbUrl.startsWith('https://')) {
-          showMsg('الربط الأونلاين غير متاح حالياً.', true);
-          return;
-        }
-
-        const ret = getRetention();
-        const retState = ret && typeof ret.getState === 'function' ? ret.getState() : null;
-        const entryId = `d_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-        const totalVal = Math.max(1, Math.min(10, Math.round(Number(currentDone.total) || 10)));
-        const foundVal = Math.max(0, Math.min(totalVal, Math.round(Number(currentDone.found) || 0)));
-        const scoreVal = Math.max(0, Math.min(130, Math.round(Number(currentDone.score) || 0)));
-        const streakVal = Math.max(0, Math.min(3650, Math.round(Number(retState && retState.streak) || 0)));
-
-        const payload = {
-          name: cleanName,
-          score: scoreVal,
-          found: foundVal,
-          total: totalVal,
-          streak: streakVal,
-          submittedAt: { '.sv': 'timestamp' },
-        };
-
-        btn.disabled = true;
-        btn.textContent = 'جارٍ الإرسال...';
-        try {
-          const putUrl = `${dbUrl}/leaderboard/daily/${encodeURIComponent(currentDone.date)}/${encodeURIComponent(entryId)}.json`;
-          const res = await fetch(putUrl, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-          if (!res.ok) {
-            if (res.status === 401 || res.status === 403) {
-              throw new Error('تعذر التسجيل — تأكد من نشر قواعد أمان leaderboard في Firebase.');
-            }
-            throw new Error('تعذر إرسال النتيجة، تأكد من الاتصال بالإنترنت.');
-          }
-          const updated = {
-            ...currentDone,
-            submittedLb: true,
-            lbEntryId: entryId,
-            lbName: cleanName,
-          };
-          try {
-            localStorage.setItem('sullam_daily', JSON.stringify(updated));
-            localStorage.setItem(LB_NAME_KEY, cleanName);
-            localStorage.setItem('sullam_name', cleanName);
-          } catch (err) {}
-          state.playerName = cleanName;
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'جارٍ الإرسال...';
+        const currentDone = getDailyDone() || done;
+        const updated = await submitChallengeScore(currentDone);
+        if (updated) {
           Sound.correct(1);
-          toast('تم تسجيل نتيجتك في لوحة متصدري اليوم! 🏆');
+          toast('تم تسجيل نتيجتك في لوحة تحدي اليوم! 🏆');
           renderDailyLeaderboardCard(updated);
-        } catch (err) {
-          showMsg(err.message || 'صار خطأ أثناء إرسال النتيجة.', true);
-          btn.disabled = false;
-          btn.textContent = 'أرسل نتيجتي';
+        } else {
+          if (msg) {
+            msg.textContent = 'تعذر تسجيل النتيجة حالياً — تأكد من الاتصال وحاول مرة ثانية.';
+            msg.className = 'text-[11px] font-bold mb-2 text-center text-[var(--accent)]';
+          }
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'أرسل نتيجتي للوحة تحدي اليوم';
         }
       });
     }
@@ -473,14 +373,14 @@
     const body = $('modal-lb-body');
     const dateEl = $('modal-lb-date');
     if (!modal || !body) return;
-    
-    const today = getBaghdadDate();
-    if (dateEl) dateEl.textContent = today;
-    body.innerHTML = '<p class="text-xs text-center text-[var(--ink-muted)] py-5">جارٍ تحميل ترتيب اليوم...</p>';
+    const windowId = getDailyWindow().id;
+    if (dateEl) dateEl.textContent = windowId;
+    body.innerHTML = '<p class="text-xs text-center text-[var(--ink-muted)] py-5">جارٍ تحميل ترتيب تحدي اليوم...</p>';
     modal.classList.remove('hidden');
     const done = getDailyDone();
-    const res = await fetchDailyLeaderboard(today);
-    body.innerHTML = renderLbRowsHtml(res, done && done.lbEntryId ? done.lbEntryId : '');
+    const res = await fetchChallengeLeaderboard(windowId);
+    const highlight = (done && done.lbBoard === 'challenge' && done.lbEntryId) || res.myUid || '';
+    body.innerHTML = renderLbRowsHtml(res, highlight);
   }
 
   function getDbBaseUrl() {
@@ -499,7 +399,15 @@
   function getSpeedBest() {
     try {
       const r = JSON.parse(localStorage.getItem(SPEED_BEST_KEY) || 'null');
-      return r && typeof r.score === 'number' ? r : null;
+      if (!r || typeof r !== 'object' || !Number.isFinite(Number(r.score))) return null;
+      return {
+        score: Math.max(0, Math.min(600, Math.round(Number(r.score) || 0))),
+        found: Math.max(0, Math.min(60, Math.round(Number(r.found) || 0))),
+        total: Math.max(0, Math.min(100, Math.round(Number(r.total) || 0))),
+        timeLeft: Math.max(0, Math.min(60, Math.round(Number(r.timeLeft) || 0))),
+        won: Boolean(r.won),
+        updatedAt: Number.isFinite(Number(r.updatedAt)) ? Number(r.updatedAt) : 0,
+      };
     } catch (e) {
       return null;
     }
@@ -881,23 +789,17 @@
   }
 
   function buildDailyChart(myScore) {
-    const buckets = [
-      { lbl: '0-30', n: 12 }, { lbl: '31-60', n: 28 },
-      { lbl: '61-90', n: 41 }, { lbl: '91-110', n: 32 }, { lbl: '111+', n: 18 },
-    ];
-    const idx = myScore > 110 ? 4 : myScore > 90 ? 3 : myScore > 60 ? 2 : myScore > 30 ? 1 : 0;
-    buckets[idx].n += 1;
-    const max = Math.max(...buckets.map((b) => b.n));
-    const bars = buckets.map((b, i) => {
-      const h = Math.round((b.n / max) * 76);
-      const x = 18 + i * 62;
-      const y = 96 - h;
-      const me = i === idx;
-      return `<rect x="${x}" y="${y}" width="40" height="${h}" rx="4" fill="${me ? 'var(--accent)' : 'var(--accent-2)'}" opacity="${me ? 1 : 0.72}"/>
-              <text x="${x + 20}" y="${y - 5}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--ink)">${me ? 'أنت' : b.n}</text>
-              <text x="${x + 20}" y="114" text-anchor="middle" font-size="10" fill="var(--ink-muted)">${b.lbl}</text>`;
-    }).join('');
-    return `<svg viewBox="0 0 330 124" class="w-full h-auto">${bars}</svg>`;
+    // Honest player-only state: no invented distribution. A real chart can
+    // be derived later from leaderboardChallenge once enough results exist.
+    const score = Math.max(0, Math.min(130, Math.round(Number(myScore) || 0)));
+    const pct = Math.round((score / 130) * 100);
+    return `<div class="text-center py-2">
+      <p class="text-xs font-bold mb-2">نتيجتك: ${score} من 130 نقطة</p>
+      <div class="h-3 rounded-full bg-[var(--bg-paper)] border border-[var(--border)] overflow-hidden max-w-[320px] mx-auto">
+        <div class="h-full rounded-full" style="width:${pct}%;background:var(--accent)"></div>
+      </div>
+      <p class="text-[11px] text-[var(--ink-muted)] mt-2">توزيع نتائج اللاعبين يظهر هنا من تتوفر بيانات حقيقية كافية.</p>
+    </div>`;
   }
 
   /* -------------------------------------------------------------------
@@ -1113,6 +1015,11 @@
         });
       }
       renderDailyLeaderboardCard(dailyObj);
+      // Auto-register on the challenge board (registered players only);
+      // failure leaves the retry button in the card, never a false success.
+      submitChallengeScore(dailyObj).then((updated) => {
+        if (updated) renderDailyLeaderboardCard(updated);
+      });
     } else if (isSpeed) {
       if (won && remainingSecs > 0) {
         speedBonus = remainingSecs * 2;
@@ -1378,13 +1285,14 @@
   }
 
   function fallbackCopy(txt, okMsg) {
-    const t = document.createElement('input');
+    const t = document.createElement('textarea');
     t.value = txt;
     document.body.appendChild(t);
     t.select();
-    try { document.execCommand('copy'); } catch (e) {}
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch (e) { copied = false; }
     t.remove();
-    toast(okMsg);
+    toast(copied ? okMsg : 'تعذر النسخ — انسخ الكود يدوياً');
   }
 
   function switchFriendsTab(tab) {
@@ -1421,9 +1329,13 @@
 
   on('btn-join-room', 'click', () => {
     const raw = $('input-join-code').value.trim().toUpperCase();
-    const m = raw.match(/ROOM=([A-Z0-9-]+)/) || raw.match(/(SL-?[A-Z0-9]{6})/) || raw.match(/([A-Z0-9]{6})/);
-    let code = (m ? m[1] : raw).replace(/[^A-Z0-9]/g, '');
-    if (!code.startsWith('SL')) code = 'SL' + code;
+    const m = raw.match(/ROOM=(SL-?[A-Z0-9]{6})/) || raw.match(/(SL-?[A-Z0-9]{6})/) || raw.match(/^([A-Z0-9]{6})$/);
+    let code = m ? m[1].replace(/[^A-Z0-9]/g, '') : '';
+    if (code && !code.startsWith('SL')) code = 'SL' + code;
+    if (!/^SL[A-Z0-9]{6}$/.test(code)) {
+      toast('اكتب كود غرفة صحيح (6 أحرف/أرقام بعد SL-)');
+      return;
+    }
     $('input-join-code').value = code.slice(2);
     if (window.SullamMultiplayer) window.SullamMultiplayer.joinRoom(code);
   });
@@ -1444,7 +1356,7 @@
     try {
       const params = new URLSearchParams(window.location.search);
       const room = (params.get('room') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-      if (room.length >= 3) {
+      if (/^SL[A-Z0-9]{6}$/.test(room)) {
         $('input-player-name').value = state.playerName;
         $('input-join-code').value = room.replace(/^SL/, '');
         showScreen('screen-friends');
@@ -1565,7 +1477,8 @@
     showSuggestError('');
     $('sugg-form-wrap').classList.remove('hidden');
     $('sugg-success-wrap').classList.add('hidden');
-    const savedName = localStorage.getItem('sullam_sugg_author') || '';
+    let savedName = '';
+    try { savedName = String(localStorage.getItem('sullam_sugg_author') || '').slice(0, 60); } catch (e) {}
     if (!$('sugg-author').value && savedName) $('sugg-author').value = savedName;
     const titleEl = $('sugg-title');
     $('sugg-title-count').textContent = `${titleEl.value.length}/160`;
@@ -1657,7 +1570,7 @@
         <div id="sugg-form-wrap">
           <form id="sugg-form" class="space-y-3.5" novalidate>
             <!-- Honeypot anti-bot field -->
-            <input id="sugg-hp" type="text" name="website_url" tabindex="-1" autocomplete="off" aria-hidden="true" class="sugg-hp-field" />
+            <input id="sugg-hp" type="text" name="sullam_contact_check" tabindex="-1" autocomplete="off" aria-hidden="true" class="sugg-hp-field" />
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -1794,8 +1707,10 @@
     populateSuggestCategories();
   }
 
+  let suggSubmitting = false;
   async function submitSuggestion(e) {
     e.preventDefault();
+    if (suggSubmitting) return;
     showSuggestError('');
 
     // Honeypot bot check — silently fake success without touching Firebase
@@ -1823,8 +1738,14 @@
       return;
     }
 
-    const category = ($('sugg-cat').value || 'gen').trim().slice(0, 40);
-    const title = $('sugg-title').value.trim();
+    const categoryRaw = ($('sugg-cat').value || 'gen').trim().slice(0, 40);
+    const allowedCats = new Set([...CATEGORIES.map((c) => c.id), 'new_cat', 'gen']);
+    if (!allowedCats.has(categoryRaw) || !/^[A-Za-z0-9_-]{1,40}$/.test(categoryRaw)) {
+      showSuggestError('اختر قسماً صحيحاً من القائمة.');
+      return;
+    }
+    const category = categoryRaw;
+    const title = $('sugg-title').value.trim().slice(0, 160);
     const author = $('sugg-author').value.trim().slice(0, 60);
     const note = $('sugg-note').value.trim().slice(0, 400);
 
@@ -1837,9 +1758,11 @@
     let items = [];
     let rawAnswers = '';
     if (suggestMode === 'top10') {
+      const seenItems = new Set();
       for (let i = 0; i < 10; i++) {
         const val = ($(`sugg-item-${i}`).value || '').trim().slice(0, 80);
-        if (val) items.push(val);
+        const normKey = normalize(val);
+        if (val && !seenItems.has(normKey)) { seenItems.add(normKey); items.push(val); }
       }
       if (items.length < 3) {
         showSuggestError('في وضع «قائمة الـ 10»، اكتب 3 إجابات على الأقل أو حوّل لوضع «إرسال سريع».');
@@ -1866,6 +1789,7 @@
     if (items.length) payload.items = items;
 
     const btn = $('btn-sugg-submit');
+    suggSubmitting = true;
     btn.disabled = true;
     btn.textContent = 'جارٍ الإرسال...';
 
@@ -1897,6 +1821,7 @@
       showSuggestError(err && err.name === 'AbortError' ? 'انتهت مهلة الإرسال — تأكد من الاتصال وحاول مرة ثانية.' : (err.message || 'صار خطأ أثناء الإرسال.'));
     } finally {
       if (timer) clearTimeout(timer);
+      suggSubmitting = false;
       btn.disabled = false;
       btn.textContent = 'إرسال الاقتراح';
     }
@@ -1913,7 +1838,7 @@
   });
 
   on('go-daily', 'click', async () => {
-    if (window.SullamMultiplayer && window.SullamMultiplayer.isGuest()) {
+    if (!window.SullamMultiplayer || window.SullamMultiplayer.isGuest()) {
       toast('تحدي اليوم للمسجلين فقط — سجل دخولك بإيميل أو Google حتى ما يتعاد');
       return;
     }
@@ -2017,7 +1942,7 @@
     else if (b.classList.contains('btn-red')) kind = 'danger';
     else if (b.classList.contains('btn-blue') || b.classList.contains('btn-orange')) kind = 'primary';
     else if (b.classList.contains('btn-back-home') || b.dataset.close) kind = 'back';
-    else if (b.closest('#categories-grid') || b.classList.contains('category-card')) kind = 'category';
+    else if (b.closest('#category-grid') || b.classList.contains('category-card')) kind = 'category';
     else if (b.id === 'btn-theme' || b.id === 'btn-lang') kind = 'toggle';
     else if (b.closest('[role="tablist"]') || b.dataset.tab) kind = 'tab';
     Sound.click(kind);
@@ -2049,7 +1974,19 @@
       state.playerName = name;
       try { localStorage.setItem('sullam_name', name); } catch (e) {}
     },
-    setRoomCode(code) { state.roomCode = code; },
+    setRoomCode(code) {
+      state.roomCode = code;
+      const arc = $('active-room-code');
+      if (arc) arc.textContent = code ? String(code).replace(/^(SL)(.+)$/, '$1-$2') : '-----';
+    },
+    resetUserLocalState() {
+      state.playerName = 'لاعب';
+      state.seen = new Set();
+      state.roomCode = null;
+      state.roomPlayers = {};
+      state.myUid = '';
+      updateHomeSpeedBadge();
+    },
     setRoomVisibility(v) { state.roomVisibility = v === 'public' ? 'public' : 'private'; },
     setRoomPlayers(players, myUid) {
       state.roomPlayers = players || {};

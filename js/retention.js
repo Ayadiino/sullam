@@ -52,12 +52,26 @@
     };
   }
 
+  const clampInt = (v, min, max) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.floor(n))) : min;
+  };
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return defaultState();
-      const merged = { ...defaultState(), ...JSON.parse(raw) };
-      ['streak','freezes','bestStreak','xp'].forEach((k) => { merged[k] = Math.max(0, Number(merged[k]) || 0); });
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return defaultState();
+      const merged = { ...defaultState(), ...parsed };
+      merged.xp = clampInt(merged.xp, 0, 1000000);
+      merged.streak = clampInt(merged.streak, 0, 3650);
+      merged.bestStreak = Math.max(clampInt(merged.bestStreak, 0, 3650), merged.streak);
+      merged.freezes = clampInt(merged.freezes, 0, 3);
+      merged.lastDailyDate = (typeof merged.lastDailyDate === 'string'
+        && /^\d{4}-\d{2}-\d{2}$/.test(merged.lastDailyDate)
+        && !Number.isNaN(Date.parse(`${merged.lastDailyDate}T00:00:00Z`)))
+        ? merged.lastDailyDate : null;
       return merged;
     } catch (e) {
       return defaultState();
@@ -162,8 +176,8 @@
   function onCorrectAnswer(baseXp = 25) {
     comboCount += 1;
     const multiplier = comboCount >= 5 ? 3 : comboCount >= 3 ? 2 : 1;
-    const gained = baseXp * multiplier;
-    state.xp += gained;
+    const gained = clampInt(baseXp, 0, 100) * multiplier;
+    state.xp = clampInt(state.xp + gained, 0, 1000000);
     saveState();
     renderStatusBar();
 
@@ -178,6 +192,8 @@
   }
 
   function onDailyComplete({ solvedCount = 0, total = 10, perfect = false }) {
+    total = clampInt(total, 1, 100);
+    solvedCount = clampInt(solvedCount, 0, total);
     const today = getTodayKey();
     if (state.lastDailyDate !== today) {
       if (!state.lastDailyDate) {
@@ -201,7 +217,7 @@
 
       state.bestStreak = Math.max(state.bestStreak, state.streak);
       state.lastDailyDate = today;
-      state.xp += solvedCount * 10 + (perfect ? 100 : 0);
+      state.xp = clampInt(state.xp + solvedCount * 10 + (perfect ? 100 : 0), 0, 1000000);
       saveState();
       renderStatusBar();
     }
@@ -295,8 +311,16 @@
     }
   }
 
+  function reset() {
+    state = defaultState();
+    comboCount = 0;
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    renderStatusBar();
+  }
+
   global.SullamRetention = {
     renderStatusBar,
+    reset,
     onCorrectAnswer,
     onWrongAnswer,
     onDailyComplete,
