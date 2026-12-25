@@ -1,6 +1,6 @@
 /* Sullam service worker: cache app shell for installable PWA.
    Network-first for pages/data so questions stay fresh. */
-const CACHE = 'sullam-v70';
+const CACHE = 'sullam-v71';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -17,7 +17,10 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  if (new URL(event.request.url).pathname.includes('admin')) return;
+  const reqUrl = new URL(event.request.url);
+  if (reqUrl.pathname.includes('admin')) return;
+  // Never cache invite links: the private room code must not persist in SW cache.
+  for (const k of reqUrl.searchParams.keys()) if (k.toLowerCase() === 'room') return;
   event.respondWith(
     fetch(event.request)
       .then((res) => {

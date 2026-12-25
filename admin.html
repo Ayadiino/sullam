@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <title>لوحة التحكم — سُلَّم | Ayadiino</title>
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
@@ -603,8 +603,11 @@
          FIREBASE AUTH (REST API)
          ------------------------------------------------------------------- */
       function loadSession() {
+        // Admin refresh token lives in sessionStorage only (per-tab, cleared
+        // when the tab closes). Purge any legacy localStorage copy.
+        try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
         try {
-          const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+          const s = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
           if (s && s.refreshToken && s.email) return s;
         } catch (e) {}
         return null;
@@ -612,9 +615,10 @@
 
       function saveSession(s) {
         state.session = s;
+        try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
         try {
-          if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
-          else localStorage.removeItem(SESSION_KEY);
+          if (s) sessionStorage.setItem(SESSION_KEY, JSON.stringify(s));
+          else sessionStorage.removeItem(SESSION_KEY);
         } catch (e) {}
       }
 
