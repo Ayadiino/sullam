@@ -307,3 +307,44 @@ html.dark .lb-row.me {
   min-width: 30px;
   text-align: left;
 }
+
+/* =====================================================================
+   SAFETY FALLBACKS (pre-publish hardening)
+   ===================================================================== */
+/* If the Tailwind CDN fails, hidden must still mean hidden. */
+.hidden { display: none !important; }
+/* ...but responsive variants must still win at their breakpoint. */
+@media (min-width: 640px) {
+  .hidden.sm\:block { display: block !important; }
+  .hidden.sm\:flex { display: flex !important; }
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent-2);
+  outline-offset: 2px;
+}
+
+/* iOS Safari auto-zooms inputs under 16px. */
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px !important; }
+}
+
+/* Modals/drawer must scroll on short screens instead of clipping buttons. */
+#modal-end > div, #modal-rules > div, #modal-leaderboard > div,
+#modal-avatar-unlock > div {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+#profile-drawer {
+  height: 100dvh;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Dark filled buttons: cream text on lightened accents failed contrast. */
+html.dark .btn-blue, html.dark .btn-red { color: #181613; }
+
+/* Header: hide the wordmark on very small screens so controls never clip. */
+@media (max-width: 380px) {
+  #btn-home-logo > span:last-child { display: none; }
+  #btn-home-logo { gap: 0; }
+}
