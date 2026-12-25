@@ -17,6 +17,8 @@
   let isHost = false;
   let startedQuestionId = null;
   const lastEmotes = {};
+  let prevPlayerUids = new Set();
+  let roomHostUid = '';
 
   const toast = (msg) => {
     if (window.SullamGame && window.SullamGame.toast) window.SullamGame.toast(msg);
@@ -245,6 +247,17 @@
       lp.innerHTML = '<span class="text-xs text-[var(--ink-muted)]">بانتظار اللاعبين… شارك الكود ويا أصدقائك</span>';
       return;
     }
+    const status = $('lobby-status');
+    const startBtn = $('btn-start-created-room');
+    const host = user && roomHostUid === user.uid;
+    if (status) status.textContent = host
+      ? `أنت صاحب الغرفة — ${list.length} لاعب بالغرفة، اضغط ابدأ من تجهزون`
+      : `انضممت للغرفة — ${list.length} لاعب، بانتظار صاحب الغرفة يبدأ الجولة`;
+    if (startBtn) {
+      startBtn.disabled = !host;
+      startBtn.textContent = host ? `ابدأ الجولة الآن (${list.length} لاعب)` : 'بانتظار صاحب الغرفة…';
+      startBtn.style.opacity = host ? '' : '0.55';
+    }
     list.forEach(([uid, p]) => {
       const sp = document.createElement('span');
       const me = user && uid === user.uid;
@@ -265,6 +278,14 @@
         return;
       }
       isHost = user && room.hostUid === user.uid;
+      roomHostUid = room.hostUid || '';
+      const nowUids = new Set(Object.keys(room.players || {}));
+      nowUids.forEach((uid) => {
+        if (!prevPlayerUids.has(uid) && prevPlayerUids.size && user && uid !== user.uid) {
+          toast(`انضم ${room.players[uid].name || 'لاعب'} للغرفة — صرتوا ${nowUids.size} لاعبين`);
+        }
+      });
+      prevPlayerUids = nowUids;
       renderLobby(room.players);
       if (window.SullamGame) {
         window.SullamGame.setRoomPlayers(room.players || {}, user ? user.uid : '');
@@ -278,7 +299,7 @@
       });
       if (room.status === 'playing' && room.questionId && room.questionId !== startedQuestionId) {
         startedQuestionId = room.questionId;
-        if (window.SullamGame) window.SullamGame.loadRoomQuestion(room.questionId, code, room.startedAt);
+        if (window.SullamGame) window.SullamGame.loadRoomQuestion(room.questionId, code, room.startedAt, room.timerSecs);
       }
     });
   }
@@ -334,7 +355,8 @@
     listenRoom(code);
     $('room-code-display').textContent = code.replace(/^(SL)(.+)$/, '$1-$2');
     if (window.SullamGame) window.SullamGame.setRoomCode(code);
-    toast(`انضممت للغرفة ${code}`);
+    if (window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby();
+    toast(`تم الانضمام للغرفة ${code.replace(/^(SL)(.+)$/, '$1-$2')}`);
     return true;
   }
 
@@ -350,17 +372,24 @@
       toast('صاحب الغرفة هو اللي يبدأ الجولة');
       return;
     }
-    const qid = window.SullamGame ? window.SullamGame.randomQuestionId() : null;
-    if (!qid) {
-      toast('لا توجد أسئلة متاحة حالياً');
-      return;
+    try {
+      const qid = window.SullamGame ? await window.SullamGame.randomQuestionId() : null;
+      if (!qid) {
+        toast('الأسئلة ما تحملت بعد — تأكد من الإنترنت واضغط ابدأ مرة ثانية');
+        return;
+      }
+      startedQuestionId = null;
+      const sel = $('room-timer-select');
+      await db.ref(`rooms/${roomCode}`).update({
+        status: 'playing',
+        questionId: qid,
+        timerSecs: sel ? Number(sel.value) || 90 : 90,
+        startedAt: firebase.database.ServerValue.TIMESTAMP,
+      });
+      toast('بدأت الجولة!');
+    } catch (e) {
+      toast('تعذر بدء الجولة — تأكد من الإنترنت وحاول مرة ثانية');
     }
-    startedQuestionId = null;
-    await db.ref(`rooms/${roomCode}`).update({
-      status: 'playing',
-      questionId: qid,
-      startedAt: firebase.database.ServerValue.TIMESTAMP,
-    });
   }
 
   async function randomWorld() {
@@ -375,7 +404,8 @@
       const ok = await joinRoom(v.roomCode);
       if (ok) {
         await queueRef.child(waiting[0][0]).remove();
-        toast('لقيت خصم! بانتظار صاحب الغرفة يبدأ');
+        if (window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby();
+        toast('لقيت خصم وانضممت لغرفته — بانتظار صاحب الغرفة يبدأ');
         return;
       }
     }
@@ -386,7 +416,10 @@
       at: firebase.database.ServerValue.TIMESTAMP,
     });
     queueRef.child(user.uid).onDisconnect().remove();
-    toast('أنت بالانتظار — أول لاعب يدخل راح ينضم لغرفتك');
+    if (window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby();
+    const st = $('lobby-status');
+    if (st) st.textContent = 'غرفة انتظار عشوائية — بانتظار لاعب ينضم، راح نعلمك من يدخل';
+    toast('أنت بغرفة الانتظار — أول لاعب يدخل راح ينضم إلك');
   }
 
   function syncScore(score, found, attempts, done) {

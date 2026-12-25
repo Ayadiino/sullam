@@ -112,6 +112,7 @@
     combo: 0,
     hintsUsed: 0,
     roomEndsAt: 0,
+    roomDuration: 90,
     roomTimer: null,
     roomPlayers: {},
     myUid: '',
@@ -912,6 +913,7 @@
       $('btn-new-q').textContent = 'ريماتش';
       renderRoomBoard();
       startRivals();
+      state.roomDuration = Number(opts.timerSecs) || 90;
       startRoomTimer(opts.startedAt);
     } else {
       $('btn-new-q').textContent = 'سؤال غيره';
@@ -923,7 +925,7 @@
   function startRoomTimer(startedAt) {
     clearInterval(state.roomTimer);
     const start = Number(startedAt) > 0 ? Number(startedAt) : Date.now();
-    state.roomEndsAt = start + 90000;
+    state.roomEndsAt = start + state.roomDuration * 1000;
     const tick = () => {
       const left = Math.max(0, Math.ceil((state.roomEndsAt - Date.now()) / 1000));
       const el = $('room-timer');
@@ -1997,16 +1999,18 @@
       state.myUid = myUid || '';
       if (state.mode === 'room') renderRoomBoard();
     },
-    randomQuestionId() {
+    async randomQuestionId() {
+      if (!QUESTION_BANK.length) await ensureDataReady();
       if (!QUESTION_BANK.length) return null;
       return QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)].id;
     },
+    showLobby() { showScreen('screen-friends'); switchFriendsTab('create'); },
     showEmote(name, emoji) { toast(`${emoji} ${name}`); },
-    loadRoomQuestion(questionId, code, startedAt) {
+    loadRoomQuestion(questionId, code, startedAt, timerSecs) {
       const q = QUESTION_BANK.find((item) => item.id === questionId) || QUESTION_BANK[0];
       if (!q) return;
       state.roomCode = code;
-      loadQuestion(q, 'room', { startedAt });
+      loadQuestion(q, 'room', { startedAt, timerSecs });
       if (window.SullamMultiplayer) window.SullamMultiplayer.syncScore(0, 0, 5, false);
     },
   };
