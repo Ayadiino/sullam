@@ -20,6 +20,10 @@
   let prevPlayerUids = new Set();
   let roomHostUid = '';
   let roomVisibility = 'private';
+  let roomStatus = 'lobby';
+  let roomStartedAt = 0;
+  let roomTimerSecs = 90;
+  let roomPlayersCache = {};
 
   const toast = (msg) => {
     if (window.SullamGame && window.SullamGame.toast) window.SullamGame.toast(msg);
@@ -126,7 +130,7 @@
       const out = document.createElement('button');
       out.className = 'sketch-btn btn-paper px-3 py-1.5 text-xs';
       out.textContent = 'تسجيل خروج';
-      out.addEventListener('click', () => auth.signOut());
+      out.addEventListener('click', () => signOutClean());
       bar.append(label, out);
       return;
     }
@@ -282,7 +286,11 @@
       const sp = document.createElement('span');
       const me = user && uid === user.uid;
       sp.className = `text-xs px-2.5 py-0.5 rounded-full border border-[var(--border)] ${me ? 'bg-[var(--ink)] text-[var(--bg-paper)] font-bold' : 'bg-[var(--bg-card)]'}`;
-      sp.textContent = me ? `${p.name} (أنت)` : p.name;
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'i18n-skip';
+      nameSpan.textContent = p.name;
+      sp.appendChild(nameSpan);
+      if (me) sp.appendChild(document.createTextNode(' (أنت)'));
       lp.appendChild(sp);
     });
   }
@@ -295,9 +303,14 @@
     roomRef.on('value', (snap) => {
       const room = snap.val();
       if (!room) {
+        roomStatus = 'lobby'; roomStartedAt = 0; roomPlayersCache = {};
         toast('انتهت الغرفة أو انحذفت');
         return;
       }
+      roomStatus = room.status || 'lobby';
+      roomStartedAt = Number(room.startedAt) || 0;
+      roomTimerSecs = Number(room.timerSecs) || 90;
+      roomPlayersCache = room.players || {};
       isHost = user && room.hostUid === user.uid;
       roomHostUid = room.hostUid || '';
       roomVisibility = room.visibility || 'private';
@@ -339,9 +352,56 @@
     });
   }
 
+  function clearInviteUi() {
+    const qr = $('qr-image');
+    if (qr) { qr.removeAttribute('src'); qr.style.display = 'none'; }
+    const disp = $('room-code-display');
+    if (disp) disp.textContent = '------';
+    const st = $('lobby-status');
+    if (st) st.textContent = 'أنشئ غرفة أو انضم لغرفة صديقك';
+    const lp = $('lobby-players');
+    if (lp) lp.textContent = '';
+    const lc = $('lobby-count');
+    if (lc) lc.textContent = '0';
+    const startBtn = $('btn-start-created-room');
+    if (startBtn) { startBtn.disabled = false; startBtn.textContent = 'ابدأ الجولة الآن'; startBtn.style.opacity = ''; }
+  }
+
+  // Leave the current room cleanly: remove own player node + matchmaking
+  // entry so no ghost blocks the lobby/queue, and clear invite UI state.
+  async function leaveRoom() {
+    const code = roomCode;
+    const uid = user ? user.uid : '';
+    if (roomRef) { try { roomRef.off(); } catch (e) {} roomRef = null; }
+    roomCode = null; isHost = false; roomHostUid = ''; roomStatus = 'lobby';
+    roomStartedAt = 0; roomPlayersCache = {}; prevPlayerUids = new Set();
+    lastEmotes = {}; startedQuestionId = null;
+    try { sessionStorage.removeItem('sullam_room'); } catch (e) {}
+    clearInviteUi();
+    if (window.SullamGame && window.SullamGame.setRoomCode) window.SullamGame.setRoomCode(null);
+    if (uid) {
+      const jobs = [db.ref(`matchmaking/${uid}`).remove().catch(() => {})];
+      if (code) jobs.push(db.ref(`rooms/${code}/players/${uid}`).remove().catch(() => {}));
+      // Offline RTDB writes can stay pending forever; never block on them.
+      await Promise.race([
+        Promise.all(jobs),
+        new Promise((r) => setTimeout(r, 1500)),
+      ]);
+    }
+  }
+
+  async function signOutClean() {
+    try { await leaveRoom(); } catch (e) {}
+    await auth.signOut();
+  }
+
+  let creatingRoom = false;
   async function createRoom(visibility) {
+    if (creatingRoom) return null;
+    creatingRoom = true;
     try { return await createRoomInner(visibility); }
     catch (e) { toast('تعذر إنشاء الغرفة: ' + ((e && (e.code || e.message)) || 'خطأ غير معروف')); return null; }
+    finally { creatingRoom = false; }
   }
 
   async function createRoomInner(visibility) {
@@ -350,6 +410,8 @@
       const sel = $('room-visibility-select');
       visibility = sel ? sel.value : 'private';
     }
+    // Regenerating a code or switching rooms must not orphan the old room.
+    if (roomCode) await leaveRoom();
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = genCode();
       const ref = db.ref(`rooms/${code}`);
@@ -382,45 +444,70 @@
     return null;
   }
 
-  async function joinRoom(codeRaw) {
-    toast('جارٍ الانضمام للغرفة...');
-    try { return await joinRoomInner(codeRaw); }
-    catch (e) { toast('تعذر الانضمام: ' + ((e && (e.code || e.message)) || 'خطأ غير معروف')); return false; }
+  let joiningRoom = false;
+  async function joinRoom(codeRaw, opts = {}) {
+    if (joiningRoom) return false;
+    joiningRoom = true;
+    if (!opts.quiet) toast('جارٍ الانضمام للغرفة...');
+    try { return await joinRoomInner(codeRaw, opts); }
+    catch (e) { if (!opts.quiet) toast('تعذر الانضمام: ' + ((e && (e.code || e.message)) || 'خطأ غير معروف')); return false; }
+    finally { joiningRoom = false; }
   }
 
-  async function joinRoomInner(codeRaw) {
+  async function joinRoomInner(codeRaw, opts = {}) {
     if (!requireUser()) return false;
     const code = String(codeRaw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (code.length < 3) {
-      toast('اكتب كود غرفة صحيح');
+      if (!opts.quiet) toast('اكتب كود غرفة صحيح');
       return false;
     }
     const ref = db.ref(`rooms/${code}`);
     const snap = await ref.once('value');
     if (!snap.exists()) {
-      toast('هذه الغرفة غير موجودة — تأكد من الكود');
+      if (!opts.quiet) toast('هذه الغرفة غير موجودة — تأكد من الكود');
       return false;
     }
     const room = snap.val();
-    if (room.visibility === 'public' && Object.keys(room.players || {}).length >= 6 && !(room.players && room.players[user.uid])) {
-      toast('الغرفة العامة مليانة (6 لاعبين) — ابحث مرة ثانية');
+    const existing = room.players && room.players[user.uid];
+    if (room.visibility === 'public' && Object.keys(room.players || {}).length >= 6 && !existing) {
+      if (!opts.quiet) toast('الغرفة العامة مليانة (6 لاعبين) — ابحث مرة ثانية');
       return false;
     }
-    if (room.status !== 'lobby' && !(room.players && room.players[user.uid])) {
-      toast('بدأت الجولة بهذه الغرفة، ما تكدر تنضم هسه');
+    if (room.status !== 'lobby' && !existing) {
+      if (!opts.quiet) toast('بدأت الجولة بهذه الغرفة، ما تكدر تنضم هسه');
       return false;
     }
-    await ref.child(`players/${user.uid}`).set(playerNode());
+    // Switching rooms: leave the old one first so no ghost remains there.
+    if (roomCode && roomCode !== code) await leaveRoom();
+    if (existing) {
+      // Rejoin/reconnect must NOT reset score/found/attempts/done/joinedAt.
+      const patch = {
+        name: playerNode().name,
+        photo: user.photoURL || '',
+        lastSeen: firebase.database.ServerValue.TIMESTAMP,
+      };
+      if (currentAvatar) patch.avatar = currentAvatar;
+      await ref.child(`players/${user.uid}`).update(patch);
+    } else {
+      await ref.child(`players/${user.uid}`).set(playerNode());
+    }
     ref.child(`players/${user.uid}`).onDisconnect().remove();
     listenRoom(code);
     $('room-code-display').textContent = code.replace(/^(SL)(.+)$/, '$1-$2');
     if (window.SullamGame) window.SullamGame.setRoomCode(code);
     if (window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby();
-    toast(`تم الانضمام للغرفة ${code.replace(/^(SL)(.+)$/, '$1-$2')}`);
+    if (!opts.quiet) toast(`تم الانضمام للغرفة ${code.replace(/^(SL)(.+)$/, '$1-$2')}`);
     return true;
   }
 
+  let startingRoom = false;
   async function startRoom() {
+    if (startingRoom) return;
+    startingRoom = true;
+    try { await startRoomInner(); } finally { startingRoom = false; }
+  }
+
+  async function startRoomInner() {
     if (!requireUser()) return;
     if (!roomCode) {
       const code = await createRoom();
@@ -431,6 +518,15 @@
     if (!isHost) {
       toast('صاحب الغرفة هو اللي يبدأ الجولة');
       return;
+    }
+    if (roomStatus === 'playing') {
+      const players = Object.values(roomPlayersCache || {});
+      const allDone = players.length > 0 && players.every((p) => p && p.done);
+      const expired = roomStartedAt > 0 && Date.now() >= roomStartedAt + roomTimerSecs * 1000;
+      if (!allDone && !expired) {
+        toast('الجولة بعدها شغالة — الريماتش بس من تخلص الجولة أو الكل يخلص');
+        return;
+      }
     }
     const minPlayers = roomVisibility === 'public' ? 3 : 2;
     if (prevPlayerUids.size < minPlayers) {
@@ -461,16 +557,31 @@
     }
   }
 
+  let searchingWorld = false;
   async function randomWorld() {
+    if (searchingWorld) return;
+    searchingWorld = true;
+    try { await randomWorldInner(); } finally { searchingWorld = false; }
+  }
+
+  async function randomWorldInner() {
     if (!requireUser()) return;
     toast('جارٍ البحث عن غرفة عامة…');
     const queueRef = db.ref('matchmaking');
     const snap = await queueRef.once('value');
-    const waiting = Object.entries(snap.val() || {})
-      .filter(([uid, v]) => uid !== user.uid && v && v.roomCode && (v.lang || 'ar') === (localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar'));
-    if (waiting.length) {
-      const [, v] = waiting[0];
-      const ok = await joinRoom(v.roomCode);
+    const myLang = localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar';
+    const now = Date.now();
+    const entries = Object.entries(snap.val() || {});
+    // Stale entries are skipped locally, never deleted: a skewed device
+    // clock must not wipe other players' fresh queue entries.
+    const waiting = entries
+      .filter(([uid, v]) => uid !== user.uid && v && /^SL[A-Z0-9]{6}$/.test(String(v.roomCode || ''))
+        && (v.lang || 'ar') === myLang
+        && Number(v.at) > 0 && now - Number(v.at) <= 10 * 60 * 1000)
+      .sort((a, b) => Number(a[1].at) - Number(b[1].at));
+    // Try several candidates: the first may be full, playing, or deleted.
+    for (const [, v] of waiting.slice(0, 5)) {
+      const ok = await joinRoom(v.roomCode, { quiet: true });
       if (ok) {
         if (window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby();
         toast('لقيت خصم وانضممت لغرفته — بانتظار صاحب الغرفة يبدأ');
@@ -550,16 +661,17 @@
         const out = document.createElement('button');
         out.className = 'sketch-btn btn-paper px-3 py-1.5 text-xs';
         out.textContent = 'تسجيل خروج';
-        out.addEventListener('click', () => auth.signOut());
+        out.addEventListener('click', () => signOutClean());
         bar.append(label, out);
       }
     }
     if (!u) renderAuthBar();
     if (!u) {
       currentAvatar = ''; window.__sullamAvatar = '';
-      try { localStorage.removeItem('sullam_daily'); sessionStorage.removeItem('sullam_room'); } catch (e) {}
+      try { localStorage.removeItem('sullam_daily'); localStorage.removeItem('sullam_daily_claim'); sessionStorage.removeItem('sullam_room'); } catch (e) {}
       if (roomRef) { try { roomRef.off(); } catch (e) {} roomRef = null; }
-      roomCode = null; isHost = false; roomHostUid = ''; prevPlayerUids = new Set(); lastEmotes = {}; startedQuestionId = null;
+      roomCode = null; isHost = false; roomHostUid = ''; roomStatus = 'lobby'; roomStartedAt = 0; roomPlayersCache = {}; prevPlayerUids = new Set(); lastEmotes = {}; startedQuestionId = null;
+      clearInviteUi();
       if (window.SullamGame && window.SullamGame.setRoomCode) window.SullamGame.setRoomCode(null);
     }
     paintAccountAvatar();
@@ -572,10 +684,10 @@
       }).catch(() => {});
     }
     if (u) {
-      db.ref(`players/${u.uid}/banned`).once('value').then((snap) => {
+      db.ref(`players/${u.uid}/banned`).once('value').then(async (snap) => {
         if (snap.val() === true) {
           toast('هذا الحساب محظور من اللعب');
-          auth.signOut();
+          await signOutClean();
         }
       }).catch(() => {});
     }
@@ -615,9 +727,13 @@
 
   async function recordResult(mode, score, found) {
     if (!user) return;
-    score = Math.min(600, Math.max(0, Math.round(score) || 0));
+    // Mode-specific caps: solo/daily max 130 (30+20+10x8); room max 250
+    // (130 + combo/speed bonuses, matching syncScore); speed 600/60.
+    const scoreCap = mode === 'speed' ? 600 : mode === 'room' ? 250 : 130;
+    score = Math.min(scoreCap, Math.max(0, Math.round(score) || 0));
     found = Math.min(mode === 'speed' ? 60 : 10, Math.max(0, Math.round(found) || 0)); const uid0=user.uid; const anon0=user.isAnonymous; const dispName=Array.from(user.displayName || (anon0 ? 'ضيف' : (user.email || 'لاعب').split('@')[0])).slice(0,40).join('');
     const base = db.ref(`players/${uid0}/stats`);
+    let statsSaved = false;
     try {
       const snap = await base.once('value');
       if (!user || user.uid !== uid0) return;
@@ -635,10 +751,13 @@
         days,
         lastPlayed: firebase.database.ServerValue.TIMESTAMP,
       };
-      await base.update(update);
-      if (!user || user.uid !== uid0) return;
       if (mode === 'speed') {
         update.bestGolden = Math.max(num(st.bestGolden), Math.round(score) || 0);
+      }
+      await base.update(update);
+      statsSaved = true;
+      if (!user || user.uid !== uid0) return;
+      if (mode === 'speed') {
         const name = dispName;
         const lbRef = db.ref(`leaderboardGolden/${uid0}`);
         const lbSnap = await lbRef.once('value');
@@ -662,7 +781,10 @@
         const [src, , name] = newly[newly.length - 1];
         setTimeout(() => { if (user && user.uid === uid0) showUnlockPopup(src, name); }, 900);
       }
-    } catch (e) {}
+    } catch (e) {
+      if (!statsSaved) toast('تعذر حفظ النتيجة — تأكد من الإنترنت');
+    }
+    renderGoldenLeaderboard();
   }
 
   async function renderProfile() {
@@ -723,7 +845,7 @@
     });
     $('btn-profile-logout').addEventListener('click', async () => {
       $('profile-drawer').classList.add('hidden');
-      await auth.signOut();
+      await signOutClean();
     });
     $('btn-share-game').addEventListener('click', () => shareGame());
     $('btn-install-app').addEventListener('click', async () => {
@@ -847,7 +969,7 @@
         snap.forEach((child) => rows.push(child.val()));
         rows.reverse();
         list.innerHTML = rows.length
-          ? rows.map((r, i) => `<p class="text-sm py-1 border-b border-dashed border-[var(--border)]">${i + 1}. ${esc(String(r.name || 'لاعب').slice(0,40))} — <strong>${num(r.score)}</strong> نقطة</p>`).join('')
+          ? rows.map((r, i) => `<p class="text-sm py-1 border-b border-dashed border-[var(--border)]">${i + 1}. <span class="i18n-skip">${esc(String(r.name || 'لاعب').slice(0,40))}</span> — <strong>${num(r.score)}</strong> نقطة</p>`).join('')
           : '<p class="text-xs text-[var(--ink-muted)]">لا نتائج بعد — العب وكن أول المتصدرين.</p>';
       })
       .catch(() => {});
@@ -865,7 +987,7 @@
   const closeProfile = $('btn-close-profile');
   if (closeProfile) closeProfile.addEventListener('click', () => $('profile-drawer').classList.add('hidden'));
 
-  window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, sendEmote, rematch, signIn, recordResult, shareGame, renderGoldenLeaderboard,
+  window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, sendEmote, rematch, signIn, recordResult, shareGame, renderGoldenLeaderboard, leaveRoom,
     isGuest: () => !user || user.isAnonymous,
     saveDailyLock: async (lock) => { if (user) { try { await db.ref(`players/${user.uid}/dailyLock`).set(lock); } catch (e) {} } } };
 })();

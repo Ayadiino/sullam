@@ -2,8 +2,15 @@
   'use strict';
 
   const $ = (id) => document.getElementById(id);
-  const Sound = window.SullamSound;
-  const { normalize, buildUniverse, isRealWord, matchesAnswer } = window.SullamValidation;
+  // Guarded so one missing element/script cannot halt all init.
+  const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
+  const Sound = window.SullamSound || new Proxy({}, { get: () => () => {} });
+  const Validation = window.SullamValidation || {};
+  const normalize = Validation.normalize || ((s) => String(s || '').trim().toLowerCase());
+  const buildUniverse = Validation.buildUniverse || (() => {});
+  const isRealWord = Validation.isRealWord || (() => true);
+  const matchesAnswer = Validation.matchesAnswer
+    || ((raw, item) => String(raw || '').trim() === String((item && item.name) || '').trim());
   const Config = window.SullamConfig;
   const getRetention = () => window.SullamRetention || null;
 
@@ -54,25 +61,32 @@
     if (!raw || typeof raw !== 'object') return null;
     const items = toList(raw.items)
       .filter((it) => it && typeof it === 'object' && String(it.name || '').trim())
+      .slice(0, 200)
       .map((it, idx) => ({
         rank: Number(it.rank) || idx + 1,
-        name: String(it.name || '').trim(),
-        aliases: toList(it.aliases).map((a) => String(a).trim()).filter(Boolean),
-        fact: String(it.fact || '').trim(),
+        name: String(it.name || '').trim().slice(0, 120),
+        aliases: toList(it.aliases).slice(0, 20).map((a) => String(a).trim().slice(0, 120)).filter(Boolean),
+        fact: String(it.fact || '').trim().slice(0, 500),
       }))
       .sort((a, b) => a.rank - b.rank)
+      .slice(0, 10)
       .map((it, idx) => ({ ...it, rank: idx + 1 }));
 
-    if (!String(raw.title || '').trim() || !items.length) return null;
+    const title = String(raw.title || '').trim().slice(0, 200);
+    if (!title || !items.length) return null;
 
+    // Trust an explicit valid lang; infer from title script only if absent.
+    const rawLang = String(raw.lang || '').trim().toLowerCase();
+    const diff = (raw.difficulty == null || raw.difficulty === '') ? NaN : Number(raw.difficulty);
     return {
-      id: String(raw.id || fallbackKey || '').trim(),
-      category: String(raw.category || 'gen').trim(),
-      lang: /[؀-ۿ]/.test(String(raw.title || '')) ? 'ar' : 'en',
-      title: String(raw.title).trim(),
-      date: raw.date ? String(raw.date).trim() : '',
+      id: String(raw.id || fallbackKey || '').trim().slice(0, 80),
+      category: String(raw.category || 'gen').trim().slice(0, 40),
+      lang: (rawLang === 'ar' || rawLang === 'en') ? rawLang : (/[؀-ۿ]/.test(title) ? 'ar' : 'en'),
+      title,
+      date: raw.date ? String(raw.date).trim().slice(0, 10) : '',
+      difficulty: Number.isFinite(diff) ? Math.max(-10, Math.min(10, diff)) : undefined,
       items,
-      validPool: toList(raw.validPool).map((v) => String(v).trim()).filter(Boolean),
+      validPool: toList(raw.validPool).slice(0, 200).map((v) => String(v).trim().slice(0, 120)).filter(Boolean),
     };
   }
 
@@ -129,6 +143,9 @@
     roomTimer: null,
     roomPlayers: {},
     myUid: '',
+    dailyWindowId: '',
+    dailyDate: '',
+    dailyQuestionId: '',
   };
 
   const saveSeen = () => {
@@ -295,7 +312,7 @@
       return `
         <div class="lb-row ${isMe ? 'me' : ''} ${i === 0 ? 'top1' : ''}">
           <span class="lb-rank">${rankTxt}</span>
-          <span class="lb-name">${escapeHtml(r.name)}${isMe ? ' <span class="text-[10px] text-[var(--accent-2)]">(أنت)</span>' : ''}</span>
+          <span class="lb-name">${escapeHtml(r.name)}</span>${isMe ? '<span class="text-[10px] text-[var(--accent-2)]">(أنت)</span>' : ''}
           <div class="lb-meta">
             ${streakBadge}
             <span class="text-[var(--ink-muted)]">${r.found}/${r.total}</span>
@@ -319,7 +336,7 @@
       if (submitted) {
         submitBlock = `
           <div class="text-xs font-bold text-[var(--sage)] bg-[var(--sage)]/10 border border-dashed border-[var(--sage)] rounded-lg px-3 py-2 mb-2.5 text-center">
-            ✓ نتيجتك مسجّلة اليوم باسم «${escapeHtml(done.lbName || 'لاعب')}»
+            ✓ نتيجتك مسجّلة اليوم باسم «<span class="i18n-skip">${escapeHtml(done.lbName || 'لاعب')}</span>»
           </div>
         `;
       } else {
@@ -756,6 +773,8 @@
       const staticDaily = await fetchJsonSafe(Config.dataPaths.daily);
       if (staticDaily) { const haveD = new Set(DAILY_QUESTIONS.map((q) => q.id)); DAILY_QUESTIONS = DAILY_QUESTIONS.concat(toList(staticDaily).map((x) => normalizeQuestion(x, x && x._key)).filter((q) => q && !haveD.has(q.id))); }
     } catch (e) {}
+    // Deterministic Daily pool order on every client (same question per slot).
+    DAILY_QUESTIONS.sort((a, b) => (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0));
     buildUniverse([...QUESTION_BANK, ...DAILY_QUESTIONS]);
     dataLoaded = true;
 
@@ -833,14 +852,14 @@
       const ptsLabel = idx === 0 ? '+30' : idx === 1 ? '+20' : '+10';
       const titleText = found || revealAll ? escapeHtml(it.name) : '— — —';
       const factHtml = (found || revealAll) && it.fact
-        ? `<div class="text-[11px] opacity-80 truncate">${escapeHtml(it.fact)}</div>`
+        ? `<div class="i18n-skip text-[11px] opacity-80 truncate">${escapeHtml(it.fact)}</div>`
         : '';
 
       step.innerHTML = `
         <div class="flex items-center gap-3 min-w-0">
           <span class="w-7 h-7 rounded-md border border-current flex items-center justify-center font-hand font-bold text-sm shrink-0 ${found ? 'bg-[#FAF5EB] text-[#2B2620]' : 'bg-[var(--bg-soft)]'}">${it.rank}</span>
           <div class="min-w-0">
-            <div class="font-bold text-sm sm:text-base truncate">${titleText}</div>
+            <div class="i18n-skip font-bold text-sm sm:text-base truncate">${titleText}</div>
             ${factHtml}
           </div>
         </div>
@@ -900,6 +919,27 @@
     if (mode === 'solo') {
       state.seen.add(q.id);
       saveSeen();
+    }
+
+    if (mode === 'daily') {
+      // Capture the window/question at start: finishing after a slot
+      // boundary must still lock the window that was actually played.
+      const win = getDailyWindow();
+      state.dailyWindowId = win.id;
+      state.dailyDate = win.date;
+      state.dailyQuestionId = q.id;
+      // Local claim marker at start (server-side claim needs RTDB rules;
+      // this only records that the attempt began in this window).
+      try {
+        if (!getDailyDone()) {
+          const prev = JSON.parse(localStorage.getItem('sullam_daily_claim') || 'null');
+          if (!prev || prev.windowId !== win.id) {
+            localStorage.setItem('sullam_daily_claim', JSON.stringify({
+              windowId: win.id, questionId: q.id, startedAt: Date.now(),
+            }));
+          }
+        }
+      } catch (e) {}
     }
 
     const cat = CATEGORIES.find((c) => c.id === q.category);
@@ -1043,8 +1083,9 @@
       const totalItems = state.question.items.length;
       const slots = buildRetentionSlots(totalItems, state.found, state.hinted);
       const dailyObj = {
-        date: getBaghdadDate(),
-        windowId: getDailyWindow().id,
+        date: state.dailyDate || getBaghdadDate(),
+        windowId: state.dailyWindowId || getDailyWindow().id,
+        questionId: state.dailyQuestionId || (state.question && state.question.id) || '',
         completedAt: Date.now(),
         score: state.score,
         found: state.found.size,
@@ -1053,6 +1094,7 @@
       };
       try {
         localStorage.setItem('sullam_daily', JSON.stringify(dailyObj));
+        localStorage.removeItem('sullam_daily_claim');
         if (window.SullamMultiplayer) window.SullamMultiplayer.saveDailyLock(dailyObj);
       } catch (e) {}
       if (ret && !(opts.revealed && state.found.size === 0)) {
@@ -1128,7 +1170,7 @@
     $('modal-end').classList.remove('hidden');
   }
 
-  $('guess-form').addEventListener('submit', (e) => {
+  on('guess-form', 'submit', (e) => {
     e.preventDefault();
     if (!state.active) return;
     if (state.mode === 'speed' && state.speedEndAt && Date.now() >= state.speedEndAt) { finishSpeedRun(); return; }
@@ -1202,7 +1244,7 @@
     if (state.attempts <= 0) finishRound(false);
   });
 
-  $('btn-hint').addEventListener('click', () => {
+  on('btn-hint', 'click', () => {
     if (!state.active) return;
     if (state.mode === 'room' && state.hintsUsed >= 1) { toast('بالأونلاين تلميح واحد بس بالجولة'); return; }
     if (state.mode !== 'room' && state.hintsUsed >= 3) { toast('خلصت التلميحات بهذه الجولة'); return; }
@@ -1225,7 +1267,7 @@
     $('hint-box').classList.remove('hidden');
   });
 
-  $('btn-new-q').addEventListener('click', () => {
+  on('btn-new-q', 'click', () => {
     
     if (state.mode === 'solo') pickNextSolo();
     else if (state.mode === 'room') {
@@ -1233,7 +1275,7 @@
     }
   });
 
-  $('btn-reveal').addEventListener('click', () => {
+  on('btn-reveal', 'click', () => {
     const ret = getRetention();
     if (ret) ret.onWrongAnswer();
     // In Golden Minute revealing ends the run; it never skips to a new question.
@@ -1253,7 +1295,7 @@
     finishRound(false, { revealed: true });
   });
 
-  $('btn-end-next').addEventListener('click', () => {
+  on('btn-end-next', 'click', () => {
     $('modal-end').classList.add('hidden');
     if (state.mode === 'solo') pickNextSolo();
     else if (state.mode === 'speed') startSpeedRound();
@@ -1313,7 +1355,7 @@
       const d = document.createElement('div');
       d.className = `p-2 rounded-lg border border-[var(--border)] text-xs ${p.me ? 'bg-[var(--accent-2)]/10 font-bold' : 'bg-[var(--bg-soft)]'}`;
       d.innerHTML = `<div class="flex items-center justify-between gap-2 mb-1">
-          <span class="flex items-center gap-1.5 min-w-0">${p.avatar ? `<img src="${escapeHtml(p.avatar)}" class="w-6 h-6 rounded-full object-cover" alt="" />` : ''}<span class="truncate">${i === 0 && p.score > 0 ? '👑 ' : ''}${escapeHtml(p.name)}${p.me ? ' (أنت)' : ''}${p.done ? ' ✓' : ''}</span></span>
+          <span class="flex items-center gap-1.5 min-w-0">${p.avatar ? `<img src="${escapeHtml(p.avatar)}" class="w-6 h-6 rounded-full object-cover" alt="" />` : ''}<span class="truncate">${i === 0 && p.score > 0 ? '👑 ' : ''}<span class="i18n-skip">${escapeHtml(p.name)}</span>${p.me ? ' (أنت)' : ''}${p.done ? ' ✓' : ''}</span></span>
           <span class="text-[var(--accent-2)] font-bold shrink-0">${p.score} (${p.found}/${total})</span>
         </div>
         <div class="h-2 rounded-full bg-[var(--bg-paper)] border border-[var(--border)] overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%;background:var(--accent);transition:width .4s"></div></div>`;
@@ -1353,18 +1395,18 @@
     $('pane-join').classList.toggle('hidden', isCreate);
   }
 
-  $('tab-create').addEventListener('click', () => switchFriendsTab('create'));
-  $('tab-join').addEventListener('click', () => switchFriendsTab('join'));
-  $('btn-regen-code').addEventListener('click', () => {
+  on('tab-create', 'click', () => switchFriendsTab('create'));
+  on('tab-join', 'click', () => switchFriendsTab('join'));
+  on('btn-regen-code', 'click', () => {
     if (window.SullamMultiplayer) window.SullamMultiplayer.createRoom();
   });
   function roomReady() {
     if (!state.roomCode) { toast('أنشئ الغرفة أولاً بزر ابدأ الجولة'); return false; }
     return true;
   }
-  $('btn-copy-code').addEventListener('click', () => { if (roomReady()) copyText(state.roomCode, `تم نسخ الكود: ${state.roomCode}`); });
-  $('btn-copy-link').addEventListener('click', () => { if (roomReady()) copyText(getInviteUrl(state.roomCode), 'تم نسخ رابط الدعوة'); });
-  $('btn-share-room').addEventListener('click', async () => {
+  on('btn-copy-code', 'click', () => { if (roomReady()) copyText(state.roomCode, `تم نسخ الكود: ${state.roomCode}`); });
+  on('btn-copy-link', 'click', () => { if (roomReady()) copyText(getInviteUrl(state.roomCode), 'تم نسخ رابط الدعوة'); });
+  on('btn-share-room', 'click', async () => {
     if (!roomReady()) return;
     const url = getInviteUrl(state.roomCode);
     const text = `تعال نلعب سُلَّم أونلاين! كود الغرفة: ${state.roomCode}`;
@@ -1373,11 +1415,11 @@
     }
     copyText(`${text}\n${url}`, 'تم نسخ الدعوة');
   });
-  $('btn-start-created-room').addEventListener('click', () => {
+  on('btn-start-created-room', 'click', () => {
     if (window.SullamMultiplayer) window.SullamMultiplayer.startRoom();
   });
 
-  $('btn-join-room').addEventListener('click', () => {
+  on('btn-join-room', 'click', () => {
     const raw = $('input-join-code').value.trim().toUpperCase();
     const m = raw.match(/ROOM=([A-Z0-9-]+)/) || raw.match(/(SL-?[A-Z0-9]{6})/) || raw.match(/([A-Z0-9]{6})/);
     let code = (m ? m[1] : raw).replace(/[^A-Z0-9]/g, '');
@@ -1386,15 +1428,15 @@
     if (window.SullamMultiplayer) window.SullamMultiplayer.joinRoom(code);
   });
 
-  $('input-join-code').addEventListener('input', (e) => {
+  on('input-join-code', 'input', (e) => {
     const v = e.target.value.toUpperCase();
     if (!v.includes('ROOM=') && !v.includes('HTTP')) e.target.value = v.replace(/^SL-?/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6);
   });
-  $('input-join-code').addEventListener('keydown', (e) => {
+  on('input-join-code', 'keydown', (e) => {
     if (e.key === 'Enter') $('btn-join-room').click();
   });
 
-  $('btn-random-world').addEventListener('click', () => {
+  on('btn-random-world', 'click', () => {
     if (window.SullamMultiplayer) window.SullamMultiplayer.randomWorld();
   });
 
@@ -1697,7 +1739,7 @@
         <button id="btn-open-suggest-home" type="button" class="sketch-btn btn-paper px-4 py-2 text-xs sm:text-sm font-bold shrink-0">+ اقترح سؤالاً</button>
       `;
       homeScreen.appendChild(cta);
-      $('btn-open-suggest-home').addEventListener('click', () => openSuggestModal());
+      on('btn-open-suggest-home', 'click', () => openSuggestModal());
     }
 
     // 5. Inject subtle button inside screen-categories
@@ -1712,7 +1754,7 @@
         </button>
       `;
       catScreen.appendChild(wrap);
-      $('btn-open-suggest-cat').addEventListener('click', () => openSuggestModal());
+      on('btn-open-suggest-cat', 'click', () => openSuggestModal());
     }
 
     // 6. Inject compact link inside modal-end
@@ -1731,9 +1773,9 @@
     }
 
     // 7. Wire modal events
-    $('btn-close-sugg').addEventListener('click', closeSuggestModal);
-    $('btn-sugg-cancel').addEventListener('click', closeSuggestModal);
-    $('btn-sugg-done').addEventListener('click', closeSuggestModal);
+    on('btn-close-sugg', 'click', closeSuggestModal);
+    on('btn-sugg-cancel', 'click', closeSuggestModal);
+    on('btn-sugg-done', 'click', closeSuggestModal);
     modal.addEventListener('click', (e) => {
       if (e.target === modal) closeSuggestModal();
     });
@@ -1741,14 +1783,14 @@
       if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeSuggestModal();
     });
 
-    $('sugg-mode-quick').addEventListener('click', () => setSuggestMode('quick'));
-    $('sugg-mode-top10').addEventListener('click', () => setSuggestMode('top10'));
-    $('sugg-title').addEventListener('input', () => {
+    on('sugg-mode-quick', 'click', () => setSuggestMode('quick'));
+    on('sugg-mode-top10', 'click', () => setSuggestMode('top10'));
+    on('sugg-title', 'input', () => {
       $('sugg-title-count').textContent = `${$('sugg-title').value.length}/160`;
     });
-    $('sugg-answers-text').addEventListener('input', updateQuickPreview);
+    on('sugg-answers-text', 'input', updateQuickPreview);
 
-    $('sugg-form').addEventListener('submit', submitSuggestion);
+    on('sugg-form', 'submit', submitSuggestion);
     populateSuggestCategories();
   }
 
@@ -1863,14 +1905,14 @@
   /* -------------------------------------------------------------------
      NAVIGATION, THEME & SOUND
      ------------------------------------------------------------------- */
-  $('go-solo').addEventListener('click', async () => {
+  on('go-solo', 'click', async () => {
     
     if (!(await ensureDataReady())) return;
     renderCategoryGrid();
     showScreen('screen-categories');
   });
 
-  $('go-daily').addEventListener('click', async () => {
+  on('go-daily', 'click', async () => {
     if (window.SullamMultiplayer && window.SullamMultiplayer.isGuest()) {
       toast('تحدي اليوم للمسجلين فقط — سجل دخولك بإيميل أو Google حتى ما يتعاد');
       return;
@@ -1907,25 +1949,25 @@
     }
   });
 
-  $('go-speed').addEventListener('click', () => {
+  on('go-speed', 'click', () => {
     
     startSpeedRound();
   });
 
   if ($('btn-open-lb-home')) {
-    $('btn-open-lb-home').addEventListener('click', openLeaderboardModal);
+    on('btn-open-lb-home', 'click', openLeaderboardModal);
   }
   if ($('btn-lb-modal-refresh')) {
-    $('btn-lb-modal-refresh').addEventListener('click', openLeaderboardModal);
+    on('btn-lb-modal-refresh', 'click', openLeaderboardModal);
   }
   if ($('btn-lb-modal-play')) {
-    $('btn-lb-modal-play').addEventListener('click', () => {
+    on('btn-lb-modal-play', 'click', () => {
       $('modal-leaderboard').classList.add('hidden');
       $('go-daily').click();
     });
   }
   if ($('modal-leaderboard')) {
-    $('modal-leaderboard').addEventListener('click', (e) => {
+    on('modal-leaderboard', 'click', (e) => {
       if (e.target === $('modal-leaderboard')) $('modal-leaderboard').classList.add('hidden');
     });
   }
@@ -1935,14 +1977,14 @@
     }
   });
 
-  $('go-friends').addEventListener('click', () => {
+  on('go-friends', 'click', () => {
     
     $('input-player-name').value = state.playerName;
     setupCreateLobby();
     showScreen('screen-friends');
   });
 
-  $('btn-play-back').addEventListener('click', () => {
+  on('btn-play-back', 'click', () => {
     
     if (state.mode === 'solo') {
       renderCategoryGrid();
@@ -1953,9 +1995,9 @@
     }
   });
 
-  $('btn-home-logo').addEventListener('click', () => showScreen('screen-home'));
+  on('btn-home-logo', 'click', () => showScreen('screen-home'));
   document.querySelectorAll('.btn-back-home').forEach((b) => b.addEventListener('click', () => showScreen('screen-home')));
-  $('btn-play-rules').addEventListener('click', () => { Sound.open(); $('modal-rules').classList.remove('hidden'); });
+  on('btn-play-rules', 'click', () => { Sound.open(); $('modal-rules').classList.remove('hidden'); });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { Sound.close(); $(b.dataset.close).classList.add('hidden'); }));
 
   function syncSoundIcons() {
@@ -1965,8 +2007,8 @@
     $('icon-music-off').classList.toggle('hidden', !Sound.isMusicMuted());
   }
   syncSoundIcons();
-  $('btn-sound').addEventListener('click', () => { Sound.toggle(); syncSoundIcons(); if (!Sound.isMuted()) Sound.click(); });
-  $('btn-music').addEventListener('click', () => { Sound.toggleMusic(); syncSoundIcons(); });
+  on('btn-sound', 'click', () => { Sound.toggle(); syncSoundIcons(); if (!Sound.isMuted()) Sound.click(); });
+  on('btn-music', 'click', () => { Sound.toggleMusic(); syncSoundIcons(); });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || b.id === 'btn-sound' || b.id === 'btn-music') return;
@@ -1986,7 +2028,7 @@
     $('icon-moon').classList.toggle('hidden', d);
     $('icon-sun').classList.toggle('hidden', !d);
   }
-  $('btn-theme').addEventListener('click', () => {
+  on('btn-theme', 'click', () => {
     const d = document.documentElement.classList.toggle('dark');
     try { localStorage.setItem('sullam_theme', d ? 'dark' : 'light'); } catch (e) {}
     syncThemeIcons();

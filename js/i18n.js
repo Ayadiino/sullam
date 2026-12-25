@@ -126,13 +126,28 @@
   };
   let lang = 'ar';
   try { lang = localStorage.getItem('sullam_lang') || 'ar'; } catch (e) {}
-  const originals = new Map();
+  const originals = new WeakMap();
+  // Content containers (answers, question title, player names, guesses)
+  // must never be phrase-regex translated.
+  const CONTENT_SEL = '#q-title, #wrong-list, .i18n-skip, .lb-name, '
+    + 'script, style, textarea';
+  function isContentNode(node) {
+    const el = node && node.parentElement;
+    return !!(el && el.closest && el.closest(CONTENT_SEL));
+  }
 
   let applying = false;
+  let mo = null;
   function apply() {
     if (applying) return;
     applying = true;
-    try { applyInner(); } finally { applying = false; }
+    // Disconnect the observer while we mutate, so our own writes cannot
+    // retrigger apply() in a 300ms loop.
+    if (mo) mo.disconnect();
+    try { applyInner(); } finally {
+      applying = false;
+      if (mo && document.body) mo.observe(document.body, { childList: true, subtree: true });
+    }
   }
   function applyInner() {
     document.documentElement.lang = lang;
@@ -141,6 +156,7 @@
     const nodes = [];
     while (walker.nextNode()) nodes.push(walker.currentNode);
     nodes.forEach((node) => {
+      if (isContentNode(node)) return;
       if (!originals.has(node)) originals.set(node, node.nodeValue);
       const original = originals.get(node);
       const trimmed = original.trim();
@@ -299,6 +315,7 @@
       ];
       let node;
       while ((node = walker.nextNode())) {
+        if (isContentNode(node)) continue;
         let v = node.nodeValue;
         for (const [re, rep] of phrases) v = v.replace(re, rep);
         if (v !== node.nodeValue) node.nodeValue = v;
@@ -340,10 +357,11 @@
     apply();
     // Re-apply when dynamic UI (login card, profile) appears
     let pending = null;
-    new MutationObserver(() => {
+    mo = new MutationObserver(() => {
       if (lang !== 'en' || applying || pending) return;
       pending = setTimeout(() => { pending = null; apply(); }, 300);
-    }).observe(document.body, { childList: true, subtree: true });
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
   }
 
   window.SullamI18n = {

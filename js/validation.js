@@ -95,6 +95,12 @@
 
   // Close answers count as correct: العراق/عراق, السليمانية/سليمانية,
   // ماينكرافت/ماين كرافت, الكتاب/كتاب, small spelling slips.
+  function isSubsequence(short, long) {
+    let i = 0;
+    for (const ch of long) { if (ch === short[i]) i += 1; if (i === short.length) return true; }
+    return i === short.length;
+  }
+
   function matchesAnswer(raw, item, exactOnly) {
     const guess = canonical(raw);
     if (!guess) return false;
@@ -102,6 +108,10 @@
     for (const c of candidates) {
       if (guess === c) return true;
       if (exactOnly) continue;
+      // Fragment guard: a pure deletion of the answer (answer minus a
+      // letter) is a fragment, not a close answer. Substitutions like
+      // بركر/برغر still count via synonyms/edit distance below.
+      if (guess.length < c.length && c.length <= 6 && isSubsequence(guess, c)) continue;
       const allowed = c.length >= 9 ? 2 : c.length >= 4 ? 1 : 0;
       if (allowed && editDistance(guess, c) <= allowed) return true;
     }
