@@ -348,3 +348,22 @@ html.dark .btn-blue, html.dark .btn-red { color: #181613; }
   #btn-home-logo > span:last-child { display: none; }
   #btn-home-logo { gap: 0; }
 }
+
+/* Tailwind v3 cannot generate bg-[var(--x)]/NN or border-[var(--x)]/NN
+   (opacity modifier on a CSS variable), so those classes silently did
+   nothing under the Play CDN too. Hand-written equivalents: */
+.bg-\[var\(--accent\)\]\/10 { background-color: color-mix(in srgb, var(--accent) 10%, transparent); }
+.bg-\[var\(--accent\)\]\/5 { background-color: color-mix(in srgb, var(--accent) 5%, transparent); }
+.bg-\[var\(--amber\)\]\/10 { background-color: color-mix(in srgb, var(--amber) 10%, transparent); }
+.bg-\[var\(--bg-card\)\]\/70 { background-color: color-mix(in srgb, var(--bg-card) 70%, transparent); }
+.bg-\[var\(--bg-paper\)\]\/95 { background-color: color-mix(in srgb, var(--bg-paper) 95%, transparent); }
+.bg-\[var\(--bg-soft\)\]\/70 { background-color: color-mix(in srgb, var(--bg-soft) 70%, transparent); }
+.bg-\[var\(--sage\)\]\/10 { background-color: color-mix(in srgb, var(--sage) 10%, transparent); }
+.border-\[var\(--accent\)\]\/50 { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.border-\[var\(--border\)\]\/30 { border-color: color-mix(in srgb, var(--border) 30%, transparent); }
+.border-\[var\(--border\)\]\/35 { border-color: color-mix(in srgb, var(--border) 35%, transparent); }
+.border-\[var\(--border\)\]\/40 { border-color: color-mix(in srgb, var(--border) 40%, transparent); }
+.border-\[var\(--border\)\]\/50 { border-color: color-mix(in srgb, var(--border) 50%, transparent); }
+.border-\[var\(--ink-muted\)\]\/40 { border-color: color-mix(in srgb, var(--ink-muted) 40%, transparent); }
+.focus\:ring-\[var\(--accent-2\)\]\/30:focus { --tw-ring-color: color-mix(in srgb, var(--accent-2) 30%, transparent); }
+.focus-within\:ring-\[var\(--accent-2\)\]\/30:focus-within { --tw-ring-color: color-mix(in srgb, var(--accent-2) 30%, transparent); }
