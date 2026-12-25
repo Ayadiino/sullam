@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAX_GUESSES_PER_ROUND, applyGuess, applyHint, baghdadDailyWindow,
-  canRevealRoom, claimDecision, consumeJti, createRoundState, joinRoundState,
+  canReveal, canRevealRoom, claimDecision, consumeJti, createRoundState, joinRoundState,
   normalizeBank, parseJsonBody, roomJoinError,
   pickDailyQuestion, publicQuestion, resultPayload, roundNotFound,
   selectStartQuestion, signResult, verifyResult,
@@ -309,4 +309,14 @@ test('room join: public cap 6, finished round closed to newcomers', () => {
   st2.finished = true;
   assert.equal(roomJoinError(st2, 'uid:new', NOW).error, 'round_finished');
   assert.equal(roomJoinError(st2, 'uid:host', NOW + 999_000), null); // resume
+});
+
+test('room join: all-done host does not lock out lobby guest; solo reveal farming gated', () => {
+  const st = roomRound(60);
+  st.players['uid:host'].done = true;
+  assert.equal(roomJoinError(st, 'uid:guest', NOW), null);
+  const solo = createRoundState({ roundId: 'f'.repeat(32), mode: 'solo', lang: 'ar', question: q, playerKey: 'uid:a', uid: 'a', guest: false, now: NOW });
+  assert.equal(canReveal(solo, 'uid:a', NOW), false); // surrender at 0 guesses: no items
+  solo.players['uid:a'].attempts = 0;
+  assert.equal(canReveal(solo, 'uid:a', NOW), true);
 });
