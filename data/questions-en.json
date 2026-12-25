@@ -5,66 +5,18 @@
     "lang": "en",
     "title": "Top 10 most spoken languages in the world",
     "difficulty": 3,
-    "items": [
-      {
-        "rank": 1,
-        "name": "English",
-        "aliases": [
-          "english language"
-        ]
-      },
-      {
-        "rank": 2,
-        "name": "Mandarin Chinese",
-        "aliases": [
-          "mandarin",
-          "chinese"
-        ]
-      },
-      {
-        "rank": 3,
-        "name": "Hindi",
-        "aliases": []
-      },
-      {
-        "rank": 4,
-        "name": "Spanish",
-        "aliases": [
-          "espanol"
-        ]
-      },
-      {
-        "rank": 5,
-        "name": "French",
-        "aliases": []
-      },
-      {
-        "rank": 6,
-        "name": "Arabic",
-        "aliases": []
-      },
-      {
-        "rank": 7,
-        "name": "Bengali",
-        "aliases": [
-          "bangla"
-        ]
-      },
-      {
-        "rank": 8,
-        "name": "Portuguese",
-        "aliases": []
-      },
-      {
-        "rank": 9,
-        "name": "Russian",
-        "aliases": []
-      },
-      {
-        "rank": 10,
-        "name": "Urdu",
-        "aliases": []
-      }
+    "total": 10,
+    "ranks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
     ]
   },
   {
@@ -73,69 +25,18 @@
     "lang": "en",
     "title": "Top 10 most popular foods in the world",
     "difficulty": 1,
-    "items": [
-      {
-        "rank": 1,
-        "name": "Pizza",
-        "aliases": []
-      },
-      {
-        "rank": 2,
-        "name": "Burger",
-        "aliases": [
-          "hamburger",
-          "cheeseburger"
-        ]
-      },
-      {
-        "rank": 3,
-        "name": "Sushi",
-        "aliases": []
-      },
-      {
-        "rank": 4,
-        "name": "Pasta",
-        "aliases": [
-          "spaghetti",
-          "noodles"
-        ]
-      },
-      {
-        "rank": 5,
-        "name": "Tacos",
-        "aliases": [
-          "taco"
-        ]
-      },
-      {
-        "rank": 6,
-        "name": "Fried Chicken",
-        "aliases": [
-          "chicken"
-        ]
-      },
-      {
-        "rank": 7,
-        "name": "Steak",
-        "aliases": [
-          "beef steak"
-        ]
-      },
-      {
-        "rank": 8,
-        "name": "Salad",
-        "aliases": []
-      },
-      {
-        "rank": 9,
-        "name": "Soup",
-        "aliases": []
-      },
-      {
-        "rank": 10,
-        "name": "Sandwich",
-        "aliases": []
-      }
+    "total": 10,
+    "ranks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
     ]
   },
   {
@@ -144,63 +45,18 @@
     "lang": "en",
     "title": "Top 10 largest countries by area",
     "difficulty": 2,
-    "items": [
-      {
-        "rank": 1,
-        "name": "Russia",
-        "aliases": []
-      },
-      {
-        "rank": 2,
-        "name": "Canada",
-        "aliases": []
-      },
-      {
-        "rank": 3,
-        "name": "China",
-        "aliases": []
-      },
-      {
-        "rank": 4,
-        "name": "United States",
-        "aliases": [
-          "usa",
-          "us",
-          "america",
-          "united states of america",
-          "u.s.a."
-        ]
-      },
-      {
-        "rank": 5,
-        "name": "Brazil",
-        "aliases": []
-      },
-      {
-        "rank": 6,
-        "name": "Australia",
-        "aliases": []
-      },
-      {
-        "rank": 7,
-        "name": "India",
-        "aliases": []
-      },
-      {
-        "rank": 8,
-        "name": "Argentina",
-        "aliases": []
-      },
-      {
-        "rank": 9,
-        "name": "Kazakhstan",
-        "aliases": []
-      },
-      {
-        "rank": 10,
-        "name": "Algeria",
-        "aliases": []
-      }
+    "total": 10,
+    "ranks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
     ]
   },
   {
@@ -209,61 +65,18 @@
     "lang": "en",
     "title": "Top 10 most popular sports in the world",
     "difficulty": 2,
-    "items": [
-      {
-        "rank": 1,
-        "name": "Football",
-        "aliases": [
-          "soccer"
-        ]
-      },
-      {
-        "rank": 2,
-        "name": "Cricket",
-        "aliases": []
-      },
-      {
-        "rank": 3,
-        "name": "Basketball",
-        "aliases": []
-      },
-      {
-        "rank": 4,
-        "name": "Tennis",
-        "aliases": []
-      },
-      {
-        "rank": 5,
-        "name": "Baseball",
-        "aliases": []
-      },
-      {
-        "rank": 6,
-        "name": "Golf",
-        "aliases": []
-      },
-      {
-        "rank": 7,
-        "name": "Boxing",
-        "aliases": []
-      },
-      {
-        "rank": 8,
-        "name": "Volleyball",
-        "aliases": []
-      },
-      {
-        "rank": 9,
-        "name": "Rugby",
-        "aliases": []
-      },
-      {
-        "rank": 10,
-        "name": "Swimming",
-        "aliases": [
-          "swim"
-        ]
-      }
+    "total": 10,
+    "ranks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
     ]
   },
   {
@@ -272,72 +85,18 @@
     "lang": "en",
     "title": "Top 10 most used apps in the world",
     "difficulty": 1,
-    "items": [
-      {
-        "rank": 1,
-        "name": "WhatsApp",
-        "aliases": [
-          "whats app"
-        ]
-      },
-      {
-        "rank": 2,
-        "name": "YouTube",
-        "aliases": [
-          "you tube"
-        ]
-      },
-      {
-        "rank": 3,
-        "name": "Instagram",
-        "aliases": [
-          "insta",
-          "ig"
-        ]
-      },
-      {
-        "rank": 4,
-        "name": "Facebook",
-        "aliases": [
-          "fb"
-        ]
-      },
-      {
-        "rank": 5,
-        "name": "TikTok",
-        "aliases": [
-          "tik tok"
-        ]
-      },
-      {
-        "rank": 6,
-        "name": "Telegram",
-        "aliases": []
-      },
-      {
-        "rank": 7,
-        "name": "Snapchat",
-        "aliases": [
-          "snap"
-        ]
-      },
-      {
-        "rank": 8,
-        "name": "X",
-        "aliases": [
-          "twitter"
-        ]
-      },
-      {
-        "rank": 9,
-        "name": "Spotify",
-        "aliases": []
-      },
-      {
-        "rank": 10,
-        "name": "Netflix",
-        "aliases": []
-      }
+    "total": 10,
+    "ranks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
     ]
   },
   {
@@ -346,63 +105,18 @@
     "lang": "en",
     "title": "Top 10 fastest land animals",
     "difficulty": 4,
-    "items": [
-      {
-        "rank": 1,
-        "name": "Cheetah",
-        "aliases": []
-      },
-      {
-        "rank": 2,
-        "name": "Pronghorn",
-        "aliases": [
-          "pronghorn antelope"
-        ]
-      },
-      {
-        "rank": 3,
-        "name": "Springbok",
-        "aliases": []
-      },
-      {
-        "rank": 4,
-        "name": "Gazelle",
-        "aliases": []
-      },
-      {
-        "rank": 5,
-        "name": "Horse",
-        "aliases": []
-      },
-      {
-        "rank": 6,
-        "name": "Lion",
-        "aliases": []
-      },
-      {
-        "rank": 7,
-        "name": "Wildebeest",
-        "aliases": [
-          "gnu"
-        ]
-      },
-      {
-        "rank": 8,
-        "name": "Hare",
-        "aliases": [
-          "rabbit"
-        ]
-      },
-      {
-        "rank": 9,
-        "name": "Kangaroo",
-        "aliases": []
-      },
-      {
-        "rank": 10,
-        "name": "Ostrich",
-        "aliases": []
-      }
+    "total": 10,
+    "ranks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
     ]
   },
   {
@@ -411,78 +125,18 @@
     "lang": "en",
     "title": "Top 10 most popular fruits",
     "difficulty": 1,
-    "items": [
-      {
-        "rank": 1,
-        "name": "Apple",
-        "aliases": [
-          "apples"
-        ]
-      },
-      {
-        "rank": 2,
-        "name": "Banana",
-        "aliases": [
-          "bananas"
-        ]
-      },
-      {
-        "rank": 3,
-        "name": "Orange",
-        "aliases": [
-          "oranges"
-        ]
-      },
-      {
-        "rank": 4,
-        "name": "Mango",
-        "aliases": [
-          "mangoes",
-          "mangos"
-        ]
-      },
-      {
-        "rank": 5,
-        "name": "Grapes",
-        "aliases": [
-          "grape"
-        ]
-      },
-      {
-        "rank": 6,
-        "name": "Strawberry",
-        "aliases": [
-          "strawberries"
-        ]
-      },
-      {
-        "rank": 7,
-        "name": "Watermelon",
-        "aliases": [
-          "watermelons"
-        ]
-      },
-      {
-        "rank": 8,
-        "name": "Pineapple",
-        "aliases": [
-          "pineapples"
-        ]
-      },
-      {
-        "rank": 9,
-        "name": "Peach",
-        "aliases": [
-          "peaches"
-        ]
-      },
-      {
-        "rank": 10,
-        "name": "Pear",
-        "aliases": [
-          "pears"
-        ]
-      }
+    "total": 10,
+    "ranks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
     ]
   },
   {
@@ -491,62 +145,18 @@
     "lang": "en",
     "title": "Top 10 most visited cities in the world",
     "difficulty": 3,
-    "items": [
-      {
-        "rank": 1,
-        "name": "Bangkok",
-        "aliases": []
-      },
-      {
-        "rank": 2,
-        "name": "Paris",
-        "aliases": []
-      },
-      {
-        "rank": 3,
-        "name": "London",
-        "aliases": []
-      },
-      {
-        "rank": 4,
-        "name": "Dubai",
-        "aliases": []
-      },
-      {
-        "rank": 5,
-        "name": "Singapore",
-        "aliases": []
-      },
-      {
-        "rank": 6,
-        "name": "Kuala Lumpur",
-        "aliases": [
-          "kl"
-        ]
-      },
-      {
-        "rank": 7,
-        "name": "New York",
-        "aliases": [
-          "nyc",
-          "new york city"
-        ]
-      },
-      {
-        "rank": 8,
-        "name": "Istanbul",
-        "aliases": []
-      },
-      {
-        "rank": 9,
-        "name": "Tokyo",
-        "aliases": []
-      },
-      {
-        "rank": 10,
-        "name": "Rome",
-        "aliases": []
-      }
+    "total": 10,
+    "ranks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
     ]
   }
 ]
