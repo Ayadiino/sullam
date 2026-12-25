@@ -547,8 +547,8 @@
         const games = num(st.games);
         const avatars = [
           ['assets/avatars/01-sprout.webp', 0], ['assets/avatars/02-question.webp', 0],
-          ['assets/avatars/03-lightbulb.webp', 3], ['assets/avatars/04-owl.webp', 5],
-          ['assets/avatars/05-fox.webp', 10], ['assets/avatars/06-falcon.webp', 15],
+          ['assets/avatars/03-lightbulb.webp', 3], ['assets/avatars/05-fox.webp', 5],
+          ['assets/avatars/04-owl.webp', 10], ['assets/avatars/06-falcon.webp', 15],
           ['assets/avatars/07-palm.webp', 25], ['assets/avatars/08-wave.webp', 40],
           ['assets/avatars/09-lion.webp', 60], ['assets/avatars/10-ziggurat.webp', 100],
           ['assets/avatars/11-knight.webp', 150], ['assets/avatars/12-king.webp', 250],
