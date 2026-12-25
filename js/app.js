@@ -149,6 +149,7 @@
     dailyWindowId: '',
     dailyDate: '',
     dailyQuestionId: '',
+    dailyClaimId: '',
   };
 
   const saveSeen = () => {
@@ -988,6 +989,7 @@
         date: state.dailyDate || getBaghdadDate(),
         windowId: state.dailyWindowId || getDailyWindow().id,
         questionId: state.dailyQuestionId || (state.question && state.question.id) || '',
+        claimId: state.dailyClaimId || '',
         completedAt: Date.now(),
         score: state.score,
         found: state.found.size,
@@ -1850,7 +1852,26 @@
       return;
     }
     const done = getDailyDone();
+    // Claim the attempt at START (create-only dailyClaims node). Blocks
+    // only on a definitive already-claimed result; while the hardened
+    // RTDB rules are undeployed the claim is permission-denied and Daily
+    // continues as before, with a console warning (see multiplayer.js).
+    let claimId = '';
+    if (!done && window.SullamMultiplayer && window.SullamMultiplayer.claimDailyAttempt) {
+      const claim = await window.SullamMultiplayer.claimDailyAttempt({
+        windowId: getDailyWindow().id,
+        questionId: q.id,
+        lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar',
+      });
+      if (claim && claim.reason === 'already-claimed') {
+        toast('بدأت تحدي هاي الفترة قبل — المحاولة تنحسب من تبدي، انتظر الفترة الجاية');
+        return;
+      }
+      if (claim && claim.ok) claimId = claim.claimId;
+      else console.warn('[sullam] daily claim not enforced yet:', claim && claim.reason);
+    }
     loadQuestion(q, 'daily');
+    state.dailyClaimId = claimId;
     if (done) {
       state.active = false;
       renderLadder(true);

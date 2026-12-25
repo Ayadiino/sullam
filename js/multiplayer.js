@@ -208,6 +208,33 @@
     return cleanName(name, 40).toLowerCase().replace(/[.#$[\]/\s]/g, '');
   }
 
+  // Release a username claim only if this uid owns it.
+  // NOTE: a transaction whose update fn returns undefined for the initial
+  // null placeholder (no cached value) ABORTS before reaching the server,
+  // which is why the old transaction-based release silently never deleted
+  // the claim and the name stayed "taken" after guest sign-out. Read first,
+  // then remove.
+  async function releaseUsernameClaim(key, uid) {
+    if (!key || !uid) return false;
+    const ref = db.ref(`usernames/${key}`);
+    const snap = await ref.once('value');
+    if (snap.val() !== uid) return false;
+    await ref.remove();
+    return true;
+  }
+
+  // Claim a username for this uid. Read first: if we already own it there is
+  // nothing to write (create-only RTDB rules would reject a same-value
+  // rewrite); if someone else owns it, fail without a transaction.
+  async function claimUsername(key, uid) {
+    const ref = db.ref(`usernames/${key}`);
+    const snap = await ref.once('value');
+    if (snap.val() === uid) return true;
+    if (snap.exists()) return false;
+    const claim = await ref.transaction((cur) => (cur === null || cur === uid ? uid : undefined));
+    return claim.committed;
+  }
+
   async function signInGuest() {
     const name = cleanName((($('guest-name') || {}).value || ''), 18);
     const key = usernameKey(name);
@@ -217,18 +244,18 @@
       const existing = await db.ref(`usernames/${key}`).once('value');
       if (existing.exists()) { toast('هذا الـ username مأخوذ — اختر واحد ثاني'); return; }
       const cred = await auth.signInAnonymously();
-      const claim = await db.ref(`usernames/${key}`).transaction((cur) => (cur === null || cur === cred.user.uid ? cred.user.uid : undefined));
-      if (!claim.committed) {
+      const claimed = await claimUsername(key, cred.user.uid);
+      if (!claimed) {
         await auth.signOut();
         toast('هذا الـ username مأخوذ — اختر واحد ثاني');
         return;
       }
       try {
         await cred.user.updateProfile({ displayName: name });
-        await db.ref(`players/${cred.user.uid}`).update({ name, username: name, provider: 'guest' });
+        await db.ref(`players/${cred.user.uid}`).update({ name, username: name, usernameKey: key, provider: 'guest' });
       } catch (e2) {
         // Roll the claim back so a failed profile write cannot squat the name.
-        try { await db.ref(`usernames/${key}`).transaction((cur) => (cur === cred.user.uid ? null : undefined)); } catch (e3) {}
+        try { await releaseUsernameClaim(key, cred.user.uid); } catch (e3) {}
         await auth.signOut().catch(() => {});
         throw e2;
       }
@@ -388,9 +415,18 @@
     const invite = `${location.origin}${location.pathname}?room=${encodeURIComponent(code)}`;
     const qr = $('qr-image');
     if (qr) {
-      qr.onerror = () => { qr.style.display = 'none'; };
-      qr.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(invite)}`;
-      qr.style.display = '';
+      // QR generated locally (js/vendor/qrcode.js): the private invite URL
+      // must never be sent to a third-party QR service.
+      try {
+        const qrObj = window.qrcode(0, 'M');
+        qrObj.addData(invite);
+        qrObj.make();
+        qr.src = qrObj.createDataURL(6, 12);
+        qr.style.display = '';
+      } catch (e) {
+        qr.removeAttribute('src');
+        qr.style.display = 'none';
+      }
     }
     if (window.SullamGame) window.SullamGame.setRoomCode(code);
   }
@@ -445,11 +481,14 @@
       const uid0 = user.uid;
       if (key) {
         try {
-          await Promise.race([
-            db.ref(`usernames/${key}`).transaction((cur) => (cur === uid0 ? null : undefined)),
-            new Promise((r) => setTimeout(r, 1500)),
+          const released = await Promise.race([
+            releaseUsernameClaim(key, uid0),
+            new Promise((r) => setTimeout(() => r(false), 3000)),
           ]);
-        } catch (e) {}
+          if (!released) console.warn('[sullam] guest username claim was not released:', key);
+        } catch (e) {
+          console.warn('[sullam] guest username claim release failed:', e && e.code);
+        }
       }
     }
     await auth.signOut();
@@ -598,7 +637,6 @@
       const sel = $('room-timer-select');
       await db.ref(`rooms/${roomCode}`).update({
         status: 'playing',
-        lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar',
         questionId: qid,
         timerSecs: sel ? Number(sel.value) || 90 : 90,
         startedAt: firebase.database.ServerValue.TIMESTAMP,
@@ -782,7 +820,6 @@
       db.ref(`players/${u.uid}`).update({
         name: cleanName(u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0]), 40) || 'لاعب',
         email: (u.email && u.email.endsWith('@sullam-guest.local')) ? '' : (u.email || ''),
-        username: cleanName(u.displayName || '', 40),
         provider: u.isAnonymous ? 'guest' : ((u.email && u.email.endsWith('@sullam-guest.local')) ? 'guest-pin' : ((u.providerData[0] || {}).providerId || 'email')),
         photo: u.photoURL || '',
         lastSeen: firebase.database.ServerValue.TIMESTAMP,
@@ -951,15 +988,15 @@
             return;
           }
         }
-        const claim = await db.ref(`usernames/${key}`).transaction((cur) => (cur === null || cur === uid0 ? uid0 : undefined));
-        if (!claim.committed) { toast('هذا الاسم مأخوذ، اختر اسم ثاني'); return; }
+        const claimed = await claimUsername(key, uid0);
+        if (!claimed) { toast('هذا الاسم مأخوذ، اختر اسم ثاني'); return; }
         claimedNew = key !== oldKey;
         await user.updateProfile({ displayName: newName });
-        await db.ref(`players/${uid0}`).update(newAvatar ? { name: newName, username: newName, avatar: newAvatar } : { name: newName, username: newName });
+        await db.ref(`players/${uid0}`).update(newAvatar ? { name: newName, username: newName, usernameKey: key, avatar: newAvatar } : { name: newName, username: newName, usernameKey: key });
         // Release the old claim (only if this uid owns it) so renames cannot
         // squat unlimited usernames.
         if (oldKey && oldKey !== key) {
-          try { await db.ref(`usernames/${oldKey}`).transaction((cur) => (cur === uid0 ? null : undefined)); } catch (e2) {}
+          try { await releaseUsernameClaim(oldKey, uid0); } catch (e2) {}
         }
         if (window.SullamGame) window.SullamGame.setPlayerName(newName);
         if (newAvatar) currentAvatar = newAvatar;
@@ -968,7 +1005,7 @@
         renderProfile();
       } catch (e) {
         if (claimedNew) {
-          try { await db.ref(`usernames/${key}`).transaction((cur) => (cur === uid0 ? null : undefined)); } catch (e2) {}
+          try { await releaseUsernameClaim(key, uid0); } catch (e2) {}
         }
         toast('تعذر حفظ التعديلات');
       }
@@ -1097,6 +1134,41 @@
     toast(copied ? 'اننسخ رابط الدعوة' : 'تعذر النسخ — انسخ الرابط يدوياً من شريط العنوان');
   }
 
+  /* ---------- Daily claim-at-start (dailyClaims) ----------
+     Create-only claim written when a Daily attempt STARTS, so abandoning
+     and reloading cannot farm retries. Enforcement activates when the
+     hardened RTDB rules (database.rules.json) are deployed: until then
+     the write is permission-denied and the caller continues with a console
+     warning instead of breaking Daily. Only a definitive already-claimed
+     result (the node exists) blocks play. */
+  async function claimDailyAttempt(info) {
+    if (!user || user.isAnonymous) return { ok: false, reason: 'guest' };
+    const wid = String((info && info.windowId) || '');
+    if (!/^\d{4}-\d{2}-\d{2}-[0-2]$/.test(wid)) return { ok: false, reason: 'window' };
+    const uid0 = user.uid;
+    const payload = {
+      uid: uid0,
+      windowId: wid,
+      questionId: String((info && info.questionId) || '').slice(0, 80),
+      lang: info && info.lang === 'en' ? 'en' : 'ar',
+      startedAt: firebase.database.ServerValue.TIMESTAMP,
+    };
+    const ref = db.ref(`dailyClaims/${wid}/${uid0}`);
+    try {
+      const result = await Promise.race([
+        ref.transaction((cur) => (cur === null ? payload : undefined)),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000)),
+      ]);
+      if (result.committed) return { ok: true, claimId: `${wid}/${uid0}`, enforced: true };
+      const snap = await ref.once('value');
+      if (snap.exists()) return { ok: false, reason: 'already-claimed', claimId: `${wid}/${uid0}` };
+      return { ok: false, reason: 'rules' };
+    } catch (e) {
+      const code = String((e && (e.code || e.message)) || '');
+      return { ok: false, reason: /permission|denied/i.test(code) ? 'rules' : 'network' };
+    }
+  }
+
   /* ---------- Daily Challenge leaderboard (leaderboardChallenge) ----------
      One create-only entry per registered player per 8-hour window, keyed
      by uid, name taken from the profile — no free-text impersonation. */
@@ -1223,7 +1295,7 @@
   const closeProfile = $('btn-close-profile');
   if (closeProfile) closeProfile.addEventListener('click', () => $('profile-drawer').classList.add('hidden'));
 
-  window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, sendEmote, rematch, signIn, recordResult, shareGame, renderGoldenLeaderboard, leaveRoom, submitChallengeResult, fetchChallengeLeaderboard,
+  window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, sendEmote, rematch, signIn, recordResult, shareGame, renderGoldenLeaderboard, leaveRoom, submitChallengeResult, fetchChallengeLeaderboard, claimDailyAttempt,
     isGuest: () => !user || user.isAnonymous,
     saveDailyLock: async (lock) => { if (user) { try { await db.ref(`players/${user.uid}/dailyLock`).set(lock); } catch (e) {} } } };
 })();
