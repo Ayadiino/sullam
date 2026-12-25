@@ -1336,7 +1336,7 @@
   $('btn-join-room').addEventListener('click', () => {
     if (!ensureDataReady()) return;
     const raw = $('input-join-code').value.trim().toUpperCase();
-    const m = raw.match(/ROOM=([A-Z0-9-]+)/) || raw.match(/(SL-?[A-Z0-9]{3})/);
+    const m = raw.match(/ROOM=([A-Z0-9-]+)/) || raw.match(/(SL-?[A-Z0-9]{4})/);
     const code = (m ? m[1] : raw).replace(/[^A-Z0-9]/g, '');
     $('input-join-code').value = code;
     if (window.SullamMultiplayer) window.SullamMultiplayer.joinRoom(code);
@@ -1344,7 +1344,7 @@
 
   $('input-join-code').addEventListener('input', (e) => {
     const v = e.target.value.toUpperCase();
-    if (!v.includes('ROOM=') && !v.includes('HTTP')) e.target.value = v.replace(/[^A-Z0-9-]/g, '').slice(0, 6);
+    if (!v.includes('ROOM=') && !v.includes('HTTP')) e.target.value = v.replace(/[^A-Z0-9-]/g, '').slice(0, 7);
   });
   $('input-join-code').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') $('btn-join-room').click();
@@ -1369,7 +1369,8 @@
     } catch (e) {}
   }
 
-  $('btn-open-fb').addEventListener('click', () => {
+  const fbBtn = $('btn-open-fb');
+  if (fbBtn) fbBtn.addEventListener('click', () => {
     $('input-fb-url').value = getDbBaseUrl();
     $('fb-modal').classList.remove('hidden');
   });

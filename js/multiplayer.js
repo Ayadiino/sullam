@@ -313,7 +313,7 @@
 
   async function joinRoom(codeRaw) {
     if (!requireUser()) return false;
-    const code = String(codeRaw || '').trim().toUpperCase();
+    const code = String(codeRaw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (code.length < 3) {
       toast('اكتب كود غرفة صحيح');
       return false;
