@@ -6,5 +6,5 @@
   // the Worker origin, e.g. 'https://sullam-verifier.<account>.workers.dev'
   // or '/api' style same-origin base if routed through the site Worker.
   // This is a public URL, not a secret.
-  window.SULLAM_VERIFIER_URL = '';
+  window.SULLAM_VERIFIER_URL = 'https://sullam-verifier.mhamadfaruq28.workers.dev';
 })();
