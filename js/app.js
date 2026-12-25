@@ -1340,15 +1340,16 @@
 
   $('btn-join-room').addEventListener('click', () => {
     const raw = $('input-join-code').value.trim().toUpperCase();
-    const m = raw.match(/ROOM=([A-Z0-9-]+)/) || raw.match(/(SL-?[A-Z0-9]{6})/);
-    const code = (m ? m[1] : raw).replace(/[^A-Z0-9]/g, '');
-    $('input-join-code').value = code;
+    const m = raw.match(/ROOM=([A-Z0-9-]+)/) || raw.match(/(SL-?[A-Z0-9]{6})/) || raw.match(/([A-Z0-9]{6})/);
+    let code = (m ? m[1] : raw).replace(/[^A-Z0-9]/g, '');
+    if (!code.startsWith('SL')) code = 'SL' + code;
+    $('input-join-code').value = code.slice(2);
     if (window.SullamMultiplayer) window.SullamMultiplayer.joinRoom(code);
   });
 
   $('input-join-code').addEventListener('input', (e) => {
     const v = e.target.value.toUpperCase();
-    if (!v.includes('ROOM=') && !v.includes('HTTP')) e.target.value = v.replace(/[^A-Z0-9-]/g, '').slice(0, 9);
+    if (!v.includes('ROOM=') && !v.includes('HTTP')) e.target.value = v.replace(/^SL-?/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6);
   });
   $('input-join-code').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') $('btn-join-room').click();
