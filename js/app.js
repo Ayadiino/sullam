@@ -1313,8 +1313,21 @@
   $('btn-regen-code').addEventListener('click', () => {
     if (window.SullamMultiplayer) window.SullamMultiplayer.createRoom();
   });
-  $('btn-copy-code').addEventListener('click', () => copyText(state.roomCode, `تم نسخ الكود: ${state.roomCode}`));
-  $('btn-copy-link').addEventListener('click', () => copyText(getInviteUrl(state.roomCode), 'تم نسخ رابط الدعوة'));
+  function roomReady() {
+    if (!state.roomCode || state.roomCode === 'SL42A') { toast('أنشئ الغرفة أولاً بزر ابدأ الجولة'); return false; }
+    return true;
+  }
+  $('btn-copy-code').addEventListener('click', () => { if (roomReady()) copyText(state.roomCode, `تم نسخ الكود: ${state.roomCode}`); });
+  $('btn-copy-link').addEventListener('click', () => { if (roomReady()) copyText(getInviteUrl(state.roomCode), 'تم نسخ رابط الدعوة'); });
+  $('btn-share-room').addEventListener('click', async () => {
+    if (!roomReady()) return;
+    const url = getInviteUrl(state.roomCode);
+    const text = `تعال نلعب سُلَّم أونلاين! كود الغرفة: ${state.roomCode}`;
+    if (navigator.share) {
+      try { await navigator.share({ title: 'سُلَّم', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    copyText(`${text}\n${url}`, 'تم نسخ الدعوة');
+  });
   $('btn-start-created-room').addEventListener('click', () => {
     if (!ensureDataReady()) return;
     if (window.SullamMultiplayer) window.SullamMultiplayer.startRoom();
@@ -1322,8 +1335,19 @@
 
   $('btn-join-room').addEventListener('click', () => {
     if (!ensureDataReady()) return;
-    const code = $('input-join-code').value.trim().toUpperCase();
+    const raw = $('input-join-code').value.trim().toUpperCase();
+    const m = raw.match(/ROOM=([A-Z0-9-]+)/) || raw.match(/(SL-?[A-Z0-9]{3})/);
+    const code = (m ? m[1] : raw).replace(/[^A-Z0-9]/g, '');
+    $('input-join-code').value = code;
     if (window.SullamMultiplayer) window.SullamMultiplayer.joinRoom(code);
+  });
+
+  $('input-join-code').addEventListener('input', (e) => {
+    const v = e.target.value.toUpperCase();
+    if (!v.includes('ROOM=') && !v.includes('HTTP')) e.target.value = v.replace(/[^A-Z0-9-]/g, '').slice(0, 6);
+  });
+  $('input-join-code').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('btn-join-room').click();
   });
 
   $('btn-random-world').addEventListener('click', () => {

@@ -298,10 +298,10 @@
       });
       ref.child(`players/${user.uid}`).onDisconnect().remove();
       listenRoom(code);
-      $('room-code-display').textContent = code;
+      $('room-code-display').textContent = code.replace(/^(SL)(.+)$/, '$1-$2');
       const invite = `${location.origin}${location.pathname}?room=${encodeURIComponent(code)}`;
       const qr = $('qr-image');
-      qr.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(invite)}`;
+      qr.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(invite)}`;
       qr.style.display = '';
       if (window.SullamGame) window.SullamGame.setRoomCode(code);
       toast(`انشئت الغرفة ${code} — شارك الكود ويا أصدقائك`);
@@ -332,7 +332,7 @@
     await ref.child(`players/${user.uid}`).set(playerNode());
     ref.child(`players/${user.uid}`).onDisconnect().remove();
     listenRoom(code);
-    $('room-code-display').textContent = code;
+    $('room-code-display').textContent = code.replace(/^(SL)(.+)$/, '$1-$2');
     if (window.SullamGame) window.SullamGame.setRoomCode(code);
     toast(`انضممت للغرفة ${code}`);
     return true;
