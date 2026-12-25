@@ -4,3 +4,8 @@ database.rules.json
 tailwind.config.js
 docs/
 css/tailwind-input.css
+worker/
+scripts/
+.dev.vars
+worker/.dev.vars
+worker/.wrangler/

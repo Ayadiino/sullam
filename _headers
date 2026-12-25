@@ -17,12 +17,16 @@
 #   profile photos come from *.googleusercontent.com. No third-party QR
 #   service is used anymore.
 # - connect-src covers RTDB (https + wss), Identity Toolkit and Secure
-#   Token (email/Google auth + admin token refresh).
+#   Token, plus the EXACT answer-verifier Worker origin below
+#   (sullam-verifier, separate Worker by decision — Phase 1 isolation;
+#   same-worker /api/* migration documented in docs/SERVER_VERIFIER.md).
+#   If the verifier is deployed under a different account/subdomain,
+#   update this origin and js/verifier-config.js together.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com 'sha256-WXmQxBTowUhGRZq0FLckPNINn1GngUvRUGwZDY8/PiY='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://*.firebasedatabase.app wss://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src https://sullam-c9522.firebaseapp.com https://accounts.google.com https://apis.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com 'sha256-WXmQxBTowUhGRZq0FLckPNINn1GngUvRUGwZDY8/PiY='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://sullam-verifier.mhamadfaruq28.workers.dev https://*.firebasedatabase.app wss://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src https://sullam-c9522.firebaseapp.com https://accounts.google.com https://apis.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   Cross-Origin-Opener-Policy: same-origin-allow-popups
