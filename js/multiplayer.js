@@ -22,8 +22,8 @@
   };
 
   const AVATARS = [
-    ['assets/avatars/hero-01-baby.webp', 0, 'الطفل'], ['assets/avatars/hero-02-student.webp', 1, 'التلميذ'],
-    ['assets/avatars/hero-03-idea.webp', 4, 'الفكرة'], ['assets/avatars/hero-04-explorer.webp', 9, 'المستكشف'],
+    ['assets/avatars/hero-01-baby.webp', 0, 'الطفل'], ['assets/avatars/hero-02-student.webp', 3, 'التلميذ'],
+    ['assets/avatars/hero-03-idea.webp', 5, 'الفكرة'], ['assets/avatars/hero-04-explorer.webp', 9, 'المستكشف'],
     ['assets/avatars/hero-05-champion.webp', 23, 'البطل'], ['assets/avatars/hero-06-knight.webp', 45, 'الفارس'],
     ['assets/avatars/hero-07-wizard.webp', 80, 'الساحر'], ['assets/avatars/hero-08-king.webp', 130, 'الملك الذهبي'],
   ];
@@ -496,8 +496,8 @@
         await ref.set({ name: name2, score: (prev.score || 0) + Math.max(0, Math.round(score) || 0), games: (prev.games || 0) + 1, at: firebase.database.ServerValue.TIMESTAMP });
       }
       await base.update(update);
-      const prevPoints = Math.floor(num(st.totalFound) / 10);
-      const newPoints = Math.floor(num(update.totalFound) / 10);
+      const prevPoints = num(st.totalFound) / 10;
+      const newPoints = num(update.totalFound) / 10;
       const newly = AVATARS.filter(([, need]) => need > prevPoints && need <= newPoints);
       if (newly.length) {
         const [src, , name] = newly[newly.length - 1];
@@ -598,14 +598,14 @@
       const picker = $('avatar-picker');
       if (picker) {
         const found = num(st.totalFound);
-        const games = Math.floor(found / 10);
+        const games = found / 10;
         const avatars = AVATARS;
         picker.innerHTML = '';
         const hint = $('avatar-hint');
         const nextAv = avatars.find(([, need]) => games < need);
         if (hint) hint.textContent = nextAv
-          ? `نقاطك: ${games} نقطة (${found} إجابة صحيحة) — الأفاتار الجاي ينفتح بـ ${nextAv[1]} نقطة`
-          : `نقاطك: ${games} نقطة (${found} إجابة صحيحة) — فتحت كل الأفاتارات`;
+          ? `نقاطك: ${Number(games.toFixed(1))} نقطة (${found} إجابة صحيحة) — الأفاتار الجاي ينفتح بـ ${nextAv[1]} نقطة`
+          : `نقاطك: ${Number(games.toFixed(1))} نقطة (${found} إجابة صحيحة) — فتحت كل الأفاتارات`;
         const bar = $('avatar-progress');
         if (bar) {
           if (nextAv) {
@@ -642,7 +642,7 @@
           }
           b.title = unlocked ? '' : `${need} نقطة`;
           b.addEventListener('click', () => {
-            if (!unlocked) { toast(`ينفتح بعد ${need} نقطة — عندك ${games} نقطة`); return; }
+            if (!unlocked) { toast(`ينفتح بعد ${need} نقطة — عندك ${Number(games.toFixed(1))} نقطة`); return; }
             window.__sullamAvatar = src;
             picker.querySelectorAll('button').forEach((x) => { x.style.outline = x.dataset.avatar === src ? '3px solid var(--accent-2)' : ''; });
             const circle = $('profile-avatar-circle');
