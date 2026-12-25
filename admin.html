@@ -564,20 +564,47 @@
         return 'new';
       }
 
-      function normalizeMap(raw) {
+      // RTDB can return arrays as objects ({"0":...,"1":...}); normalise
+      // nested items/aliases/validPool so the editor never blanks them.
+      function toArray(v) {
+        if (Array.isArray(v)) return v;
+        if (v && typeof v === 'object') {
+          return Object.keys(v)
+            .sort((a, b) => (Number(a) || 0) - (Number(b) || 0))
+            .map((k) => v[k]);
+        }
+        return [];
+      }
+      function toStringArray(v) {
+        if (typeof v === 'string') return splitCsv(v);
+        return toArray(v).map((x) => String(x == null ? '' : x).trim()).filter(Boolean);
+      }
+      function normalizeQuestionRecord(q) {
+        if (!q || typeof q !== 'object') return q;
+        const items = toArray(q.items).map((it) => {
+          if (typeof it === 'string') return { name: it, aliases: [], fact: '' };
+          if (!it || typeof it !== 'object') return { name: '', aliases: [], fact: '' };
+          return { ...it, aliases: toStringArray(it.aliases) };
+        });
+        return { ...q, items, validPool: toStringArray(q.validPool) };
+      }
+
+      function normalizeMap(raw, isQuestion) {
         const out = {};
         if (!raw) return out;
         if (Array.isArray(raw)) {
           raw.forEach((v, i) => {
             if (v && typeof v === 'object') {
               const key = String(v.id || `item_${i + 1}`);
-              out[key] = { ...v, id: key };
+              const rec = isQuestion ? normalizeQuestionRecord(v) : v;
+              out[key] = { ...rec, id: key };
             }
           });
         } else if (typeof raw === 'object') {
           Object.entries(raw).forEach(([k, v]) => {
             if (v && typeof v === 'object') {
-              out[k] = { ...v, id: k };
+              const rec = isQuestion ? normalizeQuestionRecord(v) : v;
+              out[k] = { ...rec, id: k };
             }
           });
         }
@@ -744,8 +771,8 @@
             dbRequest('daily', 'GET'),
           ]);
           state.categories = normalizeMap(cats);
-          state.questions = normalizeMap(qs);
-          state.daily = normalizeMap(daily);
+          state.questions = normalizeMap(qs, true);
+          state.daily = normalizeMap(daily, true);
 
           try {
             const sugg = await dbRequest('suggestions', 'GET');
@@ -970,6 +997,7 @@
         }
         container.innerHTML = cats.map((c) => {
           const count = Object.values(state.questions).filter((q) => q.category === c.id).length;
+          const dailyCount = Object.values(state.daily).filter((q) => q.category === c.id).length;
           return `
             <div class="sketch-card p-4 flex items-center justify-between gap-3">
               <div class="flex items-center gap-3 min-w-0">
@@ -978,7 +1006,7 @@
                 </div>
                 <div class="min-w-0">
                   <div class="font-bold text-sm truncate">${escapeHtml(c.name)}</div>
-                  <div class="text-[11px] text-[var(--ink-muted)]"><span class="font-mono">${escapeHtml(c.id)}</span> • ${count} سؤال</div>
+                  <div class="text-[11px] text-[var(--ink-muted)]"><span class="font-mono">${escapeHtml(c.id)}</span> • ${count} سؤال • ${dailyCount} يومي</div>
                 </div>
               </div>
               <div class="flex gap-1.5 shrink-0">
@@ -1101,7 +1129,7 @@
         for (let i = 0; i < 10; i++) {
           const it = items[i] || {};
           const pts = i === 0 ? '+30' : i === 1 ? '+20' : '+10';
-          const aliasesStr = Array.isArray(it.aliases) ? it.aliases.join(', ') : (it.aliases || '');
+          const aliasesStr = toStringArray(it.aliases).join(', ');
           const row = document.createElement('div');
           row.className = 'grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 rounded-lg bg-[var(--bg-soft)]/70 border border-[var(--border)]/30';
           row.innerHTML = `
@@ -1143,7 +1171,16 @@
         $('mq-type').disabled = Boolean(state.editingQuestion);
         syncMqTypeUI();
 
-        $('mq-cat').value = (existingQ && existingQ.category && state.categories[existingQ.category])
+        // Preserve an orphaned category instead of silently recategorising.
+        [...$('mq-cat').options].forEach((o) => { if (o.dataset.temp) o.remove(); });
+        if (existingQ && existingQ.category && !state.categories[existingQ.category]) {
+          const opt = document.createElement('option');
+          opt.value = existingQ.category;
+          opt.textContent = `${existingQ.category} (قسم محذوف)`;
+          opt.dataset.temp = '1';
+          $('mq-cat').appendChild(opt);
+        }
+        $('mq-cat').value = (existingQ && existingQ.category)
           ? existingQ.category
           : ($('mq-cat').options[0] ? $('mq-cat').options[0].value : 'gen');
 
@@ -1152,11 +1189,11 @@
         $('mq-title').value = existingQ ? (existingQ.title || '') : '';
         $('mq-lang').value = existingQ ? (existingQ.lang === 'en' || existingQ.lang === 'ar' ? existingQ.lang : (/[\u0600-\u06FF]/.test(existingQ.title || '') ? 'ar' : 'en')) : 'ar';
         $('mq-date').value = existingQ ? (existingQ.date || '') : '';
-        $('mq-pool').value = existingQ && Array.isArray(existingQ.validPool) ? existingQ.validPool.join(', ') : '';
+        $('mq-pool').value = existingQ ? toStringArray(existingQ.validPool).join(', ') : '';
         $('paste-box').classList.add('hidden');
         $('paste-textarea').value = '';
 
-        buildItemRows(existingQ && Array.isArray(existingQ.items) ? existingQ.items : []);
+        buildItemRows(existingQ ? toArray(existingQ.items).map((it) => (typeof it === 'string' ? { name: it } : it)) : []);
         $('modal-question').classList.remove('hidden');
       }
 
@@ -1197,6 +1234,8 @@
         const title = $('mq-title').value.trim();
         if (!title) { toast('اكتب عنوان السؤال'); return; }
 
+        const original = state.editingQuestion ? (state[target][id] || {}) : {};
+        const originalItems = toArray(original.items);
         const items = [];
         for (let i = 0; i < 10; i++) {
           const name = document.querySelector(`[data-row="${i}"][data-field="name"]`).value.trim();
@@ -1206,10 +1245,14 @@
             toast(`املأ الإجابة رقم #${i + 1}`);
             return;
           }
-          items.push({ rank: i + 1, name, aliases, fact });
+          const origItem = (originalItems[i] && typeof originalItems[i] === 'object') ? originalItems[i] : {};
+          items.push({ ...origItem, rank: i + 1, name, aliases, fact });
         }
 
+        // Spread the original first so unknown fields (difficulty, source,
+        // future fields) survive an edit instead of being deleted by PUT.
         const payload = {
+          ...original,
           id,
           category: $('mq-cat').value || 'gen',
           lang: $('mq-lang').value || 'ar',
@@ -1219,6 +1262,8 @@
         };
         if (target === 'daily' && $('mq-date').value) {
           payload.date = $('mq-date').value;
+        } else {
+          delete payload.date;
         }
 
         const titleIsAr = /[\u0600-\u06FF]/.test(title);
@@ -1266,18 +1311,32 @@
       /* -------------------------------------------------------------------
          CATEGORY MODAL
          ------------------------------------------------------------------- */
+      function ensureSelectValue(sel, value, label) {
+        [...sel.options].forEach((o) => { if (o.dataset.temp) o.remove(); });
+        if (!value) { sel.selectedIndex = 0; return; }
+        const match = [...sel.options].find((o) => o.value === value);
+        if (match) { sel.value = match.value; return; }
+        const opt = document.createElement('option');
+        opt.value = value;
+        opt.textContent = label;
+        opt.dataset.temp = '1';
+        sel.appendChild(opt);
+        sel.value = value;
+      }
+
       function openCategoryModal(existing = null) {
         state.editingCatId = existing ? existing.id : null;
         $('mc-heading').textContent = existing ? 'تعديل القسم' : 'إضافة قسم جديد';
         $('mc-name').value = existing ? existing.name : '';
         $('mc-id').value = existing ? existing.id : '';
         $('mc-id').disabled = Boolean(existing);
-        $('mc-color').value = (existing && existing.color) || 'var(--accent-2)';
-        $('mc-order').value = (existing && existing.order) || (Object.keys(state.categories).length + 1);
-        if (existing && existing.icon) {
-          const match = [...$('mc-icon-preset').options].find((o) => o.value === existing.icon);
-          if (match) $('mc-icon-preset').value = match.value;
-        }
+        // Custom icon/colour (e.g. seeded SVGs) round-trip via a temp option
+        // instead of being replaced by a preset on save.
+        ensureSelectValue($('mc-color'), existing ? existing.color : 'var(--accent-2)', 'اللون الحالي');
+        $('mc-order').value = (existing && typeof existing.order === 'number')
+          ? existing.order
+          : (Object.keys(state.categories).length + 1);
+        ensureSelectValue($('mc-icon-preset'), existing ? existing.icon : '', 'الأيقونة الحالية');
         $('modal-cat').classList.remove('hidden');
       }
 
@@ -1288,11 +1347,16 @@
         const name = $('mc-name').value.trim();
         if (!name) return;
         const id = state.editingCatId || safeKey($('mc-id').value, 'cat');
+        if (!state.editingCatId && state.categories[id]) {
+          if (!confirm(`يوجد قسم بنفس المعرّف «${id}»: ${state.categories[id].name || ''}. الحفظ راح يستبدله. متأكد؟`)) return;
+        }
+        const originalCat = state.editingCatId ? (state.categories[id] || {}) : {};
         const payload = {
+          ...originalCat,
           id,
           name,
-          color: $('mc-color').value,
-          icon: $('mc-icon-preset').value,
+          color: $('mc-color').value || originalCat.color || 'var(--accent-2)',
+          icon: $('mc-icon-preset').value || originalCat.icon || '',
           order: Number($('mc-order').value) || 99,
         };
         try {
@@ -1387,9 +1451,10 @@
           const id = delCat.dataset.delCat;
           const c = state.categories[id];
           const used = Object.values(state.questions).filter((q) => q.category === id).length;
+          const usedDaily = Object.values(state.daily).filter((q) => q.category === id).length;
           if (!c) return;
-          const msg = used > 0
-            ? `تنبيه: القسم "${c.name}" مرتبط بـ ${used} سؤال! متأكد تريد حذفه؟`
+          const msg = (used + usedDaily) > 0
+            ? `تنبيه: القسم "${c.name}" مرتبط بـ ${used} سؤال و ${usedDaily} سؤال يومي! حذف القسم يخلي هاي الأسئلة بدون قسم. متأكد تريد حذفه؟`
             : `متأكد تريد حذف القسم "${c.name}"؟`;
           if (!confirm(msg)) return;
           try {
@@ -1453,66 +1518,7 @@
       /* -------------------------------------------------------------------
          SEED / IMPORT FROM ./data/*.json & EXPORT BACKUP
          ------------------------------------------------------------------- */
-      async function importFromLocalData(overwrite = false) {
-        try {
-          const [catRes, qRes, dRes, enRes] = await Promise.all([
-            fetch('./data/categories.json', { cache: 'no-store' }),
-            fetch('./data/questions.json', { cache: 'no-store' }),
-            fetch('./data/daily.json', { cache: 'no-store' }),
-            fetch('./data/questions-en.json', { cache: 'no-store' }).catch(() => null),
-          ]);
-          if (!catRes.ok || !qRes.ok || !dRes.ok) {
-            throw new Error('تعذر قراءة ملفات data/ (تأكد إنك فاتح الصفحة من رابط الموقع)');
-          }
-          const [catsArr, qsArr, dailyArr] = await Promise.all([catRes.json(), qRes.json(), dRes.json()]);
-          if (enRes && enRes.ok) { try { const enArr = await enRes.json(); if (Array.isArray(enArr)) qsArr.push(...enArr); } catch (e) {} }
-
-          const catPatch = {};
-          catsArr.forEach((c, idx) => {
-            if (!c || !c.id) return;
-            if (overwrite || !state.categories[c.id]) {
-              catPatch[c.id] = { ...c, order: typeof c.order === 'number' ? c.order : idx + 1 };
-            }
-          });
-
-          const qPatch = {};
-          qsArr.forEach((q) => {
-            if (!q || !q.id) return;
-            if (overwrite || !state.questions[q.id]) qPatch[q.id] = q;
-          });
-
-          const dPatch = {};
-          dailyArr.forEach((d) => {
-            if (!d || !d.id) return;
-            if (overwrite || !state.daily[d.id]) dPatch[d.id] = d;
-          });
-
-          const ops = [];
-          if (Object.keys(catPatch).length) ops.push(dbRequest('categories', 'PATCH', catPatch));
-          if (Object.keys(qPatch).length) ops.push(dbRequest('questions', 'PATCH', qPatch));
-          if (Object.keys(dPatch).length) ops.push(dbRequest('daily', 'PATCH', dPatch));
-
-          if (!ops.length) {
-            toast('كل أسئلة data/ موجودة مسبقاً في Firebase ✓');
-            return;
-          }
-          await Promise.all(ops);
-          toast(`تم الاستيراد: ${Object.keys(catPatch).length} قسم، ${Object.keys(qPatch).length} سؤال، ${Object.keys(dPatch).length} يومي`);
-          await refreshAll();
-        } catch (err) {
-          handleDbError(err);
-        }
-      }
-
-      $('btn-seed-now').addEventListener('click', () => importFromLocalData(false));
-      $('btn-import-merge').addEventListener('click', () => importFromLocalData(false));
-      $('btn-import-overwrite').addEventListener('click', () => {
-        if (confirm('تحذير: راح يستبدل أي سؤال يحمل نفس الكود بنسخته الأصلية داخل data/. متأكد؟')) {
-          importFromLocalData(true);
-        }
-      });
-
-      $('btn-export-json').addEventListener('click', () => {
+      function downloadBackup() {
         const snapshot = {
           exportedAt: new Date().toISOString(),
           categories: state.categories,
@@ -1526,6 +1532,136 @@
         a.download = `sullam-backup-${getBaghdadDate()}.json`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      }
+
+      let importing = false;
+      async function importFromLocalData(overwrite = false) {
+        if (importing) return;
+        importing = true;
+        const importBtns = ['btn-seed-now', 'btn-import-merge', 'btn-import-overwrite']
+          .map((id) => $(id)).filter(Boolean);
+        importBtns.forEach((b) => { b.disabled = true; });
+        try {
+          await refreshAll(); // fresh state so merge checks are not stale
+          const [catRes, qRes, dRes, enRes] = await Promise.all([
+            fetch('./data/categories.json', { cache: 'no-store' }),
+            fetch('./data/questions.json', { cache: 'no-store' }),
+            fetch('./data/daily.json', { cache: 'no-store' }),
+            fetch('./data/questions-en.json', { cache: 'no-store' }).catch(() => null),
+          ]);
+          if (!catRes.ok || !qRes.ok || !dRes.ok) {
+            throw new Error('تعذر قراءة ملفات data/ (تأكد إنك فاتح الصفحة من رابط الموقع)');
+          }
+          const [catsArr, qsArr, dailyArr] = await Promise.all([catRes.json(), qRes.json(), dRes.json()]);
+          let enWarning = '';
+          if (enRes && enRes.ok) {
+            try {
+              const enArr = await enRes.json();
+              if (Array.isArray(enArr)) qsArr.push(...enArr);
+              else enWarning = 'ملف الأسئلة الإنجليزية مو قائمة — تم تجاهله.';
+            } catch (e) { enWarning = 'تعذر قراءة الأسئلة الإنجليزية — تم تجاهلها.'; }
+          } else {
+            enWarning = 'تعذر تحميل الأسئلة الإنجليزية — تم تجاهلها.';
+          }
+
+          // Validate everything before any write: safe IDs, no duplicates
+          // (including Arabic/English collisions), basic record shape.
+          const problems = [];
+          const validateSet = (arr, label, needTitle) => {
+            if (!Array.isArray(arr)) { problems.push(`${label}: الملف مو قائمة`); return; }
+            const seen = new Set();
+            arr.forEach((rec, idx) => {
+              if (!rec || typeof rec !== 'object' || Array.isArray(rec)) {
+                problems.push(`${label} #${idx + 1}: سجل غير صالح`);
+                return;
+              }
+              const id = rec.id;
+              if (typeof id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(id)
+                  || ['__proto__', 'constructor', 'prototype'].includes(id)) {
+                problems.push(`${label} #${idx + 1}: معرّف غير صالح «${String(id)}»`);
+                return;
+              }
+              if (seen.has(id)) problems.push(`${label}: معرّف مكرر «${id}»`);
+              seen.add(id);
+              if (needTitle && (typeof rec.title !== 'string' || !rec.title.trim())) {
+                problems.push(`${label} «${id}»: بدون عنوان`);
+              }
+              if (needTitle && rec.items !== undefined
+                  && !Array.isArray(rec.items) && typeof rec.items !== 'object') {
+                problems.push(`${label} «${id}»: items غير صالحة`);
+              }
+            });
+          };
+          validateSet(catsArr, 'الأقسام', false);
+          validateSet(qsArr, 'الأسئلة', true);
+          validateSet(dailyArr, 'اليومي', true);
+          if (problems.length) {
+            toast(`تم إيقاف الاستيراد، ما انكتب شي: ${problems.slice(0, 3).join('؛ ')}${problems.length > 3 ? ` (+${problems.length - 3})` : ''}`);
+            return;
+          }
+
+          const catPatch = {};
+          catsArr.forEach((c, idx) => {
+            if (overwrite || !state.categories[c.id]) {
+              catPatch[c.id] = { ...c, order: typeof c.order === 'number' ? c.order : idx + 1 };
+            }
+          });
+          const qPatch = {};
+          qsArr.forEach((q) => {
+            if (overwrite || !state.questions[q.id]) qPatch[q.id] = q;
+          });
+          const dPatch = {};
+          dailyArr.forEach((d) => {
+            if (overwrite || !state.daily[d.id]) dPatch[d.id] = d;
+          });
+
+          const jobs = [];
+          if (Object.keys(catPatch).length) jobs.push(['الأقسام', 'categories', catPatch]);
+          if (Object.keys(qPatch).length) jobs.push(['الأسئلة', 'questions', qPatch]);
+          if (Object.keys(dPatch).length) jobs.push(['اليومي', 'daily', dPatch]);
+
+          if (!jobs.length) {
+            toast('كل أسئلة data/ موجودة مسبقاً في Firebase ✓');
+            return;
+          }
+
+          // Automatic backup of current DB state before writing anything.
+          downloadBackup();
+          if (enWarning) toast(enWarning);
+
+          // Sequential writes with per-collection reporting: a partial
+          // failure names exactly what succeeded and what did not.
+          const doneLabels = [];
+          for (const [label, path, patch] of jobs) {
+            try {
+              await dbRequest(path, 'PATCH', patch);
+              doneLabels.push(`${label} (${Object.keys(patch).length})`);
+            } catch (err) {
+              toast(`فشل استيراد ${label}. اللي نجح قبلها: ${doneLabels.join('، ') || 'لا شي'}. راجع النسخة الاحتياطية اللي نزلت.`);
+              await refreshAll().catch(() => {});
+              return;
+            }
+          }
+          toast(`تم الاستيراد: ${doneLabels.join('، ')} — ونزلت نسخة احتياطية قبل الاستيراد`);
+          await refreshAll();
+        } catch (err) {
+          handleDbError(err);
+        } finally {
+          importing = false;
+          importBtns.forEach((b) => { b.disabled = false; });
+        }
+      }
+
+      $('btn-seed-now').addEventListener('click', () => importFromLocalData(false));
+      $('btn-import-merge').addEventListener('click', () => importFromLocalData(false));
+      $('btn-import-overwrite').addEventListener('click', () => {
+        if (confirm('تحذير: راح يستبدل أي سؤال يحمل نفس الكود بنسخته الأصلية داخل data/. متأكد؟')) {
+          importFromLocalData(true);
+        }
+      });
+
+      $('btn-export-json').addEventListener('click', () => {
+        downloadBackup();
         toast('تم تحميل النسخة الاحتياطية');
       });
 
