@@ -165,6 +165,13 @@
         if (v !== node.nodeValue) node.nodeValue = v;
       }
     }
+    const rulesList = document.querySelector('#modal-rules ul');
+    if (rulesList) {
+      if (!rulesList.dataset.arHtml) rulesList.dataset.arHtml = rulesList.innerHTML;
+      rulesList.innerHTML = lang === 'en'
+        ? '<li><strong>Points:</strong> 1st (+30), 2nd (+20), places 3-10 (+10).</li><li><strong>Gibberish word:</strong> yellow warning, <strong>no attempt lost</strong>.</li><li><strong>Real word outside the 10:</strong> one of 5 attempts is lost.</li><li><strong>Hint:</strong> reveals a letter and info for <strong>-50 points</strong>.</li><li><strong>Golden Minute:</strong> questions in 60 seconds; finishing early earns <strong>+2 per second left</strong>.</li>'
+        : rulesList.dataset.arHtml;
+    }
     document.querySelectorAll('input[placeholder]').forEach((input) => {
       if (!input.dataset.arPlaceholder) input.dataset.arPlaceholder = input.placeholder;
       const ar = input.dataset.arPlaceholder;
