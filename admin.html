@@ -103,7 +103,7 @@
             <line x1="22" y1="3" x2="22" y2="8.5" stroke="var(--accent)" stroke-width="2" />
           </svg>
         </span>
-        <div>
+        <div class="min-w-0 flex-1">
           <div class="font-hand text-lg sm:text-2xl font-bold leading-tight truncate">لوحة تحكم «سُلَّم»</div>
           <div class="text-[11px] text-[var(--ink-muted)] leading-tight truncate" dir="ltr" id="header-user-email">تسجيل دخول المدير</div>
         </div>
@@ -1535,19 +1535,20 @@
         box.innerHTML = '<p class="text-sm">جارٍ التحميل…</p>';
         try {
           const players = await dbRequest('players') || {};
-          const entries = Object.entries(players);
+          const entries = Object.entries(players && typeof players==='object' ? players : {});
           if (!entries.length) {
             box.innerHTML = '<p class="text-sm text-[var(--ink-muted)]">لا يوجد لاعبون مسجلون بعد.</p>';
             return;
           }
           box.innerHTML = '';
-          entries.forEach(([uid, pl]) => {
-            const st = pl.stats || {};
+          entries.forEach(([uid, rawPl]) => {
+            const pl = rawPl && typeof rawPl==='object' ? rawPl : {};
+            const st = pl.stats && typeof pl.stats==='object' ? pl.stats : {};
             const card = document.createElement('div');
             card.className = 'sketch-soft p-4';
             card.innerHTML = `
               <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <div>
+                <div class="min-w-0">
                   <strong>${escapeHtml(pl.name || 'لاعب')}</strong>
                   ${pl.banned ? '<span class="text-xs font-bold text-[var(--accent)]">محظور</span>' : ''}
                   <div class="text-xs text-[var(--ink-muted)]" dir="ltr">${escapeHtml(pl.email || 'حساب ضيف')}</div>

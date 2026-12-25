@@ -255,10 +255,10 @@
       <div id="pane-create" class="sketch-card p-6 max-w-xl mx-auto text-center">
         <div class="washi-tape"></div>
         <p class="text-xs text-[var(--ink-muted)] mb-3">أرسل الكود أو امسح الباركود للدخول مع أصدقائك.</p>
-        <img id="qr-image" class="qr-img mb-4" alt="باركود الغرفة" src="" />
+        <img id="qr-image" class="qr-img mb-4" alt="باركود الغرفة" style="display:none" />
         <div class="inline-flex flex-wrap justify-center items-center gap-2 sm:gap-3 sketch-soft px-4 sm:px-5 py-2 mb-4 max-w-full">
           <span class="text-xs text-[var(--ink-muted)]">كود الغرفة:</span>
-          <span id="room-code-display" class="font-mono text-2xl font-extrabold tracking-widest text-[var(--accent-2)]">SL42A</span>
+          <span id="room-code-display" class="font-mono text-2xl font-extrabold tracking-widest text-[var(--accent-2)]">------</span>
         </div>
         <div class="flex flex-wrap justify-center gap-2 mb-5">
           <button id="btn-copy-code" class="sketch-btn btn-paper px-3.5 py-1.5 text-xs">نسخ الكود</button>
@@ -421,7 +421,7 @@
 
   <!-- MODAL: RULES -->
   <div id="modal-rules" class="hidden fixed inset-0 z-[80] bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4">
-    <div class="sketch-card max-w-md w-full p-6">
+    <div class="sketch-card max-w-md w-full p-6 max-h-[calc(100dvh-2rem)] overflow-y-auto">
       <div class="flex items-center justify-between mb-3">
         <h2 class="font-hand text-2xl font-bold">قوانين «سُلَّم»</h2>
         <button data-close="modal-rules" class="text-lg font-bold px-2">✕</button>
@@ -430,8 +430,10 @@
         <li><strong>النقاط:</strong> الأول (+30)، الثاني (+20)، المراكز 3 إلى 10 (+10).</li>
         <li><strong>كلمة غير مفهومة / عشوائية:</strong> يظهر تنبيه أصفر <strong>ولا تُخصم محاولة</strong>.</li>
         <li><strong>كلمة حقيقية خارج الـ 10:</strong> تنخصم محاولة واحدة من الـ 5.</li>
-        <li><strong>التلميح:</strong> يكشف حرفاً ومعلومة مقابل <strong>-50 نقطة</strong>.</li>
-        <li><strong>الدقيقة الذهبية:</strong> سؤال واحد خلال 60 ثانية؛ عند إكمال العشرة قبل نهاية الوقت تربح <strong>+2 نقطة عن كل ثانية متبقية</strong>.</li>
+        <li><strong>التلميح:</strong> يكشف حرفاً ومعلومة إن وجدت مقابل <strong>-50 نقطة</strong>، بحد أقصى 3 بالجولة وواحد بالأونلاين.</li>
+        <li><strong>الدقيقة الذهبية:</strong> أسئلة متتالية خلال 60 ثانية، الخطأ ما يخصم وقت، والصعوبة تزيد كل 10 إجابات صحيحة.</li>
+        <li><strong>تحدي اليوم:</strong> للمسجلين فقط، نفس السؤال لكل اللاعبين بنفس اللغة، ويتجدد كل 8 ساعات بتوقيت بغداد.</li>
+        <li><strong>الغرف:</strong> الخاصة للأصدقاء بالكود ونقاطها تبقى داخل الغرفة، والعامة من 3 إلى 6 لاعبين ونقاطها تنحسب طبيعي. كشف الإجابات بس من الكل يخلصون.</li>
       </ul>
     </div>
   </div>
