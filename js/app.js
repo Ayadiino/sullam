@@ -914,7 +914,7 @@
     showScreen('screen-play');
 
     if (mode === 'room') {
-      $('active-room-code').textContent = state.roomCode;
+      $('active-room-code').textContent = String(state.roomCode).replace(/^(SL)(.+)$/, '$1-$2');
       $('btn-new-q').textContent = 'ريماتش';
       renderRoomBoard();
       startRivals();
@@ -2007,7 +2007,8 @@
     async randomQuestionId() {
       if (!QUESTION_BANK.length) await ensureDataReady();
       if (!QUESTION_BANK.length) return null;
-      return QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)].id;
+      const pool = byLang(QUESTION_BANK);
+      return pool[Math.floor(Math.random() * pool.length)].id;
     },
     showLobby() { showScreen('screen-friends'); switchFriendsTab('create'); },
     showEmote(name, emoji) { toast(`${emoji} ${name}`); },
