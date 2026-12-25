@@ -68,6 +68,7 @@
     return {
       id: String(raw.id || fallbackKey || '').trim(),
       category: String(raw.category || 'gen').trim(),
+      lang: raw.lang === 'en' ? 'en' : 'ar',
       title: String(raw.title).trim(),
       date: raw.date ? String(raw.date).trim() : '',
       items,
@@ -1369,13 +1370,13 @@
   function handleInviteLinkFromUrl() {
     try {
       const params = new URLSearchParams(window.location.search);
-      const room = (params.get('room') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      const room = (params.get('room') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
       if (room.length >= 3) {
         $('input-player-name').value = state.playerName;
-        $('input-join-code').value = room;
+        $('input-join-code').value = room.replace(/^SL/, '');
         showScreen('screen-friends');
         switchFriendsTab('join');
-        toast(`تم تجهيز كود الغرفة: ${room}`);
+        toast(`تم تجهيز كود الغرفة: ${room.replace(/^(SL)(.+)$/, '$1-$2')}`);
       }
     } catch (e) {}
   }
@@ -1986,9 +1987,10 @@
     },
     showLobby() { showScreen('screen-friends'); switchFriendsTab('create'); },
     showEmote(name, emoji) { toast(`${emoji} ${name}`); },
-    loadRoomQuestion(questionId, code, startedAt, timerSecs) {
-      const q = QUESTION_BANK.find((item) => item.id === questionId) || QUESTION_BANK[0];
-      if (!q) return;
+    async loadRoomQuestion(questionId, code, startedAt, timerSecs) {
+      if (!QUESTION_BANK.length) await ensureDataReady();
+      const q = QUESTION_BANK.find((item) => item.id === questionId);
+      if (!q) { toast('تعذر تحميل سؤال الغرفة — حدّث الصفحة'); return; }
       state.roomCode = code;
       loadQuestion(q, 'room', { startedAt, timerSecs });
       if (window.SullamMultiplayer) window.SullamMultiplayer.syncScore(0, 0, 5, false);
