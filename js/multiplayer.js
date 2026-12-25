@@ -282,6 +282,8 @@
       isHost = user && room.hostUid === user.uid;
       roomHostUid = room.hostUid || '';
       roomVisibility = room.visibility || 'private';
+      const visSel = $('room-visibility-select');
+      if (visSel) visSel.value = roomVisibility;
       if (window.SullamGame && window.SullamGame.setRoomVisibility) window.SullamGame.setRoomVisibility(roomVisibility);
       const nowUids = new Set(Object.keys(room.players || {}));
       nowUids.forEach((uid) => {
@@ -635,13 +637,13 @@
       body.appendChild(btn);
       return;
     }
-    const name = dispName;
+    const name = user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]);
     body.innerHTML = `
       <div class="flex items-center gap-3 mb-4">
         ${(!currentAvatar && user.photoURL) ? `<img src="${esc(user.photoURL)}" class="w-14 h-14 rounded-full border-2 border-[var(--border)] object-cover" alt="" />` : '<div id="profile-avatar-circle" class="w-14 h-14 rounded-full border-2 border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center text-3xl font-bold overflow-hidden shrink-0">' + (currentAvatar && currentAvatar.startsWith('assets/') ? `<img src="${esc(currentAvatar)}" class="w-full h-full object-cover rounded-full" alt="" />` : esc(currentAvatar || name.slice(0, 1))) + '</div>'}
         <div>
           <p class="font-bold">${esc(name)}</p>
-          <p class="text-xs text-[var(--ink-muted)]" dir="ltr">${user.email || 'حساب ضيف'}</p>
+          <p class="text-xs text-[var(--ink-muted)]" dir="ltr">${esc(user.email || 'حساب ضيف')}</p>
         </div>
       </div>
       <div id="profile-stats" class="sketch-soft p-3.5 mb-4 text-sm">جارٍ تحميل تقدمك…</div>

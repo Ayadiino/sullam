@@ -68,7 +68,7 @@
     return {
       id: String(raw.id || fallbackKey || '').trim(),
       category: String(raw.category || 'gen').trim(),
-      lang: raw.lang === 'en' ? 'en' : 'ar',
+      lang: raw.lang === 'en' || raw.lang === 'ar' ? raw.lang : (/[؀-ۿ]/.test(String(raw.title || '')) ? 'ar' : 'en'),
       title: String(raw.title).trim(),
       date: raw.date ? String(raw.date).trim() : '',
       items,
@@ -662,7 +662,7 @@
       const dailyDone = getDailyDone();
       $('home-daily-badge').textContent = dailyDone
         ? `يتجدد بعد ${formatDailyRenewal(getDailyWindow().msUntilNext)}`
-        : 'متاح';
+        : `متاح · يتجدد بعد ${formatDailyRenewal(getDailyWindow().msUntilNext)}`;
       updateHomeSpeedBadge();
       const ret = getRetention();
       if (ret) ret.renderStatusBar();
