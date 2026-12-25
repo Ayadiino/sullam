@@ -1577,9 +1577,9 @@
               if (needTitle && (typeof rec.title !== 'string' || !rec.title.trim())) {
                 problems.push(`${label} «${id}»: بدون عنوان`);
               }
-              if (needTitle && rec.items !== undefined
-                  && !Array.isArray(rec.items) && typeof rec.items !== 'object') {
-                problems.push(`${label} «${id}»: items غير صالحة`);
+              if (needTitle && (!rec.items || (Array.isArray(rec.items) && !rec.items.length)
+                  || (typeof rec.items === 'object' && !Object.keys(rec.items).length))) {
+                problems.push(`${label} «${id}»: بدون إجابات (ملف محجوب) — الاستيراد موقوف حتى ما يمسح البنك`);
               }
             });
           };

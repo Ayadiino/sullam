@@ -1,6 +1,6 @@
 /* Sullam service worker: cache app shell for installable PWA.
    Network-first for pages/data so questions stay fresh. */
-const CACHE = 'sullam-v77';
+const CACHE = 'sullam-v78';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png',
   './css/tailwind.css?v=77', './css/styles.css?v=77', './css/retention.css?v=77', './js/theme-init.js', './js/vendor/qrcode.js', './js/verifier-config.js', './js/verifier.js'];
 
