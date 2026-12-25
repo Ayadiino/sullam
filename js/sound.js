@@ -134,7 +134,19 @@
       },
       isMusicMuted() { return musicMuted; },
       startMusic,
-      click() { sfx(() => tone(620, 0.045, 'sine', 0.028, 0)); },
+      click(kind) {
+        sfx(() => {
+          const jitter = 0.97 + Math.random() * 0.06;
+          if (kind === 'primary') { tone(660 * jitter, 0.07, 'triangle', 0.04, 0); tone(880 * jitter, 0.09, 'sine', 0.03, 0.04); }
+          else if (kind === 'back') { tone(520 * jitter, 0.06, 'sine', 0.03, 0); tone(390 * jitter, 0.08, 'sine', 0.025, 0.04); }
+          else if (kind === 'category') { tone(587 * jitter, 0.08, 'triangle', 0.038, 0); tone(740 * jitter, 0.1, 'sine', 0.03, 0.05); }
+          else if (kind === 'toggle') { tone(740 * jitter, 0.05, 'square', 0.012, 0); }
+          else if (kind === 'danger') { tone(330 * jitter, 0.09, 'triangle', 0.04, 0); }
+          else if (kind === 'avatar') { tone(784 * jitter, 0.08, 'sine', 0.035, 0); tone(1046 * jitter, 0.12, 'sine', 0.025, 0.05); }
+          else if (kind === 'tab') { tone(494 * jitter, 0.055, 'triangle', 0.032, 0); }
+          else tone(620 * jitter, 0.045, 'sine', 0.028, 0);
+        });
+      },
       open() { sfx(() => { tone(440, 0.09, 'triangle', 0.04, 0); tone(660, 0.12, 'sine', 0.035, 0.05); }); },
       close() { sfx(() => { tone(560, 0.08, 'triangle', 0.035, 0); tone(380, 0.11, 'sine', 0.03, 0.05); }); },
       enter() { sfx(() => { tone(523.25, 0.1, 'triangle', 0.045, 0); tone(783.99, 0.16, 'sine', 0.04, 0.06); }); },

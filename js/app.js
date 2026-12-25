@@ -1859,7 +1859,15 @@
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || b.id === 'btn-sound' || b.id === 'btn-music') return;
-    Sound.click();
+    let kind = 'default';
+    if (b.dataset.avatar) kind = 'avatar';
+    else if (b.classList.contains('btn-red')) kind = 'danger';
+    else if (b.classList.contains('btn-blue') || b.classList.contains('btn-orange')) kind = 'primary';
+    else if (b.classList.contains('btn-back-home') || b.dataset.close) kind = 'back';
+    else if (b.closest('#categories-grid') || b.classList.contains('category-card')) kind = 'category';
+    else if (b.id === 'btn-theme' || b.id === 'btn-lang') kind = 'toggle';
+    else if (b.closest('[role="tablist"]') || b.dataset.tab) kind = 'tab';
+    Sound.click(kind);
   });
 
   function syncThemeIcons() {
