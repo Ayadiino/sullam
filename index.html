@@ -26,11 +26,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <!-- Tailwind CSS (self-hosted compiled build, see tailwind.config.js) -->
-  <link rel="stylesheet" href="./css/tailwind.css" />
+  <link rel="stylesheet" href="./css/tailwind.css?v=76" />
 
   <!-- Custom Sketchbook Theme -->
-  <link rel="stylesheet" href="./css/styles.css" />
-  <link rel="stylesheet" href="./css/retention.css" />
+  <link rel="stylesheet" href="./css/styles.css?v=76" />
+  <link rel="stylesheet" href="./css/retention.css?v=76" />
 
   <!-- Sync theme immediately to prevent white flash -->
   <script src="./js/theme-init.js"></script>
@@ -40,10 +40,10 @@
   <!-- LOGIN GATE: first screen on site open -->
   <div id="login-gate" class="fixed inset-0 z-[90] bg-[var(--bg-paper)] overflow-y-auto">
     <div class="min-h-full flex flex-col items-center justify-center px-4 py-10">
-      <img src="./assets/icon-512.png" alt="سُلَّم" class="w-28 h-28 rounded-[28px] shadow-lg mb-3" />
+      <img src="./assets/icon-192.png" width="112" height="112" alt="سُلَّم" class="w-28 h-28 rounded-[28px] shadow-lg mb-3" />
       <h1 class="font-hand text-5xl font-bold leading-[1.45] mb-1">سُلَّم</h1>
       <p class="text-sm text-[var(--ink-soft)] mb-6 text-center">سجل دخولك حتى تنحفظ بياناتك ونقاطك، وبعدها العب.</p>
-      <div id="login-gate-card" class="w-full max-w-xl"></div>
+      <div id="login-gate-card" class="w-full max-w-xl"><p class="text-center text-sm" style="text-align:center">جارٍ التحقق من تسجيل الدخول…</p></div>
     </div>
   </div>
 
@@ -475,7 +475,7 @@
   </div>
 
   <!-- Scripts (in dependency order) -->
-  <script src="./js/config.js"></script>
+  <script src="./js/config.js?v=76"></script>
   <script src="./js/sound.js"></script>
   <script src="./js/validation.js"></script>
   <script src="./js/retention.js"></script>
@@ -486,7 +486,7 @@
   <script src="./js/verifier.js"></script>
   <script src="./js/app.js"></script>
   <script src="./js/vendor/qrcode.js"></script>
-  <script src="./js/multiplayer.js"></script>
+  <script src="./js/multiplayer.js?v=76"></script>
   <script src="./js/i18n.js"></script>
 </body>
 </html>
