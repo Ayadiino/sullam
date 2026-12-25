@@ -485,8 +485,9 @@
       <div id="profile-stats" class="sketch-soft p-3.5 mb-4 text-sm">جارٍ تحميل تقدمك…</div>
       <label class="text-xs font-bold block mb-1">الاسم</label>
       <input id="profile-name" type="text" maxlength="18" value="${esc(name)}" class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm mb-2 focus:outline-none" />
-      <label class="text-xs font-bold block mb-1">الأفاتار — ينفتح كل ما تلعب أكثر</label>
-      <div id="avatar-picker" class="flex flex-wrap gap-2 mb-3"></div>
+      <label class="text-xs font-bold block mb-1">الأفاتار — كل 10 إجابات صحيحة = نقطة</label>
+      <div id="avatar-picker" class="flex flex-wrap gap-2 mb-1"></div>
+      <p id="avatar-hint" class="text-xs text-[var(--ink-muted)] mb-3"></p>
       <button id="btn-save-profile" class="sketch-btn btn-blue w-full py-2.5 text-sm mb-2">حفظ التعديلات</button>
       <button id="btn-install-app" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">تثبيت اللعبة كتطبيق</button>
       <button id="btn-share-game" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">مشاركة اللعبة / دعوة صديق</button>
@@ -544,14 +545,17 @@
       const days = Object.entries(st.days || {}).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 7);
       const picker = $('avatar-picker');
       if (picker) {
-        const games = num(st.games);
+        const found = num(st.totalFound);
+        const games = Math.floor(found / 10);
         const avatars = [
           ['assets/avatars/hero-01-baby.webp', 0], ['assets/avatars/hero-02-student.webp', 0],
-          ['assets/avatars/hero-03-idea.webp', 5], ['assets/avatars/hero-04-explorer.webp', 15],
-          ['assets/avatars/hero-05-champion.webp', 40], ['assets/avatars/hero-06-knight.webp', 80],
-          ['assets/avatars/hero-07-wizard.webp', 150], ['assets/avatars/hero-08-king.webp', 250],
+          ['assets/avatars/hero-03-idea.webp', 3], ['assets/avatars/hero-04-explorer.webp', 8],
+          ['assets/avatars/hero-05-champion.webp', 20], ['assets/avatars/hero-06-knight.webp', 40],
+          ['assets/avatars/hero-07-wizard.webp', 75], ['assets/avatars/hero-08-king.webp', 125],
         ];
         picker.innerHTML = '';
+        const hint = $('avatar-hint');
+        if (hint) hint.textContent = `نقاطك: ${games} نقطة (${found} إجابة صحيحة)`;
         avatars.forEach(([src, need]) => {
           const b = document.createElement('button');
           const unlocked = games >= need;
@@ -573,9 +577,9 @@
           } else {
             b.appendChild(im);
           }
-          b.title = unlocked ? '' : `${need} جولة`;
+          b.title = unlocked ? '' : `${need} نقطة`;
           b.addEventListener('click', () => {
-            if (!unlocked) { toast(`ينفتح بعد ${need} جولة — لعبت ${games}`); return; }
+            if (!unlocked) { toast(`ينفتح بعد ${need} نقطة — عندك ${games} نقطة`); return; }
             window.__sullamAvatar = src;
             picker.querySelectorAll('button').forEach((x) => { x.style.outline = x.dataset.avatar === src ? '3px solid var(--accent-2)' : ''; });
             const circle = $('profile-avatar-circle');
