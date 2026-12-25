@@ -75,6 +75,8 @@
     'تلميح (-50 نقطة)': 'Hint (-50 points)',
     'سؤال غيره': 'Another question',
     'كشف الإجابات': 'Reveal answers',
+    'ريماتش': 'Rematch',
+    'سؤال غيره': 'Another question',
     'عندك فكرة سؤال أو قائمة عشرية؟': 'Have a question idea?',
     'اقترحها علينا وراح نراجعها ونضيفها للعبة.': 'Suggest it and we will review and add it.',
     'اقترح سؤالاً': 'Suggest a question',
