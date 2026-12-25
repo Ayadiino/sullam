@@ -16,6 +16,7 @@
   let roomRef = null;
   let isHost = false;
   let startedQuestionId = null;
+  const lastEmotes = {};
 
   const toast = (msg) => {
     if (window.SullamGame && window.SullamGame.toast) window.SullamGame.toast(msg);
@@ -99,6 +100,9 @@
     return {
       name: (user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0])).slice(0, 40),
       photo: user.photoURL || '',
+      avatar: currentAvatar || '',
+      attempts: 5,
+      done: false,
       score: 0,
       found: 0,
       ready: true,
@@ -265,9 +269,16 @@
       if (window.SullamGame) {
         window.SullamGame.setRoomPlayers(room.players || {}, user ? user.uid : '');
       }
+      Object.entries(room.players || {}).forEach(([uid, p]) => {
+        if (user && uid === user.uid) return;
+        if (p.emote && p.emoteAt && p.emoteAt !== lastEmotes[uid]) {
+          lastEmotes[uid] = p.emoteAt;
+          if (window.SullamGame && window.SullamGame.showEmote) window.SullamGame.showEmote(p.name || 'لاعب', p.emote);
+        }
+      });
       if (room.status === 'playing' && room.questionId && room.questionId !== startedQuestionId) {
         startedQuestionId = room.questionId;
-        if (window.SullamGame) window.SullamGame.loadRoomQuestion(room.questionId, code);
+        if (window.SullamGame) window.SullamGame.loadRoomQuestion(room.questionId, code, room.startedAt);
       }
     });
   }
@@ -378,13 +389,30 @@
     toast('أنت بالانتظار — أول لاعب يدخل راح ينضم لغرفتك');
   }
 
-  function syncScore(score, found) {
+  function syncScore(score, found, attempts, done) {
     if (!user || !roomCode) return;
     db.ref(`rooms/${roomCode}/players/${user.uid}`).update({
       score: Math.max(0, Math.round(score) || 0),
       found: Math.max(0, Math.round(found) || 0),
+      attempts: Math.max(0, Math.round(attempts == null ? 5 : attempts) || 0),
+      done: Boolean(done),
+      avatar: currentAvatar || '',
       lastSeen: firebase.database.ServerValue.TIMESTAMP,
     }).catch(() => {});
+  }
+
+  function sendEmote(emoji) {
+    if (!user || !roomCode) return;
+    db.ref(`rooms/${roomCode}/players/${user.uid}`).update({
+      emote: emoji,
+      emoteAt: Date.now(),
+    }).catch(() => {});
+  }
+
+  async function rematch() {
+    if (!roomCode) return;
+    if (!isHost) { toast('بانتظار صاحب الغرفة يبدي الريماتش'); return; }
+    await startRoom();
   }
 
   auth.onAuthStateChanged(async (u) => {
@@ -713,7 +741,7 @@
   const closeProfile = $('btn-close-profile');
   if (closeProfile) closeProfile.addEventListener('click', () => $('profile-drawer').classList.add('hidden'));
 
-  window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, signIn, recordResult, shareGame, renderGoldenLeaderboard,
+  window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, sendEmote, rematch, signIn, recordResult, shareGame, renderGoldenLeaderboard,
     isGuest: () => !user || user.isAnonymous,
     saveDailyLock: async (lock) => { if (user) { try { await db.ref(`players/${user.uid}/dailyLock`).set(lock); } catch (e) {} } } };
 })();

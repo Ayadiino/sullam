@@ -109,6 +109,12 @@
     speedDuration: 60,
     lastSpeedQId: '',
     speedRun: null, // { usedIds:Set, questionsDone, correctItems, level }
+    combo: 0,
+    hintsUsed: 0,
+    roomEndsAt: 0,
+    roomTimer: null,
+    roomPlayers: {},
+    myUid: '',
   };
 
   const saveSeen = () => {
@@ -609,6 +615,8 @@
     state.active = false;
     stopSpeedTimer();
     clearInterval(state.rivalTimer);
+    clearInterval(state.roomTimer);
+    if (state.mode === 'room' && window.SullamMultiplayer) window.SullamMultiplayer.syncScore(state.score, state.found.size, state.attempts, true);
     renderLadder(true);
     const { best, isNewBest } = saveSpeedBest({
       score: state.score,
@@ -857,6 +865,8 @@
     state.found = new Set();
     state.hinted = new Set();
     state.attempts = 5;
+    state.combo = 0;
+    state.hintsUsed = 0;
     if (!opts.keepScore) state.score = 0;
     state.active = true;
 
@@ -894,11 +904,33 @@
 
     if (mode === 'room') {
       $('active-room-code').textContent = state.roomCode;
+      $('btn-new-q').textContent = 'ريماتش';
       renderRoomBoard();
       startRivals();
-    } else if (mode === 'speed' && !opts.keepTimer) {
-      startSpeedTimer();
+      startRoomTimer(opts.startedAt);
+    } else {
+      $('btn-new-q').textContent = 'سؤال غيره';
+      clearInterval(state.roomTimer);
+      if (mode === 'speed' && !opts.keepTimer) startSpeedTimer();
     }
+  }
+
+  function startRoomTimer(startedAt) {
+    clearInterval(state.roomTimer);
+    const start = Number(startedAt) > 0 ? Number(startedAt) : Date.now();
+    state.roomEndsAt = start + 90000;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((state.roomEndsAt - Date.now()) / 1000));
+      const el = $('room-timer');
+      if (el) el.textContent = left + ' ث';
+      if (left <= 0 && state.active && state.mode === 'room') {
+        clearInterval(state.roomTimer);
+        toast('انتهى وقت الجولة');
+        finishRound(false);
+      }
+    };
+    tick();
+    state.roomTimer = setInterval(tick, 500);
   }
 
   function pickNextSolo() {
@@ -957,6 +989,8 @@
     }
     stopSpeedTimer();
     clearInterval(state.rivalTimer);
+    clearInterval(state.roomTimer);
+    if (state.mode === 'room' && window.SullamMultiplayer) window.SullamMultiplayer.syncScore(state.score, state.found.size, state.attempts, true);
 
     renderLadder(true);
     if (won) Sound.win();
@@ -1037,7 +1071,7 @@
         ? 'عرض الترتيب'
         : isSpeed
           ? 'جولة سرعة جديدة'
-          : 'سؤال ثاني';
+          : state.mode === 'room' ? 'ريماتش' : 'سؤال ثاني';
     }
 
     if (isSpeed) {
@@ -1077,7 +1111,16 @@
         return;
       }
       state.found.add(idx);
-      const pts = idx === 0 ? 30 : idx === 1 ? 20 : 10;
+      state.combo += 1;
+      let pts = idx === 0 ? 30 : idx === 1 ? 20 : 10;
+      let bonusNote = '';
+      if (state.mode === 'room') {
+        const comboBonus = Math.min(10, (state.combo - 1) * 2);
+        const secsLeft = Math.max(0, Math.ceil((state.roomEndsAt - Date.now()) / 1000));
+        const speedBonus = Math.min(5, Math.floor(secsLeft / 18));
+        pts += comboBonus + speedBonus;
+        if (comboBonus || speedBonus) bonusNote = ` (كومبو +${comboBonus} · سرعة +${speedBonus})`;
+      }
       state.score += pts;
       $('score-val').textContent = String(state.score);
       $('q-progress-text').textContent = `${state.found.size} / ${state.question.items.length}`;
@@ -1085,10 +1128,10 @@
       const ret = getRetention();
       if (ret) ret.onCorrectAnswer(pts);
       renderLadder(false);
-      setFeedback(`صح! الدرجة #${idx + 1}: ${state.question.items[idx].name} (+${pts})`, 'ok');
+      setFeedback(`صح! الدرجة #${idx + 1}: ${state.question.items[idx].name} (+${pts})${bonusNote}`, 'ok');
       if (state.mode === 'room') {
         renderRoomBoard();
-        if (window.SullamMultiplayer) window.SullamMultiplayer.syncScore(state.score, state.found.size);
+        if (window.SullamMultiplayer) window.SullamMultiplayer.syncScore(state.score, state.found.size, state.attempts, false);
       }
       if (state.found.size === state.question.items.length) finishRound(true);
       return;
@@ -1103,6 +1146,8 @@
 
     // Tier 3: Real word, NOT in Top 10 — deduct 1 attempt
     state.attempts -= 1;
+    state.combo = 0;
+    if (state.mode === 'room' && window.SullamMultiplayer) window.SullamMultiplayer.syncScore(state.score, state.found.size, state.attempts, state.attempts <= 0);
     Sound.wrong();
     const ret = getRetention();
     if (ret) ret.onWrongAnswer();
@@ -1121,6 +1166,8 @@
 
   $('btn-hint').addEventListener('click', () => {
     if (!state.active) return;
+    if (state.mode === 'room' && state.hintsUsed >= 1) { toast('بالأونلاين تلميح واحد بس بالجولة'); return; }
+    state.hintsUsed += 1;
     const missing = state.question.items.map((it, i) => ({ it, i })).filter((x) => !state.found.has(x.i));
     if (!missing.length) return;
     const pick = missing[Math.floor(Math.random() * missing.length)];
@@ -1137,8 +1184,8 @@
   $('btn-new-q').addEventListener('click', () => {
     
     if (state.mode === 'solo') pickNextSolo();
-    else if (state.mode === 'room' && QUESTION_BANK.length) {
-      loadQuestion(QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)], 'room');
+    else if (state.mode === 'room') {
+      if (window.SullamMultiplayer) window.SullamMultiplayer.rematch();
     }
   });
 
@@ -1150,6 +1197,15 @@
       finishSpeedRun();
       return;
     }
+    if (state.mode === 'room') {
+      const total = state.question.items.length;
+      const players = Object.entries(state.roomPlayers || {});
+      const allDone = players.length > 0 && players.every(([uid, p]) => {
+        if (uid === state.myUid) return !state.active || state.attempts <= 0 || state.found.size >= total;
+        return p.done || Number(p.attempts) <= 0 || Number(p.found) >= total;
+      });
+      if (!allDone) { toast('كشف الإجابات بس من الكل تخلص حيواتهم'); return; }
+    }
     finishRound(false);
   });
 
@@ -1160,8 +1216,8 @@
     else if (state.mode === 'daily') {
       const lb = $('daily-leaderboard-card');
       if (lb) lb.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    } else if (state.mode === 'room' && QUESTION_BANK.length) {
-      loadQuestion(QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)], 'room');
+    } else if (state.mode === 'room') {
+      if (window.SullamMultiplayer) window.SullamMultiplayer.rematch();
     }
   });
 
@@ -1193,20 +1249,29 @@
 
   function renderRoomBoard() {
     const box = $('room-live-list');
+    if (!box) return;
     box.textContent = '';
+    const total = state.question ? state.question.items.length : 10;
     const real = Object.entries(state.roomPlayers || {}).map(([uid, p]) => ({
       name: p.name || 'لاعب',
+      avatar: p.avatar || '',
       score: uid === state.myUid ? state.score : (Number(p.score) || 0),
       found: uid === state.myUid ? state.found.size : (Number(p.found) || 0),
+      done: uid === state.myUid ? !state.active : Boolean(p.done),
       me: uid === state.myUid,
     }));
     const all = (real.length ? real : [
-      { name: state.playerName, score: state.score, found: state.found.size, me: true },
+      { name: state.playerName, avatar: '', score: state.score, found: state.found.size, done: false, me: true },
     ]).sort((a, b) => b.score - a.score);
     all.forEach((p, i) => {
+      const pct = Math.min(100, (p.found / total) * 100);
       const d = document.createElement('div');
-      d.className = `p-2 rounded-lg border border-[var(--border)] flex items-center justify-between text-xs ${p.me ? 'bg-[var(--accent-2)]/10 font-bold' : 'bg-[var(--bg-soft)]'}`;
-      d.innerHTML = `<span>${i + 1}. ${escapeHtml(p.name)}${p.me ? ' (أنت)' : ''}</span><span class="text-[var(--accent-2)] font-bold">${p.score} (${p.found}/${state.question ? state.question.items.length : 10})</span>`;
+      d.className = `p-2 rounded-lg border border-[var(--border)] text-xs ${p.me ? 'bg-[var(--accent-2)]/10 font-bold' : 'bg-[var(--bg-soft)]'}`;
+      d.innerHTML = `<div class="flex items-center justify-between gap-2 mb-1">
+          <span class="flex items-center gap-1.5 min-w-0">${p.avatar ? `<img src="${escapeHtml(p.avatar)}" class="w-6 h-6 rounded-full object-cover" alt="" />` : ''}<span class="truncate">${i === 0 && p.score > 0 ? '👑 ' : ''}${escapeHtml(p.name)}${p.me ? ' (أنت)' : ''}${p.done ? ' ✓' : ''}</span></span>
+          <span class="text-[var(--accent-2)] font-bold shrink-0">${p.score} (${p.found}/${total})</span>
+        </div>
+        <div class="h-2 rounded-full bg-[var(--bg-paper)] border border-[var(--border)] overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%;background:var(--accent);transition:width .4s"></div></div>`;
       box.appendChild(d);
     });
   }
@@ -1906,14 +1971,19 @@
       if (!QUESTION_BANK.length) return null;
       return QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)].id;
     },
-    loadRoomQuestion(questionId, code) {
+    showEmote(name, emoji) { toast(`${emoji} ${name}`); },
+    loadRoomQuestion(questionId, code, startedAt) {
       const q = QUESTION_BANK.find((item) => item.id === questionId) || QUESTION_BANK[0];
       if (!q) return;
       state.roomCode = code;
-      loadQuestion(q, 'room');
-      if (window.SullamMultiplayer) window.SullamMultiplayer.syncScore(0, 0);
+      loadQuestion(q, 'room', { startedAt });
+      if (window.SullamMultiplayer) window.SullamMultiplayer.syncScore(0, 0, 5, false);
     },
   };
+
+  document.querySelectorAll('[data-emote]').forEach((b) => b.addEventListener('click', () => {
+    if (window.SullamMultiplayer) window.SullamMultiplayer.sendEmote(b.dataset.emote);
+  }));
 
   const shareBtn = document.getElementById('btn-share-result');
   if (shareBtn) {
