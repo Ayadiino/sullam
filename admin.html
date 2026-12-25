@@ -573,7 +573,7 @@
         } else if (typeof raw === 'object') {
           Object.entries(raw).forEach(([k, v]) => {
             if (v && typeof v === 'object') {
-              out[k] = { ...v, id: String(v.id || k) };
+              out[k] = { ...v, id: k };
             }
           });
         }
