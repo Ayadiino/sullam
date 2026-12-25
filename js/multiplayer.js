@@ -162,6 +162,7 @@
       $('guest-name').focus();
     });
     $('btn-guest-back').addEventListener('click', () => renderAuthBar());
+    $('btn-guest-confirm').addEventListener('click', signInGuest);
     $('btn-email-signin').addEventListener('click', () => emailAuth(false));
     $('btn-email-register').addEventListener('click', () => emailAuth(true));
     $('btn-forgot-password').addEventListener('click', async () => {
