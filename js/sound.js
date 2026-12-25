@@ -7,7 +7,6 @@
     let musicMuted = localStorage.getItem('sullam_music_muted') === '1';
     let musicTimer = null;
     let musicStep = 0;
-    let musicGain = null;
 
     function ensure() {
       if (!ctx) {
@@ -37,30 +36,84 @@
 
     function sfx(fn) { if (!sfxMuted) fn(); }
 
-    // Gentle generative background music: soft pentatonic plucks over a warm pad, very quiet.
-    const MELODY = [392, 440, 523.25, 587.33, 523.25, 440, 392, 329.63, 392, 440, 493.88, 587.33, 659.25, 587.33, 523.25, 440];
-    const PAD = [[196, 246.94, 293.66], [174.61, 220, 261.63], [164.81, 196, 246.94], [196, 246.94, 293.66]];
-    function musicTick() {
+    // Calm continuous background music: warm chord pads, soft bass and a slow
+    // arpeggio with echo, generated live so it loops without a hard cut.
+    let musicNodes = null;
+    let nextNoteTime = 0;
+    const CHORDS = [
+      { bass: 110.0, pad: [220.0, 261.63, 329.63], arp: [440.0, 523.25, 659.25, 523.25] },
+      { bass: 87.31, pad: [174.61, 220.0, 261.63], arp: [349.23, 440.0, 523.25, 440.0] },
+      { bass: 130.81, pad: [261.63, 329.63, 392.0], arp: [523.25, 659.25, 783.99, 659.25] },
+      { bass: 98.0, pad: [196.0, 246.94, 293.66], arp: [392.0, 493.88, 587.33, 493.88] },
+    ];
+    function musicBus(c) {
+      if (musicNodes) return musicNodes;
+      const master = c.createGain();
+      master.gain.value = 0.9;
+      const filter = c.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1800;
+      const delay = c.createDelay(1);
+      delay.delayTime.value = 0.42;
+      const feedback = c.createGain();
+      feedback.gain.value = 0.32;
+      const wet = c.createGain();
+      wet.gain.value = 0.35;
+      master.connect(filter);
+      filter.connect(c.destination);
+      filter.connect(delay);
+      delay.connect(feedback);
+      feedback.connect(delay);
+      delay.connect(wet);
+      wet.connect(c.destination);
+      musicNodes = master;
+      return master;
+    }
+    function musicTone(freq, at, dur, type, gain) {
+      const c = ensure();
+      if (!c) return;
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.type = type;
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(gain, at + Math.min(0.4, dur * 0.3));
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      o.connect(g);
+      g.connect(musicBus(c));
+      o.start(at);
+      o.stop(at + dur + 0.05);
+    }
+    function musicScheduler() {
       if (musicMuted) return;
       const c = ensure();
       if (!c) return;
-      if (!musicGain) {
-        musicGain = c.createGain();
-        musicGain.gain.value = 0.5;
-        musicGain.connect(c.destination);
-      }
-      const step = musicStep++;
-      if (step % 8 === 0) {
-        PAD[(step / 8) % PAD.length].forEach((f) => tone(f, 3.6, 'sine', 0.012, 0, musicGain));
-      }
-      if (step % 2 === 0) {
-        tone(MELODY[(step / 2) % MELODY.length], 0.9, 'triangle', 0.016, 0, musicGain);
+      while (nextNoteTime < c.currentTime + 1.2) {
+        const bar = Math.floor(musicStep / 8);
+        const beat = musicStep % 8;
+        const chord = CHORDS[bar % CHORDS.length];
+        const at = Math.max(nextNoteTime, c.currentTime + 0.05);
+        if (beat === 0) {
+          chord.pad.forEach((f) => musicTone(f, at, 4.4, 'sine', 0.014));
+          musicTone(chord.bass, at, 4.4, 'triangle', 0.02);
+        }
+        if (beat % 2 === 0) {
+          musicTone(chord.arp[(beat / 2) % chord.arp.length], at, 1.6, 'triangle', 0.018);
+        }
+        if (beat === 6 && bar % 2 === 1) {
+          musicTone(chord.arp[2] * 2, at, 2.2, 'sine', 0.008);
+        }
+        nextNoteTime = at + 0.55;
+        musicStep += 1;
       }
     }
     function startMusic() {
       if (musicMuted || musicTimer) return;
-      musicTick();
-      musicTimer = setInterval(musicTick, 950);
+      const c = ensure();
+      if (!c) return;
+      nextNoteTime = c.currentTime + 0.1;
+      musicScheduler();
+      musicTimer = setInterval(musicScheduler, 400);
     }
     function stopMusic() {
       if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
