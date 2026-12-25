@@ -402,7 +402,11 @@
       });
       if (room.status === 'playing' && room.questionId && (room.roundId || room.questionId) !== startedQuestionId) {
         startedQuestionId = room.roundId || room.questionId;
-        if (window.SullamGame) window.SullamGame.loadRoomQuestion(room.questionId, code, room.startedAt, room.timerSecs);
+        if (window.SullamGame) {
+          const loading = window.SullamGame.loadRoomQuestion(room.questionId, code, room.startedAt, room.timerSecs, room.roundId);
+          // Failed join/load must not dedupe-block a later retry.
+          if (loading && loading.then) loading.then((ok) => { if (!ok) startedQuestionId = null; }).catch(() => { startedQuestionId = null; });
+        }
       }
     });
   }
@@ -628,6 +632,28 @@
     }
     toast('جارٍ بدء الجولة...');
     try {
+      const sel0 = $('room-timer-select');
+      const timerSecs = [60, 90, 120].includes(sel0 ? Number(sel0.value) : 90) ? Number(sel0.value) : 90;
+      if (window.SullamVerifier && window.SullamVerifier.enabled()) {
+        // Server picks the question and owns attempts/score; RTDB only
+        // carries roundId+questionId+timer for guests to join the round.
+        const resp = await window.SullamVerifier.start({
+          mode: 'room',
+          lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar',
+          roomCode, timerSecs, visibility: roomVisibility,
+        });
+        startedQuestionId = null;
+        await db.ref(`rooms/${roomCode}`).update({
+          status: 'playing',
+          questionId: resp.question.id,
+          timerSecs,
+          startedAt: Number(resp.startedAt) || firebase.database.ServerValue.TIMESTAMP,
+          roundId: resp.roundId,
+        });
+        db.ref(`matchmaking/${user.uid}`).remove().catch(() => {});
+        toast('بدأت الجولة!');
+        return;
+      }
       const qid = window.SullamGame ? await window.SullamGame.randomQuestionId() : null;
       if (!qid) {
         toast('الأسئلة ما تحملت بعد — تأكد من الإنترنت واضغط ابدأ مرة ثانية');

@@ -2,9 +2,10 @@
   'use strict';
   // Client for the server answer verifier (worker/). Disabled unless
   // window.SULLAM_VERIFIER_URL is set in js/verifier-config.js.
-  // When enabled, solo/daily/golden guesses are checked server-side and
-  // this browser never receives answers/aliases/facts before reveal.
+  // When enabled, solo/daily/golden/room guesses are checked server-side
+  // and this browser never receives answers/aliases/facts before reveal.
   const base = () => String(window.SULLAM_VERIFIER_URL || '').replace(/\/$/, '');
+  const TIMEOUT_MS = 8000;
 
   async function idToken() {
     try {
@@ -20,14 +21,26 @@
 
   async function call(path, payload) {
     const token = await idToken();
-    const res = await fetch(`${base()}${path}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(payload || {}),
-    });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), TIMEOUT_MS) : null;
+    let res;
+    try {
+      res = await fetch(`${base()}${path}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload || {}),
+        signal: controller ? controller.signal : undefined,
+      });
+    } catch (e) {
+      const err = new Error(e && e.name === 'AbortError' ? 'verifier_timeout' : 'verifier_network');
+      err.code = err.message;
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = new Error(data.error || `verifier_${res.status}`);
