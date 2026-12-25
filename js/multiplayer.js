@@ -14,7 +14,14 @@
   const RESERVED_NAMES = new Set(['admin','administrator','sullam','ayad','ayadiino','support','moderator','mod','owner','system','official','guest','player','ادمن','المشرف','الدعم','سلم','ضيف','لاعب']);
   const avatarNeed = (src) => { const a = AVATARS.find(([x]) => x === src); return a ? a[1] : null; };
   const Config = window.SullamConfig || {};
-  if (!window.firebase || !Config.firebase) return;
+  const setGate = (open) => { const g = $('login-gate'); if (g) g.style.display = open ? '' : 'none'; document.body.classList.toggle('gate-open', !!open); };
+  if (!window.firebase || !Config.firebase) {
+    const card = $('login-gate-card');
+    if (card) { card.innerHTML = '<p class="text-center text-sm mb-3" style="text-align:center">تعذر الاتصال بخدمة تسجيل الدخول.</p>'; const rb = document.createElement('button'); rb.className = 'sketch-btn btn-blue w-full py-2.5 text-sm'; rb.textContent = 'إعادة المحاولة'; rb.addEventListener('click', () => location.reload()); card.appendChild(rb); }
+    setGate(true);
+    return;
+  }
+  setGate(true);
 
   firebase.initializeApp(Config.firebase);
   const auth = firebase.auth();
@@ -766,12 +773,16 @@
     if (window.SullamGame && window.SullamGame.setRoomCode) window.SullamGame.setRoomCode(null);
   }
 
+  let authSeen = false;
+  setTimeout(() => { if (!authSeen && !user) renderAuthBar(); }, 1200);
   auth.onAuthStateChanged(async (u) => {
+    authSeen = true;
     // Direct account switch (no sign-out in between): tear the old account's
     // room/avatar/local state down before anything of the new account loads.
     if (u && prevUid && u.uid !== prevUid) clearUserLocalState();
     if (!u) prevUid = ''; else prevUid = u.uid;
     user = u;
+    setGate(!u);
     if (u && !roomCode) {
       try {
         const saved = sessionStorage.getItem('sullam_room');
@@ -794,8 +805,7 @@
         }
       } catch (e) {}
     }
-    const gate = $('login-gate');
-    if (gate) gate.style.display = u ? 'none' : '';
+    setGate(!u);
     const bar = $('auth-bar');
     if (bar) {
       bar.innerHTML = '';
@@ -967,8 +977,7 @@
       btn.textContent = 'تسجيل الدخول';
       btn.addEventListener('click', () => {
         $('profile-drawer').classList.add('hidden');
-        const gate = $('login-gate');
-        if (gate) gate.style.display = '';
+        setGate(true);
         renderAuthBar();
       });
       body.appendChild(btn);
