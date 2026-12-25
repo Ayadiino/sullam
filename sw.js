@@ -1,33 +1,27 @@
-/* Sullam service worker: cache app shell for installable PWA.
-   Network-first for pages/data so questions stay fresh. */
-const CACHE = 'sullam-v78';
+/* Sullam service worker v79: precache full shell, network-first w/ timeout. */
+const CACHE = 'sullam-v79';
+const V = '?v=79';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png',
-  './css/tailwind.css?v=77', './css/styles.css?v=77', './css/retention.css?v=77', './js/theme-init.js', './js/vendor/qrcode.js', './js/verifier-config.js', './js/verifier.js'];
-
+  './css/tailwind.css' + V, './css/styles.css' + V, './css/retention.css' + V,
+  './js/theme-init.js' + V, './js/config.js' + V, './js/sound.js' + V, './js/validation.js' + V,
+  './js/retention.js' + V, './js/vendor/firebase-app-compat.js' + V, './js/vendor/firebase-auth-compat.js' + V,
+  './js/vendor/firebase-database-compat.js' + V, './js/verifier-config.js' + V, './js/verifier.js' + V,
+  './js/app.js' + V, './js/vendor/qrcode.js' + V, './js/multiplayer.js' + V, './js/i18n.js' + V];
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
-
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
   if (reqUrl.pathname.includes('admin')) return;
-  // Never cache invite links: the private room code must not persist in SW cache.
   for (const k of reqUrl.searchParams.keys()) if (k.toLowerCase() === 'room') return;
-  event.respondWith(
-    fetch(event.request)
-      .then((res) => {
-        if (res.ok && new URL(event.request.url).origin === self.location.origin) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(event.request, copy)).catch(() => {}); }
-        return res;
-      })
-      .catch(() => caches.match(event.request))
-  );
+  const network = fetch(event.request).then((res) => {
+    if (res.ok && reqUrl.origin === self.location.origin) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(event.request, copy)).catch(() => {}); }
+    return res;
+  });
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(caches.match(event.request)), 2500));
+  event.respondWith(Promise.race([network, timeout]).then((res) => res || network).catch(() => caches.match(event.request)));
 });

@@ -26,16 +26,16 @@
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <!-- Tailwind CSS (self-hosted compiled build, see tailwind.config.js) -->
-  <link rel="stylesheet" href="./css/tailwind.css?v=77" />
+  <link rel="stylesheet" href="./css/tailwind.css?v=79" />
 
   <!-- Custom Sketchbook Theme -->
-  <link rel="stylesheet" href="./css/styles.css?v=77" />
-  <link rel="stylesheet" href="./css/retention.css?v=77" />
+  <link rel="stylesheet" href="./css/styles.css?v=79" />
+  <link rel="stylesheet" href="./css/retention.css?v=79" />
 
   <!-- Sync theme immediately to prevent white flash -->
-  <script src="./js/theme-init.js"></script>
+  <script src="./js/theme-init.js?v=79"></script>
 </head>
-<body>
+<body class="gate-open">
 
   <!-- LOGIN GATE: first screen on site open -->
   <div id="login-gate" class="fixed inset-0 z-[90] bg-[var(--bg-paper)] overflow-y-auto">
@@ -277,6 +277,8 @@
           </select>
         </div>
         <button id="btn-start-created-room" class="sketch-btn btn-blue w-full py-3 text-base">ابدأ الجولة الآن</button>
+        <button id="btn-enter-round" class="hidden sketch-btn btn-red w-full py-3 text-base mt-2">ادخل الجولة</button>
+        <button id="btn-leave-room" class="hidden sketch-btn btn-paper w-full py-2.5 text-sm mt-2">مغادرة الغرفة</button>
       </div>
 
       <div id="pane-join" class="hidden max-w-xl mx-auto space-y-5">
@@ -357,6 +359,7 @@
           </button>
           <button id="btn-new-q" type="button" class="sketch-btn btn-paper px-3.5 py-1.5 text-xs">سؤال غيره</button>
           <button id="btn-reveal" type="button" class="sketch-btn btn-paper px-3.5 py-1.5 text-xs text-[var(--accent)]">كشف الإجابات</button>
+          <button id="btn-leave-room-play" type="button" class="hidden sketch-btn btn-paper px-3.5 py-1.5 text-xs">مغادرة الغرفة</button>
         </div>
 
         <div id="hint-box" class="hidden mt-3 max-w-xl mx-auto text-center text-xs sm:text-sm px-3.5 py-2 rounded-lg bg-[var(--bg-soft)] border border-dashed border-[var(--brass)] text-[var(--ink-soft)] break-words"></div>
@@ -451,12 +454,15 @@
         <button id="btn-end-next" class="sketch-btn btn-blue flex-1 min-w-[110px] py-2.5 text-sm">سؤال ثاني</button>
         <button id="btn-share-result" class="sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">مشاركة النتيجة</button>
         <button data-close="modal-end" class="sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">مراجعة السُلَّم</button>
+        <button id="btn-end-reveal" class="hidden sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">كشف الإجابات</button>
+        <button id="btn-end-retry" class="hidden sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">إعادة إنهاء الجولة</button>
+        <button id="btn-end-home" class="sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">الرئيسية</button>
       </div>
     </div>
   </div>
 
   <!-- MODAL: DAILY LEADERBOARD -->
-  <div id="modal-leaderboard" class="hidden fixed inset-0 z-[85] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
+  <div id="modal-leaderboard" class="hidden fixed inset-0 z-[85] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
     <div class="sketch-card max-w-md w-full p-5 sm:p-6 my-6">
       <div class="washi-tape"></div>
       <div class="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-dashed border-[var(--border)]/40">
@@ -475,18 +481,18 @@
   </div>
 
   <!-- Scripts (in dependency order) -->
-  <script src="./js/config.js?v=77"></script>
-  <script src="./js/sound.js"></script>
-  <script src="./js/validation.js"></script>
-  <script src="./js/retention.js"></script>
-  <script src="./js/vendor/firebase-app-compat.js?v=77"></script>
-  <script src="./js/vendor/firebase-auth-compat.js?v=77"></script>
-  <script src="./js/vendor/firebase-database-compat.js?v=77"></script>
-  <script src="./js/verifier-config.js"></script>
-  <script src="./js/verifier.js"></script>
-  <script src="./js/app.js"></script>
-  <script src="./js/vendor/qrcode.js"></script>
-  <script src="./js/multiplayer.js?v=77"></script>
-  <script src="./js/i18n.js"></script>
+  <script src="./js/config.js?v=79"></script>
+  <script src="./js/sound.js?v=79"></script>
+  <script src="./js/validation.js?v=79"></script>
+  <script src="./js/retention.js?v=79"></script>
+  <script src="./js/vendor/firebase-app-compat.js?v=79"></script>
+  <script src="./js/vendor/firebase-auth-compat.js?v=79"></script>
+  <script src="./js/vendor/firebase-database-compat.js?v=79"></script>
+  <script src="./js/verifier-config.js?v=79"></script>
+  <script src="./js/verifier.js?v=79"></script>
+  <script src="./js/app.js?v=79"></script>
+  <script src="./js/vendor/qrcode.js?v=79"></script>
+  <script src="./js/multiplayer.js?v=79"></script>
+  <script src="./js/i18n.js?v=79"></script>
 </body>
 </html>
