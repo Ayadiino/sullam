@@ -113,6 +113,7 @@
     hintsUsed: 0,
     roomEndsAt: 0,
     roomDuration: 90,
+    roomVisibility: 'private',
     roomTimer: null,
     roomPlayers: {},
     myUid: '',
@@ -1094,7 +1095,7 @@
     }
     $('end-score').textContent = String(state.score);
     $('end-found').textContent = `${state.found.size}/${state.question.items.length}`;
-    if (window.SullamMultiplayer) window.SullamMultiplayer.recordResult(state.mode, state.score, state.found.size);
+    if (window.SullamMultiplayer && !(state.mode === 'room' && state.roomVisibility !== 'public')) window.SullamMultiplayer.recordResult(state.mode, state.score, state.found.size);
     $('modal-end').classList.remove('hidden');
   }
 
@@ -1994,6 +1995,7 @@
       try { localStorage.setItem('sullam_name', name); } catch (e) {}
     },
     setRoomCode(code) { state.roomCode = code; },
+    setRoomVisibility(v) { state.roomVisibility = v === 'public' ? 'public' : 'private'; },
     setRoomPlayers(players, myUid) {
       state.roomPlayers = players || {};
       state.myUid = myUid || '';

@@ -281,6 +281,7 @@
       isHost = user && room.hostUid === user.uid;
       roomHostUid = room.hostUid || '';
       roomVisibility = room.visibility || 'private';
+      if (window.SullamGame && window.SullamGame.setRoomVisibility) window.SullamGame.setRoomVisibility(roomVisibility);
       const nowUids = new Set(Object.keys(room.players || {}));
       nowUids.forEach((uid) => {
         if (!prevPlayerUids.has(uid) && prevPlayerUids.size && user && uid !== user.uid) {
