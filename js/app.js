@@ -1250,6 +1250,7 @@
   function setupCreateLobby() {
     // Real rooms only: no ghost players. Room is created in Firebase
     // by js/multiplayer.js after Google sign-in.
+    if (state.roomCode && state.roomCode !== 'SL42A') return;
     state.rivals = [];
     state.roomPlayers = {};
     $('room-code-display').textContent = '------';

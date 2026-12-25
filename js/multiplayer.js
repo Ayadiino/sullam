@@ -308,7 +308,16 @@
   }
 
   async function createRoom(visibility) {
+    try { return await createRoomInner(visibility); }
+    catch (e) { toast('تعذر إنشاء الغرفة: ' + ((e && (e.code || e.message)) || 'خطأ غير معروف')); return null; }
+  }
+
+  async function createRoomInner(visibility) {
     if (!requireUser()) return null;
+    if (!visibility) {
+      const sel = $('room-visibility-select');
+      visibility = sel ? sel.value : 'private';
+    }
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = genCode();
       const ref = db.ref(`rooms/${code}`);
@@ -329,6 +338,10 @@
       qr.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(invite)}`;
       qr.style.display = '';
       if (window.SullamGame) window.SullamGame.setRoomCode(code);
+      if (visibility === 'public') {
+        await db.ref(`matchmaking/${user.uid}`).set({ roomCode: code, at: firebase.database.ServerValue.TIMESTAMP });
+        db.ref(`matchmaking/${user.uid}`).onDisconnect().remove();
+      }
       toast(visibility === 'public' ? 'انشئت غرفة عامة — بانتظار لاعبين ينضمون' : `انشئت غرفة خاصة ${code.replace(/^(SL)(.+)$/, '$1-$2')} — شارك الكود ويا صديقك بس`);
       return code;
     }
@@ -337,6 +350,11 @@
   }
 
   async function joinRoom(codeRaw) {
+    try { return await joinRoomInner(codeRaw); }
+    catch (e) { toast('تعذر الانضمام: ' + ((e && (e.code || e.message)) || 'خطأ غير معروف')); return false; }
+  }
+
+  async function joinRoomInner(codeRaw) {
     if (!requireUser()) return false;
     const code = String(codeRaw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (code.length < 3) {
