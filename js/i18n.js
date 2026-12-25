@@ -121,6 +121,24 @@
         node.nodeValue = original;
       }
     });
+    if (lang === 'en') {
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const phrases = [
+        [/سلسلة اللعب: (\d+) يوم — العب اليوم حتى ما تنكسر/g, 'Play streak: $1 days — play today to keep it'],
+        [/دروع حماية السلسلة: (\d+)/g, 'Streak shields: $1'],
+        [/أعلى سلسلة: (\d+)/g, 'Best streak: $1'],
+        [/مبتدئ السلم/g, 'Ladder beginner'],
+        [/جميع الحقوق محفوظة/g, 'All rights reserved'],
+        [/اقترح سؤالاً/g, 'Suggest a question'],
+        [/جارٍ التحميل…/g, 'Loading…'],
+      ];
+      let node;
+      while ((node = walker.nextNode())) {
+        let v = node.nodeValue;
+        for (const [re, rep] of phrases) v = v.replace(re, rep);
+        if (v !== node.nodeValue) node.nodeValue = v;
+      }
+    }
     document.querySelectorAll('input[placeholder]').forEach((input) => {
       if (!input.dataset.arPlaceholder) input.dataset.arPlaceholder = input.placeholder;
       const ar = input.dataset.arPlaceholder;
