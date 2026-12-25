@@ -1,8 +1,28 @@
+# Security headers for Cloudflare Workers static assets.
+# CSP notes:
+# - script-src is 'self' + Firebase SDK (gstatic) + Google APIs (Firebase
+#   Auth helper). Tailwind is self-hosted (css/tailwind.css) and the theme
+#   init is external (js/theme-init.js), so no CDN / unsafe-inline needed.
+# - The sha256 hash allows the ONE remaining inline script: the admin
+#   panel's main script in admin.html. ANY edit to that inline script
+#   changes its hash and the admin panel will stop loading until this
+#   hash is recomputed (sha256 of the exact bytes between <script> and
+#   </script>, base64). Prefer extracting it to js/admin.js eventually.
+# - frame-src allows the Firebase Auth handler iframe
+#   (sullam-c9522.firebaseapp.com) and Google sign-in. Google sign-in and
+#   admin login MUST be re-tested on the preview after this header ships;
+#   if either breaks, check the browser console for the blocked origin
+#   before loosening anything.
+# - img-src data: is for the locally generated room QR code; Google
+#   profile photos come from *.googleusercontent.com. No third-party QR
+#   service is used anymore.
+# - connect-src covers RTDB (https + wss), Identity Toolkit and Secure
+#   Token (email/Google auth + admin token refresh).
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains
-  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com 'sha256-WXmQxBTowUhGRZq0FLckPNINn1GngUvRUGwZDY8/PiY='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://*.firebasedatabase.app wss://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src https://sullam-c9522.firebaseapp.com https://accounts.google.com https://apis.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   Cross-Origin-Opener-Policy: same-origin-allow-popups

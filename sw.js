@@ -1,7 +1,8 @@
 /* Sullam service worker: cache app shell for installable PWA.
    Network-first for pages/data so questions stay fresh. */
-const CACHE = 'sullam-v72';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png'];
+const CACHE = 'sullam-v73';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png',
+  './css/tailwind.css', './css/styles.css', './css/retention.css', './js/theme-init.js', './js/vendor/qrcode.js'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
