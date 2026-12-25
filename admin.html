@@ -1575,6 +1575,7 @@
               <div class="flex flex-wrap gap-2">
                 <button data-act="ban" class="sketch-btn ${pl.banned ? 'btn-blue' : 'btn-red'} px-3 py-1.5 text-xs">${pl.banned ? 'رفع الحظر' : 'حظر الحساب'}</button>
                 ${pl.email && pl.provider === 'password' ? '<button data-act="reset" class="sketch-btn btn-paper px-3 py-1.5 text-xs">إرسال رابط تغيير الرمز</button>' : ''}
+                ${pl.provider === 'guest-pin' ? '<button data-act="pin-reset" class="sketch-btn btn-paper px-3 py-1.5 text-xs">تصفير PIN</button>' : ''}
                 <button data-act="delete" class="sketch-btn btn-paper px-3 py-1.5 text-xs text-[var(--accent)]">حذف بيانات اللاعب</button>
               </div>`;
             card.querySelector('[data-act="ban"]').addEventListener('click', async () => {
@@ -1596,6 +1597,18 @@
                 if (!res.ok) throw new Error('reset failed');
                 toast('انرسل رابط تغيير الرمز لإيميل اللاعب');
               } catch (e) { toast('تعذر إرسال رابط تغيير الرمز'); }
+            });
+            const pinResetBtn = card.querySelector('[data-act="pin-reset"]');
+            if (pinResetBtn) pinResetBtn.addEventListener('click', async () => {
+              if (!confirm(`تصفير PIN للاعب ${pl.name || ''}؟ راح يتحرر الـ username ويقدر يسوي حساب جديد بنفس الاسم وPIN جديد، ونقاطه القديمة تنحذف.`)) return;
+              try {
+                const key = String(pl.username || pl.name || '').toLowerCase().replace(/[.#$[\]/\s]/g, '');
+                if (key) await dbRequest(`usernames/${encodeURIComponent(key)}`, 'DELETE');
+                await dbRequest(`players/${uid}`, 'DELETE');
+                await dbRequest(`leaderboardGolden/${uid}`, 'DELETE').catch(() => {});
+                toast('انصفّر الـ PIN — يقدر يسوي حساب جديد بنفس الاسم');
+                loadPlayers();
+              } catch (e) { handleDbError(e); }
             });
             card.querySelector('[data-act="delete"]').addEventListener('click', async () => {
               if (!confirm(`حذف بيانات ${pl.name || 'اللاعب'} من اللعبة نهائياً؟`)) return;
