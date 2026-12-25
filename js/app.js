@@ -736,6 +736,10 @@
 
     CATEGORIES = parsedCats;
     QUESTION_BANK = parsedQs;
+    try {
+      const enQs = await fetchJsonSafe('./data/questions-en.json');
+      if (enQs) QUESTION_BANK = QUESTION_BANK.concat(toList(enQs).map((x) => normalizeQuestion(x, x && x._key)).filter(Boolean));
+    } catch (e) {}
     DAILY_QUESTIONS = parsedDaily;
     buildUniverse([...QUESTION_BANK, ...DAILY_QUESTIONS]);
     dataLoaded = true;
@@ -942,7 +946,7 @@
   }
 
   function pickNextSolo() {
-    const pool = QUESTION_BANK.filter((q) => q.category === state.category);
+    const pool = byLang(QUESTION_BANK.filter((q) => q.category === state.category));
     if (!pool.length) {
       toast('لا توجد أسئلة في هذا القسم حالياً');
       return;

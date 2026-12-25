@@ -380,6 +380,7 @@
       toast('تحتاج لاعب ثاني على الأقل حتى تبدي الجولة');
       return;
     }
+    toast('جارٍ بدء الجولة...');
     try {
       const qid = window.SullamGame ? await window.SullamGame.randomQuestionId() : null;
       if (!qid) {
@@ -396,7 +397,7 @@
       });
       toast('بدأت الجولة!');
     } catch (e) {
-      toast('تعذر بدء الجولة — تأكد من الإنترنت وحاول مرة ثانية');
+      toast('تعذر بدء الجولة: ' + ((e && (e.code || e.message)) || 'خطأ غير معروف'));
     }
   }
 
