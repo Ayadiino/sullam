@@ -2,8 +2,7 @@
 
 Server-side answer verification for sullam. Design, leakage analysis and
 cutover: `docs/SERVER_VERIFIER.md`. Phase 1 + Phase 2 (rooms wired to the Worker, Golden finish fail-closed,
-health bank-source surface) are built and unit-tested locally; **not
-deployed**. Client flag (`js/verifier-config.js`) is empty.
+health bank-source surface) are built and unit-tested locally; **deployed to preview workers.dev**. Client flag (`js/verifier-config.js`) is empty.
 
 ## Layout
 
