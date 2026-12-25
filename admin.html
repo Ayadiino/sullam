@@ -685,8 +685,8 @@
          ------------------------------------------------------------------- */
       async function dbRequest(path, method = 'GET', body = undefined) {
         const token = await getValidToken();
-        const url = `${DB_URL}/${path}.json?auth=${encodeURIComponent(token)}`;
-        const opts = { method, headers: {} };
+        const url = `${DB_URL}/${path}.json`;
+        const opts = { method, headers: { Authorization: `Bearer ${token}` } };
         if (body !== undefined) {
           opts.headers['Content-Type'] = 'application/json';
           opts.body = JSON.stringify(body);
@@ -812,6 +812,8 @@
 
       $('btn-logout').addEventListener('click', () => {
         saveSession(null);
+        state.categories = {}; state.questions = {}; state.daily = {}; state.suggestions = {};
+        ['list-questions','list-daily','list-categories','list-suggestions','list-players'].forEach((id) => { const el = $(id); if (el) el.innerHTML = ''; });
         showLogin();
         toast('تم تسجيل الخروج');
       });
@@ -967,8 +969,8 @@
           return `
             <div class="sketch-card p-4 flex items-center justify-between gap-3">
               <div class="flex items-center gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-xl border-2 border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center shrink-0" style="color:${escapeHtml(c.color || 'var(--accent-2)')}">
-                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${c.icon || '<circle cx="12" cy="12" r="9"/>'}</svg>
+                <div class="w-10 h-10 rounded-xl border-2 border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center shrink-0" style="color:${['var(--accent)','var(--accent-2)','var(--brass)','var(--sage)'].includes(c.color) ? c.color : 'var(--accent-2)'}">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${(/<(script|animate|a|image|use|foreignObject)|on\w+\s*=|href|javascript:/i.test(String(c.icon || '')) || String(c.icon || '').length > 600) ? '<circle cx="12" cy="12" r="9"/>' : (c.icon || '<circle cx="12" cy="12" r="9"/>')}</svg>
                 </div>
                 <div class="min-w-0">
                   <div class="font-bold text-sm truncate">${escapeHtml(c.name)}</div>
@@ -1144,7 +1146,7 @@
         $('mq-id').value = state.editingQuestion ? existingQ.id : '';
         $('mq-id').disabled = Boolean(state.editingQuestion);
         $('mq-title').value = existingQ ? (existingQ.title || '') : '';
-        $('mq-lang').value = existingQ ? (existingQ.lang || 'ar') : 'ar';
+        $('mq-lang').value = existingQ ? (existingQ.lang === 'en' || existingQ.lang === 'ar' ? existingQ.lang : (/[\u0600-\u06FF]/.test(existingQ.title || '') ? 'ar' : 'en')) : 'ar';
         $('mq-date').value = existingQ ? (existingQ.date || '') : '';
         $('mq-pool').value = existingQ && Array.isArray(existingQ.validPool) ? existingQ.validPool.join(', ') : '';
         $('paste-box').classList.add('hidden');
@@ -1215,6 +1217,13 @@
           payload.date = $('mq-date').value;
         }
 
+        const titleIsAr = /[\u0600-\u06FF]/.test(title);
+        if ((payload.lang === 'ar') !== titleIsAr) {
+          if (!confirm('لغة السؤال المختارة ما تطابق عنوان السؤال. متأكد تريد تحفظه هيج؟')) return;
+        }
+        if (!state.editingQuestion && state[target] && state[target][id]) {
+          if (!confirm(`يوجد سؤال بنفس المعرّف «${id}»: ${state[target][id].title || ''}. الحفظ راح يستبدله. متأكد؟`)) return;
+        }
         const btn = $('btn-save-question');
         btn.disabled = true;
         btn.textContent = 'جارٍ الحفظ...';
@@ -1402,6 +1411,7 @@
             id: '',
             category: s.category && state.categories[s.category] ? s.category : 'gen',
             title: s.title || '',
+            lang: s.lang === 'en' ? 'en' : 'ar',
             items: mappedItems,
             validPool: [],
           }, s);
@@ -1564,7 +1574,7 @@
               </div>
               <div class="flex flex-wrap gap-2">
                 <button data-act="ban" class="sketch-btn ${pl.banned ? 'btn-blue' : 'btn-red'} px-3 py-1.5 text-xs">${pl.banned ? 'رفع الحظر' : 'حظر الحساب'}</button>
-                ${pl.email ? '<button data-act="reset" class="sketch-btn btn-paper px-3 py-1.5 text-xs">إرسال رابط تغيير الرمز</button>' : ''}
+                ${pl.email && pl.provider === 'password' ? '<button data-act="reset" class="sketch-btn btn-paper px-3 py-1.5 text-xs">إرسال رابط تغيير الرمز</button>' : ''}
                 <button data-act="delete" class="sketch-btn btn-paper px-3 py-1.5 text-xs text-[var(--accent)]">حذف بيانات اللاعب</button>
               </div>`;
             card.querySelector('[data-act="ban"]').addEventListener('click', async () => {
@@ -1592,12 +1602,14 @@
               try {
                 await dbRequest(`players/${uid}`, 'DELETE');
                 await dbRequest(`leaderboardGolden/${uid}`, 'DELETE').catch(() => {});
+                if (pl.name) await dbRequest(`usernames/${encodeURIComponent(String(pl.name).toLowerCase().replace(/[.#$[\]/\s]/g, ''))}`, 'DELETE').catch(() => {});
                 toast('انحذفت بيانات اللاعب');
                 loadPlayers();
               } catch (e) { handleDbError(e); }
             });
             box.appendChild(card);
           });
+          const ps = $('players-search'); if (ps && ps.value) ps.dispatchEvent(new Event('input'));
         } catch (e) {
           box.innerHTML = '<p class="text-sm text-[var(--accent)]">تعذر تحميل اللاعبين — تحقق من قواعد قاعدة البيانات.</p>';
           handleDbError(e);
