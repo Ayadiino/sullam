@@ -487,7 +487,8 @@
       <input id="profile-name" type="text" maxlength="18" value="${esc(name)}" class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm mb-2 focus:outline-none" />
       <label class="text-xs font-bold block mb-1">الأفاتار — كل 10 إجابات صحيحة = نقطة</label>
       <div id="avatar-picker" class="flex flex-wrap gap-2 mb-1"></div>
-      <p id="avatar-hint" class="text-xs text-[var(--ink-muted)] mb-3"></p>
+      <p id="avatar-hint" class="text-xs text-[var(--ink-muted)] mb-1"></p>
+      <div class="h-2 rounded-full bg-[var(--bg-paper)] border border-[var(--border)] overflow-hidden mb-3"><div id="avatar-progress" class="h-full rounded-full" style="width:0%;background:var(--accent)"></div></div>
       <button id="btn-save-profile" class="sketch-btn btn-blue w-full py-2.5 text-sm mb-2">حفظ التعديلات</button>
       <button id="btn-install-app" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">تثبيت اللعبة كتطبيق</button>
       <button id="btn-share-game" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-2">مشاركة اللعبة / دعوة صديق</button>
@@ -555,8 +556,19 @@
         ];
         picker.innerHTML = '';
         const hint = $('avatar-hint');
-        if (hint) hint.textContent = `نقاطك: ${games} نقطة (${found} إجابة صحيحة)`;
-        avatars.forEach(([src, need]) => {
+        const nextAv = avatars.find(([, need]) => games < need);
+        if (hint) hint.textContent = nextAv
+          ? `نقاطك: ${games} نقطة (${found} إجابة صحيحة) — الأفاتار الجاي ينفتح بـ ${nextAv[1]} نقطة`
+          : `نقاطك: ${games} نقطة (${found} إجابة صحيحة) — فتحت كل الأفاتارات`;
+        const bar = $('avatar-progress');
+        if (bar) {
+          if (nextAv) {
+            const prevNeed = Math.max(...avatars.filter(([, need]) => need <= games).map(([, need]) => need), 0);
+            const pct = Math.min(100, Math.max(0, ((found - prevNeed * 10) / ((nextAv[1] - prevNeed) * 10)) * 100));
+            bar.style.width = pct.toFixed(1) + '%';
+          } else bar.style.width = '100%';
+        }
+        avatars.forEach(([src, need], idx) => {
           const b = document.createElement('button');
           const unlocked = games >= need;
           b.className = 'sketch-btn btn-paper w-14 h-14 relative overflow-hidden p-0';
@@ -567,7 +579,12 @@
           im.alt = '';
           im.className = 'w-full h-full object-cover';
           if (!unlocked) {
-            im.style.filter = 'blur(4px) saturate(0.55) brightness(0.75)';
+            const prevNeed = idx > 0 ? avatars[idx - 1][1] : 0;
+            const prog = Math.min(1, Math.max(0, (found - prevNeed * 10) / ((need - prevNeed) * 10)));
+            const blur = (7 - prog * 6).toFixed(2);
+            const sat = (0.35 + prog * 0.6).toFixed(2);
+            const bri = (0.6 + prog * 0.38).toFixed(2);
+            im.style.filter = `blur(${blur}px) saturate(${sat}) brightness(${bri})`;
             im.style.transform = 'scale(1.15)';
             const badge = document.createElement('span');
             badge.textContent = need;
