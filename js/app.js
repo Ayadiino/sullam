@@ -1341,8 +1341,7 @@
     }
     copyText(`${text}\n${url}`, 'تم نسخ الدعوة');
   });
-  $('btn-start-created-room').addEventListener('click', async () => {
-    if (!(await ensureDataReady())) return;
+  $('btn-start-created-room').addEventListener('click', () => {
     if (window.SullamMultiplayer) window.SullamMultiplayer.startRoom();
   });
 

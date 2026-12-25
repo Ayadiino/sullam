@@ -271,6 +271,7 @@
   function listenRoom(code) {
     if (roomRef) roomRef.off();
     roomCode = code;
+    try { sessionStorage.setItem('sullam_room', code); } catch (e) {}
     roomRef = db.ref(`rooms/${code}`);
     roomRef.on('value', (snap) => {
       const room = snap.val();
@@ -350,6 +351,7 @@
   }
 
   async function joinRoom(codeRaw) {
+    toast('جارٍ الانضمام للغرفة...');
     try { return await joinRoomInner(codeRaw); }
     catch (e) { toast('تعذر الانضمام: ' + ((e && (e.code || e.message)) || 'خطأ غير معروف')); return false; }
   }
@@ -482,6 +484,21 @@
 
   auth.onAuthStateChanged(async (u) => {
     user = u;
+    if (u && !roomCode) {
+      try {
+        const saved = sessionStorage.getItem('sullam_room');
+        if (saved) {
+          const snap = await db.ref(`rooms/${saved}`).once('value');
+          const room = snap.val();
+          if (room && room.players && room.players[u.uid]) {
+            listenRoom(saved);
+            const disp = $('room-code-display');
+            if (disp) disp.textContent = saved.replace(/^(SL)(.+)$/, '$1-$2');
+            if (window.SullamGame) window.SullamGame.setRoomCode(saved);
+          }
+        }
+      } catch (e) {}
+    }
     const gate = $('login-gate');
     if (gate) gate.style.display = u ? 'none' : '';
     const bar = $('auth-bar');
