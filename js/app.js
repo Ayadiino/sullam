@@ -981,6 +981,7 @@
       };
       try {
         localStorage.setItem('sullam_daily', JSON.stringify(dailyObj));
+        if (window.SullamMultiplayer) window.SullamMultiplayer.saveDailyLock(dailyObj);
       } catch (e) {}
       if (ret) {
         ret.onDailyComplete({ solvedCount: state.found.size, total: totalItems, perfect: won });

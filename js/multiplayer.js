@@ -357,6 +357,11 @@
       }).catch(() => {});
     }
     if (u) {
+      try {
+        const lockSnap = await db.ref(`players/${u.uid}/dailyLock`).once('value');
+        const lock = lockSnap.val();
+        if (lock && lock.windowId) localStorage.setItem('sullam_daily', JSON.stringify(lock));
+      } catch (e) {}
       if (window.SullamGame) window.SullamGame.setPlayerName(u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0]));
       db.ref(`players/${u.uid}`).update({
         name: (u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0])).slice(0, 40),
@@ -386,6 +391,7 @@
 
   async function recordResult(mode, score, found) {
     if (!user) return;
+    score = Math.min(600, Math.max(0, Math.round(score) || 0));
     const base = db.ref(`players/${user.uid}/stats`);
     try {
       const snap = await base.once('value');
@@ -409,13 +415,13 @@
         const lbRef = db.ref(`leaderboardGolden/${user.uid}`);
         const lbSnap = await lbRef.once('value');
         const prev = lbSnap.val();
-        if (!prev || (score || 0) > (prev.score || 0)) {
+        if (!user.isAnonymous && (!prev || (score || 0) > (prev.score || 0))) {
           await lbRef.set({ name, score: Math.round(score) || 0, at: firebase.database.ServerValue.TIMESTAMP });
         }
       }
       const name2 = user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]);
       const weekKey = (() => { const d = new Date(); const onejan = new Date(d.getFullYear(), 0, 1); const week = Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7); return `${d.getFullYear()}-W${week}`; })();
-      for (const path of [`leaderboardDaily/${day}/${user.uid}`, `leaderboardWeekly/${weekKey}/${user.uid}`]) {
+      for (const path of (user.isAnonymous ? [] : [`leaderboardDaily/${day}/${user.uid}`, `leaderboardWeekly/${weekKey}/${user.uid}`])) {
         const ref = db.ref(path);
         const prevSnap = await ref.once('value');
         const prev = prevSnap.val() || { score: 0, games: 0 };
@@ -469,7 +475,12 @@
       try {
         await user.updateProfile({ displayName: newName, photoURL: newPhoto || null });
         await db.ref(`players/${user.uid}`).update({ name: newName, photo: newPhoto });
-        if (window.SullamGame) window.SullamGame.setPlayerName(newName);
+        try {
+        const lockSnap = await db.ref(`players/${u.uid}/dailyLock`).once('value');
+        const lock = lockSnap.val();
+        if (lock && lock.windowId) localStorage.setItem('sullam_daily', JSON.stringify(lock));
+      } catch (e) {}
+      if (window.SullamGame) window.SullamGame.setPlayerName(newName);
         toast('انحفظت تعديلات حسابك');
         renderProfile();
       } catch (e) { toast('تعذر حفظ التعديلات'); }
@@ -573,5 +584,6 @@
   const closeProfile = $('btn-close-profile');
   if (closeProfile) closeProfile.addEventListener('click', () => $('profile-drawer').classList.add('hidden'));
 
-  window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, signIn, recordResult, shareGame, renderGoldenLeaderboard };
+  window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, signIn, recordResult, shareGame, renderGoldenLeaderboard,
+    saveDailyLock: async (lock) => { if (user) { try { await db.ref(`players/${user.uid}/dailyLock`).set(lock); } catch (e) {} } } };
 })();
