@@ -1804,11 +1804,14 @@
     btn.disabled = true;
     btn.textContent = 'جارٍ الإرسال...';
 
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 10000) : null;
     try {
       const res = await fetch(`${dbUrl}/suggestions/${encodeURIComponent(id)}.json`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: controller ? controller.signal : undefined,
       });
       if (!res.ok) {
         if (res.status === 401 || res.status === 403) {
@@ -1826,8 +1829,9 @@
       $('sugg-success-wrap').classList.remove('hidden');
       Sound.correct(1);
     } catch (err) {
-      showSuggestError(err.message || 'صار خطأ أثناء الإرسال.');
+      showSuggestError(err && err.name === 'AbortError' ? 'انتهت مهلة الإرسال — تأكد من الاتصال وحاول مرة ثانية.' : (err.message || 'صار خطأ أثناء الإرسال.'));
     } finally {
+      if (timer) clearTimeout(timer);
       btn.disabled = false;
       btn.textContent = 'إرسال الاقتراح';
     }
