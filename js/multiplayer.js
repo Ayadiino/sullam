@@ -168,9 +168,11 @@
       const name = (($('guest-name') || {}).value || '').trim();
       if (usernameKey(name).length < 2) { toast('اكتب الـ username مالتك أول حتى نرسل الطلب'); return; }
       try {
+        if (!auth.currentUser) await auth.signInAnonymously();
         const id = `pin_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
         await db.ref(`suggestions/${id}`).set({ id, category: 'gen', title: `طلب تصفير PIN: ${name}`, author: name, note: 'اللاعب نسي رمز الـ PIN ويطلب تصفيره', answers: 'طلب تصفير PIN', items: ['طلب تصفير PIN'], mode: 'quick', status: 'new', lang: 'ar', createdAt: firebase.database.ServerValue.TIMESTAMP });
         toast('انرسل طلبك للأدمن — راح يصفّر الـ PIN وتقدر تسوي حساب جديد بنفس الاسم');
+        try { await auth.signOut(); } catch (e) {}
       } catch (e) { toast('تعذر إرسال الطلب، حاول مرة ثانية'); }
     });
     $('btn-guest-confirm').addEventListener('click', signInGuest);
