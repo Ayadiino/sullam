@@ -583,5 +583,6 @@
   if (closeProfile) closeProfile.addEventListener('click', () => $('profile-drawer').classList.add('hidden'));
 
   window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, signIn, recordResult, shareGame, renderGoldenLeaderboard,
+    isGuest: () => !user || user.isAnonymous,
     saveDailyLock: async (lock) => { if (user) { try { await db.ref(`players/${user.uid}/dailyLock`).set(lock); } catch (e) {} } } };
 })();

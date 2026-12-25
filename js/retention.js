@@ -218,7 +218,7 @@
   function getTimeUntilNextBaghdadMidnight() {
     const p = getBaghdadDateParts();
     const secsPassed = p.hours * 3600 + p.minutes * 60 + p.seconds;
-    const secsLeft = Math.max(0, 86400 - secsPassed);
+    const slotSecs = 8 * 3600; const secsLeft = Math.max(0, slotSecs - (secsPassed % slotSecs));
     const h = String(Math.floor(secsLeft / 3600)).padStart(2, '0');
     const m = String(Math.floor((secsLeft % 3600) / 60)).padStart(2, '0');
     const s = String(secsLeft % 60).padStart(2, '0');

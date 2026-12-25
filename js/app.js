@@ -1759,6 +1759,10 @@
   });
 
   $('go-daily').addEventListener('click', () => {
+    if (window.SullamMultiplayer && window.SullamMultiplayer.isGuest()) {
+      toast('تحدي اليوم للمسجلين فقط — سجل دخولك بإيميل أو Google حتى ما يتعاد');
+      return;
+    }
     Sound.click();
     if (!ensureDataReady()) return;
     const q = pickTodayDailyQuestion();
