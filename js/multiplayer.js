@@ -459,7 +459,7 @@
       </div>
       <div id="profile-stats" class="sketch-soft p-3.5 mb-4 text-sm">جارٍ تحميل تقدمك…</div>
       <label class="text-xs font-bold block mb-1">الاسم</label>
-      <input id="profile-name" type="text" maxlength="18" value="${name}" class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm mb-2 focus:outline-none" />
+      <input id="profile-name" type="text" maxlength="18" value="${esc(name)}" class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm mb-2 focus:outline-none" />
       <label class="text-xs font-bold block mb-1">صورة الحساب</label>
       <input id="profile-photo-file" type="file" accept="image/*" class="hidden" />
       <button id="btn-upload-photo" class="sketch-btn btn-paper w-full py-2.5 text-sm mb-3">رفع صورة من الجهاز</button>
@@ -473,14 +473,12 @@
       const newPhoto = window.__sullamNewPhoto || user.photoURL || '';
       if (!newName) { toast('اكتب اسم صحيح'); return; }
       try {
+        const key = newName.toLowerCase().replace(/[.#$[\]/]/g, '');
+        const claim = await db.ref(`usernames/${key}`).transaction((cur) => (cur === null || cur === user.uid ? user.uid : undefined));
+        if (!claim.committed) { toast('هذا الاسم مأخوذ، اختر اسم ثاني'); return; }
         await user.updateProfile({ displayName: newName, photoURL: newPhoto || null });
         await db.ref(`players/${user.uid}`).update({ name: newName, photo: newPhoto });
-        try {
-        const lockSnap = await db.ref(`players/${u.uid}/dailyLock`).once('value');
-        const lock = lockSnap.val();
-        if (lock && lock.windowId) localStorage.setItem('sullam_daily', JSON.stringify(lock));
-      } catch (e) {}
-      if (window.SullamGame) window.SullamGame.setPlayerName(newName);
+        if (window.SullamGame) window.SullamGame.setPlayerName(newName);
         toast('انحفظت تعديلات حسابك');
         renderProfile();
       } catch (e) { toast('تعذر حفظ التعديلات'); }
