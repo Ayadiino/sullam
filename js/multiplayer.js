@@ -21,6 +21,30 @@
     if (window.SullamGame && window.SullamGame.toast) window.SullamGame.toast(msg);
   };
 
+  let currentAvatar = '';
+  function paintAccountAvatar() {
+    const lab = $('account-label');
+    const img = $('account-avatar');
+    if (!lab) return;
+    if (currentAvatar) {
+      lab.textContent = currentAvatar;
+      lab.className = 'text-lg leading-none';
+      lab.classList.remove('hidden');
+      if (img) img.classList.add('hidden');
+    } else if (user && user.photoURL && img) {
+      img.src = user.photoURL;
+      img.classList.remove('hidden');
+      lab.classList.add('hidden');
+    } else {
+      lab.textContent = user ? ((user.displayName || '؟').slice(0, 1)) : '؟';
+      lab.className = 'text-sm font-bold';
+      lab.classList.remove('hidden');
+      if (img) img.classList.add('hidden');
+    }
+    const circle = $('profile-avatar-circle');
+    if (circle && currentAvatar) circle.textContent = currentAvatar;
+  }
+
   function playerNode() {
     return {
       name: (user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0])).slice(0, 40),
@@ -332,20 +356,14 @@
       }
     }
     if (!u) renderAuthBar();
-    const accLabel = $('account-label');
-    const accAvatar = $('account-avatar');
-    if (accLabel) accLabel.textContent = u ? ((u.displayName || '؟').slice(0, 1)) : '؟';
-    if (accAvatar) {
-      if (u && u.photoURL) { accAvatar.src = u.photoURL; accAvatar.classList.remove('hidden'); if (accLabel) accLabel.classList.add('hidden'); }
-      else { accAvatar.classList.add('hidden'); if (accLabel) accLabel.classList.remove('hidden'); }
-    }
+    if (!u) currentAvatar = '';
+    paintAccountAvatar();
     renderGoldenLeaderboard();
     if (u) {
-      db.ref(`players/${u.uid}/photo`).once('value').then((snap) => {
-        const photo = snap.val();
-        const av = $('account-avatar');
-        const lab = $('account-label');
-        if (photo && av) { av.src = photo; av.classList.remove('hidden'); if (lab) lab.classList.add('hidden'); }
+      db.ref(`players/${u.uid}/avatar`).once('value').then((snap) => {
+        currentAvatar = snap.val() || '';
+        window.__sullamAvatar = currentAvatar;
+        paintAccountAvatar();
       }).catch(() => {});
     }
     if (u) {
@@ -451,7 +469,7 @@
     const name = user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]);
     body.innerHTML = `
       <div class="flex items-center gap-3 mb-4">
-        ${user.photoURL ? `<img src="${user.photoURL}" class="w-14 h-14 rounded-full border-2 border-[var(--border)]" alt="" />` : '<div class="w-14 h-14 rounded-full border-2 border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center text-2xl font-bold">' + name.slice(0, 1) + '</div>'}
+        ${(!currentAvatar && user.photoURL) ? `<img src="${user.photoURL}" class="w-14 h-14 rounded-full border-2 border-[var(--border)]" alt="" />` : '<div id="profile-avatar-circle" class="w-14 h-14 rounded-full border-2 border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center text-3xl font-bold">' + esc(currentAvatar || name.slice(0, 1)) + '</div>'}
         <div>
           <p class="font-bold">${name}</p>
           <p class="text-xs text-[var(--ink-muted)]" dir="ltr">${user.email || 'حساب ضيف'}</p>
@@ -478,6 +496,8 @@
         await user.updateProfile({ displayName: newName });
         await db.ref(`players/${user.uid}`).update(newAvatar ? { name: newName, avatar: newAvatar } : { name: newName });
         if (window.SullamGame) window.SullamGame.setPlayerName(newName);
+        if (newAvatar) currentAvatar = newAvatar;
+        paintAccountAvatar();
         toast('انحفظت تعديلات حسابك');
         renderProfile();
       } catch (e) { toast('تعذر حفظ التعديلات'); }
@@ -504,8 +524,16 @@
       }
     });
     try {
-      const snap = await db.ref(`players/${user.uid}/stats`).once('value');
+      const [snap, avSnap] = await Promise.all([
+        db.ref(`players/${user.uid}/stats`).once('value'),
+        db.ref(`players/${user.uid}/avatar`).once('value'),
+      ]);
       const st = snap.val() || {};
+      if (avSnap.val()) {
+        currentAvatar = avSnap.val();
+        window.__sullamAvatar = currentAvatar;
+        paintAccountAvatar();
+      }
       const days = Object.entries(st.days || {}).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 7);
       const picker = $('avatar-picker');
       if (picker) {
@@ -515,12 +543,32 @@
         avatars.forEach(([emoji, need]) => {
           const b = document.createElement('button');
           const unlocked = games >= need;
-          b.className = 'sketch-btn btn-paper w-11 h-11 text-xl ' + (unlocked ? '' : 'opacity-40');
-          b.textContent = unlocked ? emoji : '🔒';
+          b.className = 'sketch-btn btn-paper w-11 h-11 text-xl relative overflow-hidden';
+          b.dataset.avatar = emoji;
+          if (emoji === currentAvatar) b.style.outline = '3px solid var(--accent-2)';
+          if (unlocked) {
+            b.textContent = emoji;
+          } else {
+            const ghost = document.createElement('span');
+            ghost.textContent = emoji;
+            ghost.style.filter = 'blur(4px) grayscale(85%)';
+            ghost.style.opacity = '0.55';
+            const badge = document.createElement('span');
+            badge.textContent = need;
+            badge.className = 'absolute bottom-0 right-0.5 text-[9px] font-bold leading-none';
+            b.append(ghost, badge);
+          }
           b.title = unlocked ? emoji : `${need} جولة`;
           b.addEventListener('click', () => {
             if (!unlocked) { toast(`ينفتح بعد ${need} جولة — لعبت ${games}`); return; }
             window.__sullamAvatar = emoji;
+            picker.querySelectorAll('button').forEach((x) => { x.style.outline = x.dataset.avatar === emoji ? '3px solid var(--accent-2)' : ''; });
+            const circle = $('profile-avatar-circle');
+            if (circle) circle.textContent = emoji;
+            const lab = $('account-label');
+            const img = $('account-avatar');
+            if (lab) { lab.textContent = emoji; lab.className = 'text-lg leading-none'; lab.classList.remove('hidden'); }
+            if (img) img.classList.add('hidden');
             toast(`اخترت ${emoji} — اضغط حفظ التعديلات`);
           });
           picker.appendChild(b);

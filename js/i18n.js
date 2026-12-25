@@ -140,7 +140,7 @@
         [/المركز الأول:/g, '1st place:'], [/الثاني:/g, '2nd:'], [/المراكز 3–10:/g, 'Places 3-10:'], [/التلميح:/g, 'Hint:'],
         [/مسجل دخول:/g, 'Signed in:'],
         [/اللاعبون في الغرفة/g, 'Players in room'],
-        [/سجل دخولك بـ Google لإنشاء غرفة حقيقية واضغط «ابدأ الجولة الآن»/g, 'Sign in with Google to create a real room, then press Start round now'],
+        [/سجل دخولك بـ Google واضغط «ابدأ الجولة الآن» لإنشاء غرفة حقيقية/g, 'Sign in with Google and press Start round now to create a real room'],
         [/جميع الحقوق محفوظة/g, 'All rights reserved'],
         [/قناة Ayadiino/g, 'Ayadiino channel'],
         [/الجولات:/g, 'Rounds:'], [/مجموع النقاط:/g, 'Total points:'],
@@ -151,6 +151,63 @@
         [/أكملت تحدي اليوم/g, 'Daily Challenge completed'],
         [/نتيجتك:/g, 'Your score:'],
         [/مشاركة نتيجة تحدي اليوم/g, 'Share Daily Challenge result'],
+        [/اخترت (.+) — اضغط حفظ التعديلات/g, 'You picked $1 — press Save changes'],
+        [/ينفتح بعد (\d+) جولة — لعبت (\d+)/g, 'Unlocks after $1 rounds — you have played $2'],
+        [/بانتظار اللاعبين… شارك الكود ويا أصدقائك/g, 'Waiting for players… share the code with your friends'],
+        [/أنت غير مسجل دخول\./g, 'You are not signed in.'],
+        [/تم تسجيل نتيجتك في لوحة متصدري اليوم! 🏆/g, "Your score was saved to today's leaderboard! 🏆"],
+        [/لا توجد أسئلة متاحة حالياً/g, 'No questions available right now'],
+        [/السؤال التالي! أكملت (\d+) — المستوى (\d+)/g, 'Next question! Completed $1 — level $2'],
+        [/تعذر تحميل الأسئلة حالياً — تأكد من الاتصال بالإنترنت/g, 'Could not load questions — check your internet connection'],
+        [/الأسئلة قيد التحميل، حاول بعد ثانية\.\.\./g, 'Questions are loading, try again in a second...'],
+        [/لا توجد أسئلة في هذا القسم حالياً/g, 'No questions in this category right now'],
+        [/أكملت أسئلة هذا القسم — نبدأ من جديد!/g, 'You finished this category — starting again!'],
+        [/تم تجهيز كود الغرفة: (\S+)/g, 'Room code ready: $1'],
+        [/لا يوجد سؤال لتحدي اليوم حالياً/g, 'No Daily Challenge question right now'],
+        [/اكتب إيميلك أول وبعدين اضغط نسيت الرمز/g, 'Type your email first, then press Forgot password'],
+        [/انرسل رابط تغيير الرمز لإيميلك/g, 'Password reset link sent to your email'],
+        [/سجل اسمك أول/g, 'Enter your name first'],
+        [/أهلاً (.+)/g, 'Welcome $1'],
+        [/اكتب الإيميل وكلمة المرور/g, 'Enter your email and password'],
+        [/سجل دخولك بـ Google أول حتى تلعب ويا أصدقائك/g, 'Sign in with Google first to play with friends'],
+        [/انتهت الغرفة أو انحذفت/g, 'The room ended or was deleted'],
+        [/انشئت الغرفة (\S+) — شارك الكود ويا أصدقائك/g, 'Room $1 created — share the code with your friends'],
+        [/تعذر إنشاء غرفة، حاول مرة ثانية/g, 'Could not create a room, try again'],
+        [/اكتب كود غرفة صحيح/g, 'Enter a valid room code'],
+        [/هذه الغرفة غير موجودة — تأكد من الكود/g, 'This room does not exist — check the code'],
+        [/بدأت الجولة بهذه الغرفة، ما تكدر تنضم هسه/g, 'This room already started, you cannot join now'],
+        [/انضممت للغرفة (\S+)/g, 'Joined room $1'],
+        [/شارك الكود، وبس يدخلون أصدقائك اضغط ابدأ/g, 'Share the code, and press Start when your friends join'],
+        [/صاحب الغرفة هو اللي يبدأ الجولة/g, 'The room host starts the round'],
+        [/جارٍ البحث عن خصوم…/g, 'Searching for opponents…'],
+        [/لقيت خصم! بانتظار صاحب الغرفة يبدأ/g, 'Opponent found! Waiting for the host to start'],
+        [/أنت بالانتظار — أول لاعب يدخل راح ينضم لغرفتك/g, 'You are waiting — the first player will join your room'],
+        [/هذا الحساب محظور من اللعب/g, 'This account is banned from playing'],
+        [/اكتب اسم صحيح/g, 'Enter a valid name'],
+        [/حساب الضيف ما عنده رمز — سجل بالإيميل أو Google/g, 'Guest accounts have no password — sign in with email or Google'],
+        [/من قائمة المتصفح اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»/g, 'From the browser menu choose Install app or Add to Home Screen'],
+        [/اننسخ رابط الدعوة/g, 'Invite link copied'],
+        [/جارٍ تحميل الترتيب\.\.\./g, 'Loading leaderboard...'],
+        [/جارٍ تحميل ترتيب اليوم\.\.\./g, "Loading today's leaderboard..."],
+        [/جارٍ الإرسال\.\.\./g, 'Sending...'],
+        [/إرسال الاقتراح/g, 'Send suggestion'],
+        [/أعلى: (\d+)/g, 'Best: $1'],
+        [/(\d+) ث(?![\u0600-\u06FF])/g, '$1s'],
+        [/أكملت (\d+) سؤال وجمعت (\d+) إجابة صحيحة • رقم قياسي جديد! (\d+) نقطة/g, 'Completed $1 questions with $2 correct answers • New record! $3 points'],
+        [/أكملت (\d+) سؤال وجمعت (\d+) إجابة صحيحة • أعلى رقم لك: (\d+) نقطة/g, 'Completed $1 questions with $2 correct answers • Your best: $3 points'],
+        [/جولة سرعة جديدة/g, 'New speed round'],
+        [/انتهت الدقيقة الذهبية/g, 'Golden Minute finished'],
+        [/سرعة رهيبة!/g, 'Amazing speed!'],
+        [/محاولة حلوة/g, 'Nice try'],
+        [/غرفة جماعية/g, 'Group room'],
+        [/تغيير القسم/g, 'Change category'],
+        [/صعدت السُلَّم كاملاً!/g, 'You climbed the whole ladder!'],
+        [/انتهت الجولة/g, 'Round finished'],
+        [/راحت الثواني!/g, 'Time ran out!'],
+        [/عاشت إيدك يا بطل!/g, 'Well done, champion!'],
+        [/تلميح لدرجة #(\d+): يبدأ بحرف «(.+?)»/g, 'Hint for rank #$1: starts with "$2"'],
+        [/\(أنت\)/g, '(you)'],
+        [/اكتب كل إجابة بسطر \(أو افصلها بفاصلة\) — بحد أقصى 10\./g, 'Write each answer on a line (or separate with commas) — maximum 10.'],
         [/سلسلة:/g, 'Streak:'], [/يوم/g, 'days'],
         [/التحدي القادم بعد:/g, 'Next challenge in:'],
         [/نسخ نتيجتي للمشاركة/g, 'Copy my result to share'],
@@ -177,11 +234,13 @@
         ? '<li><strong>Points:</strong> 1st (+30), 2nd (+20), places 3-10 (+10).</li><li><strong>Gibberish word:</strong> yellow warning, <strong>no attempt lost</strong>.</li><li><strong>Real word outside the 10:</strong> one of 5 attempts is lost.</li><li><strong>Hint:</strong> reveals a letter and info for <strong>-50 points</strong>.</li><li><strong>Golden Minute:</strong> questions in 60 seconds; finishing early earns <strong>+2 per second left</strong>.</li>'
         : rulesList.dataset.arHtml;
     }
-    document.querySelectorAll('input[placeholder]').forEach((input) => {
+    document.querySelectorAll('input[placeholder], textarea[placeholder]').forEach((input) => {
       if (!input.dataset.arPlaceholder) input.dataset.arPlaceholder = input.placeholder;
       const ar = input.dataset.arPlaceholder;
-      const map = { 'اكتب إجابتك هنا...': 'Type your answer...', 'اسمك...': 'Your name...', 'كلمة المرور': 'Password', 'سجل اسمك...': 'Enter your name...' };
-      input.placeholder = lang === 'en' && map[ar] ? map[ar] : ar;
+      const map = { 'اكتب إجابتك هنا...': 'Type your answer...', 'اسمك...': 'Your name...', 'كلمة المرور': 'Password', 'سجل اسمك...': 'Enter your name...', 'اكتب اسمك للترتيب...': 'Your name for the leaderboard...', 'مثال: @username أو محمد': 'Example: @username or Mohammed', 'مثال: أكثر 10 أكلات شعبية عراقية': 'Example: Top 10 Iraqi dishes', 'مثال: حسب تصنيف الفيفا، أو ملاحظة لتلميح معيّن': 'Example: According to FIFA, or a hint note' };
+      input.placeholder = lang === 'en'
+        ? (map[ar] || ar.replace(/^الإجابة #(\d+)$/, 'Answer #$1').replace('تگدر تكتب الإجابات هنا (كل إجابة بسطر) أو تتركه فارغ وتكتفي بفكرة السؤال...', 'Write the answers here (one per line) or leave empty with just the question idea...'))
+        : ar;
     });
     const btn = document.getElementById('btn-lang');
     if (btn) btn.textContent = lang === 'en' ? 'عربي' : 'EN';
