@@ -168,7 +168,7 @@
         <div class="washi-tape"></div>
         <div>
           <h2 class="font-hand text-2xl font-bold text-[var(--accent-2)] mb-1">قاعدة البيانات فارغة حالياً — خطوة وحدة بس!</h2>
-          <p class="text-xs sm:text-sm text-[var(--ink-soft)]">اضغط الزر حتى نرفع بياناتك الحالية (الأقسام الـ 10، والأسئلة الفردية، وتحدي اليوم) من مجلد <code class="font-mono">data/</code> إلى Firebase مباشرة.</p>
+          <p class="text-xs sm:text-sm text-[var(--ink-soft)]">اضغط الزر حتى نرفع بياناتك الحالية (الأقسام الـ 11، والأسئلة الفردية، وتحدي اليوم) من مجلد <code class="font-mono">data/</code> إلى Firebase مباشرة.</p>
         </div>
         <button id="btn-seed-now" class="sketch-btn btn-blue px-5 py-2.5 text-sm shrink-0">استيراد الأسئلة الآن</button>
       </div>
@@ -1437,15 +1437,17 @@
          ------------------------------------------------------------------- */
       async function importFromLocalData(overwrite = false) {
         try {
-          const [catRes, qRes, dRes] = await Promise.all([
+          const [catRes, qRes, dRes, enRes] = await Promise.all([
             fetch('./data/categories.json', { cache: 'no-store' }),
             fetch('./data/questions.json', { cache: 'no-store' }),
             fetch('./data/daily.json', { cache: 'no-store' }),
+            fetch('./data/questions-en.json', { cache: 'no-store' }).catch(() => null),
           ]);
           if (!catRes.ok || !qRes.ok || !dRes.ok) {
             throw new Error('تعذر قراءة ملفات data/ (تأكد إنك فاتح الصفحة من رابط الموقع)');
           }
           const [catsArr, qsArr, dailyArr] = await Promise.all([catRes.json(), qRes.json(), dRes.json()]);
+          if (enRes && enRes.ok) { try { const enArr = await enRes.json(); if (Array.isArray(enArr)) qsArr.push(...enArr); } catch (e) {} }
 
           const catPatch = {};
           catsArr.forEach((c, idx) => {
