@@ -261,7 +261,6 @@
         [/جارٍ الإرسال\.\.\./g, 'Sending...'],
         [/إرسال الاقتراح/g, 'Send suggestion'],
         [/أعلى: (\d+)/g, 'Best: $1'],
-        [/(\d+) ث(?![\u0600-\u06FF])/g, '$1s'],
         [/أكملت (\d+) سؤال وجمعت (\d+) إجابة صحيحة • رقم قياسي جديد! (\d+) نقطة/g, 'Completed $1 questions with $2 correct answers • New record! $3 points'],
         [/أكملت (\d+) سؤال وجمعت (\d+) إجابة صحيحة • أعلى رقم لك: (\d+) نقطة/g, 'Completed $1 questions with $2 correct answers • Your best: $3 points'],
         [/جولة سرعة جديدة/g, 'New speed round'],
@@ -337,6 +336,17 @@
       pending = setTimeout(() => { pending = null; apply(); }, 300);
     }).observe(document.body, { childList: true, subtree: true });
   }
+
+  window.SullamI18n = {
+    getLang: () => lang,
+    setLang(next) {
+      if (next !== 'ar' && next !== 'en') return;
+      if (lang === next) return;
+      lang = next;
+      try { localStorage.setItem('sullam_lang', lang); } catch (e) {}
+      apply();
+    },
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

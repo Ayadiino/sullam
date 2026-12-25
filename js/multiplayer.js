@@ -282,6 +282,7 @@
       isHost = user && room.hostUid === user.uid;
       roomHostUid = room.hostUid || '';
       roomVisibility = room.visibility || 'private';
+      if ((room.lang === 'ar' || room.lang === 'en') && window.SullamI18n) window.SullamI18n.setLang(room.lang);
       const visSel = $('room-visibility-select');
       if (visSel) visSel.value = roomVisibility;
       if (window.SullamGame && window.SullamGame.setRoomVisibility) window.SullamGame.setRoomVisibility(roomVisibility);
@@ -330,6 +331,7 @@
         hostUid: user.uid,
         status: 'lobby',
         visibility: visibility === 'public' ? 'public' : 'private',
+        lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar',
         createdAt: firebase.database.ServerValue.TIMESTAMP,
         players: { [user.uid]: playerNode() },
       });
@@ -342,7 +344,7 @@
       qr.style.display = '';
       if (window.SullamGame) window.SullamGame.setRoomCode(code);
       if (visibility === 'public') {
-        await db.ref(`matchmaking/${user.uid}`).set({ roomCode: code, at: firebase.database.ServerValue.TIMESTAMP });
+        await db.ref(`matchmaking/${user.uid}`).set({ roomCode: code, lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar', at: firebase.database.ServerValue.TIMESTAMP });
         db.ref(`matchmaking/${user.uid}`).onDisconnect().remove();
       }
       toast(visibility === 'public' ? 'انشئت غرفة عامة — بانتظار لاعبين ينضمون' : `انشئت غرفة خاصة ${code.replace(/^(SL)(.+)$/, '$1-$2')} — شارك الكود ويا صديقك بس`);
@@ -418,6 +420,7 @@
       const sel = $('room-timer-select');
       await db.ref(`rooms/${roomCode}`).update({
         status: 'playing',
+        lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar',
         questionId: qid,
         timerSecs: sel ? Number(sel.value) || 90 : 90,
         startedAt: firebase.database.ServerValue.TIMESTAMP,
@@ -436,7 +439,7 @@
     const queueRef = db.ref('matchmaking');
     const snap = await queueRef.once('value');
     const waiting = Object.entries(snap.val() || {})
-      .filter(([uid, v]) => uid !== user.uid && v && v.roomCode);
+      .filter(([uid, v]) => uid !== user.uid && v && v.roomCode && (v.lang || 'ar') === (localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar'));
     if (waiting.length) {
       const [, v] = waiting[0];
       const ok = await joinRoom(v.roomCode);
@@ -450,6 +453,7 @@
     if (!code) return;
     await queueRef.child(user.uid).set({
       roomCode: code,
+      lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar',
       at: firebase.database.ServerValue.TIMESTAMP,
     });
     queueRef.child(user.uid).onDisconnect().remove();

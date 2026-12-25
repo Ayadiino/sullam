@@ -68,7 +68,7 @@
     return {
       id: String(raw.id || fallbackKey || '').trim(),
       category: String(raw.category || 'gen').trim(),
-      lang: raw.lang === 'en' || raw.lang === 'ar' ? raw.lang : (/[؀-ۿ]/.test(String(raw.title || '')) ? 'ar' : 'en'),
+      lang: /[؀-ۿ]/.test(String(raw.title || '')) ? 'ar' : 'en',
       title: String(raw.title).trim(),
       date: raw.date ? String(raw.date).trim() : '',
       items,
@@ -514,7 +514,7 @@
     const clamped = Math.max(0, Math.min(totalMs, remainingMs));
     const secs = Math.ceil(clamped / 1000);
     state.speedTimeLeft = secs;
-    txt.textContent = `${secs} ث`;
+    txt.textContent = (localStorage.getItem('sullam_lang') === 'en') ? `${secs}s` : `${secs} ث`;
     fill.style.width = `${(clamped / totalMs) * 100}%`;
     wrap.classList.toggle('urgent', secs <= 10);
   }
@@ -739,7 +739,7 @@
     QUESTION_BANK = parsedQs;
     try {
       const enQs = await fetchJsonSafe('./data/questions-en.json');
-      if (enQs) QUESTION_BANK = QUESTION_BANK.concat(toList(enQs).map((x) => normalizeQuestion(x, x && x._key)).filter(Boolean));
+      if (enQs) { const have = new Set(QUESTION_BANK.map((q) => q.id)); QUESTION_BANK = QUESTION_BANK.concat(toList(enQs).map((x) => normalizeQuestion(x, x && x._key)).filter((q) => q && !have.has(q.id))); }
     } catch (e) {}
     DAILY_QUESTIONS = parsedDaily;
     buildUniverse([...QUESTION_BANK, ...DAILY_QUESTIONS]);
@@ -908,7 +908,7 @@
     // A question only ends by completing it or exhausting attempts.
     if ($('btn-reveal')) $('btn-reveal').classList.toggle('hidden', mode === 'speed');
     $('room-live-board').classList.toggle('hidden', mode !== 'room');
-    if ($('speed-timer-wrap')) $('speed-timer-wrap').classList.toggle('hidden', mode !== 'speed');
+    if ($('speed-timer-wrap')) $('speed-timer-wrap').classList.toggle('hidden', mode !== 'speed' && mode !== 'room');
     if ($('daily-leaderboard-card')) $('daily-leaderboard-card').innerHTML = '';
 
     renderDots();
@@ -934,9 +934,17 @@
     const start = Number(startedAt) > 0 ? Number(startedAt) : Date.now();
     state.roomEndsAt = start + state.roomDuration * 1000;
     const tick = () => {
-      const left = Math.max(0, Math.ceil((state.roomEndsAt - Date.now()) / 1000));
+      const leftMs = Math.max(0, state.roomEndsAt - Date.now());
+      const left = Math.ceil(leftMs / 1000);
+      const en = localStorage.getItem('sullam_lang') === 'en';
       const el = $('room-timer');
-      if (el) el.textContent = left + ' ث';
+      if (el) el.textContent = en ? left + 's' : left + ' ث';
+      const txt = $('speed-time-text');
+      const fill = $('speed-bar-fill');
+      const wrap = $('speed-timer-wrap');
+      if (txt) txt.textContent = en ? left + 's' : left + ' ث';
+      if (fill) fill.style.width = Math.min(100, (leftMs / (state.roomDuration * 1000)) * 100) + '%';
+      if (wrap) wrap.classList.toggle('urgent', left <= 10);
       if (left <= 0 && state.active && state.mode === 'room') {
         clearInterval(state.roomTimer);
         toast('انتهى وقت الجولة');
@@ -1998,7 +2006,15 @@
       return pool[Math.floor(Math.random() * pool.length)].id;
     },
     showLobby() { showScreen('screen-friends'); switchFriendsTab('create'); },
-    showEmote(name, emoji) { toast(`${emoji} ${name}`); },
+    showEmote(name, emoji) {
+      const pop = $('emote-pop');
+      if (!pop) { toast(`${emoji} ${name}`); return; }
+      pop.textContent = `${emoji} ${name}`;
+      pop.style.opacity = '1';
+      pop.style.transform = 'translate(-50%, 0) scale(1.05)';
+      clearTimeout(pop._hide);
+      pop._hide = setTimeout(() => { pop.style.opacity = '0'; pop.style.transform = 'translate(-50%, -8px) scale(1)'; }, 2500);
+    },
     async loadRoomQuestion(questionId, code, startedAt, timerSecs) {
       if (!QUESTION_BANK.length) await ensureDataReady();
       const q = QUESTION_BANK.find((item) => item.id === questionId);
@@ -2010,6 +2026,7 @@
   };
 
   document.querySelectorAll('[data-emote]').forEach((b) => b.addEventListener('click', () => {
+    if (window.SullamGame) window.SullamGame.showEmote(state.playerName || 'أنت', b.dataset.emote);
     if (window.SullamMultiplayer) window.SullamMultiplayer.sendEmote(b.dataset.emote);
   }));
 
