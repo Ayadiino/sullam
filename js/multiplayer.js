@@ -16,7 +16,7 @@
   let roomRef = null;
   let isHost = false;
   let startedQuestionId = null;
-  const lastEmotes = {};
+  let lastEmotes = {};
   let prevPlayerUids = new Set();
   let roomHostUid = '';
   let roomVisibility = 'private';
@@ -68,7 +68,7 @@
     modal.classList.remove('hidden');
   }
 
-  let currentAvatar = ''; window.__sullamAvatar=''; try{localStorage.removeItem('sullam_daily');sessionStorage.removeItem('sullam_room');}catch(e){}
+  let currentAvatar = ''; window.__sullamAvatar='';
   function paintAccountAvatar() {
     const lab = $('account-label');
     const img = $('account-avatar');
@@ -234,7 +234,9 @@
   function genCode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let out = 'SL';
-    for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    const rnd = new Uint32Array(6);
+    (window.crypto || {}).getRandomValues ? crypto.getRandomValues(rnd) : rnd.forEach((_, i) => { rnd[i] = Math.floor(Math.random() * 4294967296); });
+    for (let i = 0; i < 6; i++) out += chars[rnd[i] % chars.length];
     return out;
   }
 
@@ -289,7 +291,7 @@
       const nowUids = new Set(Object.keys(room.players || {}));
       nowUids.forEach((uid) => {
         if (!prevPlayerUids.has(uid) && prevPlayerUids.size && user && uid !== user.uid) {
-          toast(`انضم ${room.players[uid].name || 'لاعب'} للغرفة — صرتوا ${nowUids.size} لاعبين`);
+          toast(`انضم ${(room.players[uid] && room.players[uid].name) || 'لاعب'} للغرفة — صرتوا ${nowUids.size} لاعبين`);
         }
       });
       prevPlayerUids = nowUids;
@@ -297,9 +299,18 @@
       if (window.SullamGame) {
         window.SullamGame.setRoomPlayers(room.players || {}, user ? user.uid : '');
       }
-      Object.entries(room.players || {}).forEach(([uid, p]) => {
+      if (user && room.hostUid && room.players && !room.players[room.hostUid] && room.players[user.uid]) {
+        const oldest = Object.entries(room.players).sort((a, b) => ((a[1] && a[1].joinedAt) || 0) - ((b[1] && b[1].joinedAt) || 0))[0];
+        if (oldest && oldest[0] === user.uid) {
+          db.ref(`rooms/${code}/hostUid`).transaction((cur) => (cur && room.players[cur]) ? cur : user.uid).then((r) => {
+            if (r.committed) toast('صاحب الغرفة طلع — صرت أنت صاحب الغرفة');
+          }).catch(() => {});
+        }
+      }
+      Object.entries(room.players || {}).forEach(([uid, rawP]) => {
+        const p = rawP && typeof rawP === 'object' ? rawP : {};
         if (user && uid === user.uid) return;
-        if (p.emote && p.emoteAt && p.emoteAt !== lastEmotes[uid]) {
+        if (['😎','🔥','😱','👏','🐢'].includes(p.emote) && p.emoteAt && p.emoteAt !== lastEmotes[uid]) {
           lastEmotes[uid] = p.emoteAt;
           if (window.SullamGame && window.SullamGame.showEmote) window.SullamGame.showEmote(p.name || 'لاعب', p.emote);
         }
@@ -466,17 +477,21 @@
   function syncScore(score, found, attempts, done) {
     if (!user || !roomCode) return;
     db.ref(`rooms/${roomCode}/players/${user.uid}`).update({
-      score: Math.max(0, Math.round(score) || 0),
-      found: Math.max(0, Math.round(found) || 0),
-      attempts: Math.max(0, Math.round(attempts == null ? 5 : attempts) || 0),
+      score: Math.min(250, Math.max(0, Math.round(score) || 0)),
+      found: Math.min(10, Math.max(0, Math.round(found) || 0)),
+      attempts: Math.min(5, Math.max(0, Math.round(attempts == null ? 5 : attempts) || 0)),
       done: Boolean(done),
       avatar: currentAvatar || '',
       lastSeen: firebase.database.ServerValue.TIMESTAMP,
     }).catch(() => {});
   }
 
+  let lastEmoteAt = 0;
   function sendEmote(emoji) {
     if (!user || !roomCode) return;
+    if (!['😎','🔥','😱','👏','🐢'].includes(emoji)) return;
+    if (Date.now() - lastEmoteAt < 1000) return;
+    lastEmoteAt = Date.now();
     db.ref(`rooms/${roomCode}/players/${user.uid}`).update({
       emote: emoji,
       emoteAt: Date.now(),
@@ -523,7 +538,13 @@
       }
     }
     if (!u) renderAuthBar();
-    if (!u) currentAvatar = '';
+    if (!u) {
+      currentAvatar = ''; window.__sullamAvatar = '';
+      try { localStorage.removeItem('sullam_daily'); sessionStorage.removeItem('sullam_room'); } catch (e) {}
+      if (roomRef) { try { roomRef.off(); } catch (e) {} roomRef = null; }
+      roomCode = null; isHost = false; roomHostUid = ''; prevPlayerUids = new Set(); lastEmotes = {}; startedQuestionId = null;
+      if (window.SullamGame && window.SullamGame.setRoomCode) window.SullamGame.setRoomCode(null);
+    }
     paintAccountAvatar();
     renderGoldenLeaderboard();
     if (u) {
@@ -578,9 +599,10 @@
     if (!user) return;
     score = Math.min(600, Math.max(0, Math.round(score) || 0));
     found = Math.min(mode === 'speed' ? 60 : 10, Math.max(0, Math.round(found) || 0)); const uid0=user.uid; const anon0=user.isAnonymous; const dispName=Array.from(user.displayName || (anon0 ? 'ضيف' : (user.email || 'لاعب').split('@')[0])).slice(0,40).join('');
-    const base = db.ref(`players/${user.uid}/stats`);
+    const base = db.ref(`players/${uid0}/stats`);
     try {
       const snap = await base.once('value');
+      if (!user || user.uid !== uid0) return;
       const st = snap.val() || {};
       const day = todayKey();
       const days = st.days || {};
@@ -595,31 +617,32 @@
         days,
         lastPlayed: firebase.database.ServerValue.TIMESTAMP,
       };
+      await base.update(update);
+      if (!user || user.uid !== uid0) return;
       if (mode === 'speed') {
         update.bestGolden = Math.max(num(st.bestGolden), Math.round(score) || 0);
         const name = dispName;
-        const lbRef = db.ref(`leaderboardGolden/${user.uid}`);
+        const lbRef = db.ref(`leaderboardGolden/${uid0}`);
         const lbSnap = await lbRef.once('value');
         const prev = lbSnap.val();
-        if (!user.isAnonymous && (!prev || (score || 0) > (prev.score || 0))) {
+        if (!anon0 && (!prev || (score || 0) > (prev.score || 0))) {
           await lbRef.set({ name, score: Math.round(score) || 0, at: firebase.database.ServerValue.TIMESTAMP });
         }
       }
       const name2 = dispName;
       const weekKey = (() => { const d = new Date(); const onejan = new Date(d.getFullYear(), 0, 1); const week = Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7); return `${d.getFullYear()}-W${week}`; })();
-      for (const path of (user.isAnonymous ? [] : [`leaderboardDaily/${day}/${user.uid}`, `leaderboardWeekly/${weekKey}/${user.uid}`])) {
+      for (const path of (anon0 ? [] : [`leaderboardDaily/${day}/${uid0}`, `leaderboardWeekly/${weekKey}/${uid0}`])) {
         const ref = db.ref(path);
         const prevSnap = await ref.once('value');
         const prev = prevSnap.val() || { score: 0, games: 0 };
         await ref.set({ name: name2, score: (prev.score || 0) + Math.max(0, Math.round(score) || 0), games: (prev.games || 0) + 1, at: firebase.database.ServerValue.TIMESTAMP });
       }
-      await base.update(update);
       const prevPoints = num(st.totalFound) / 10;
       const newPoints = num(update.totalFound) / 10;
       const newly = AVATARS.filter(([, need]) => need > prevPoints && need <= newPoints);
       if (newly.length) {
         const [src, , name] = newly[newly.length - 1];
-        setTimeout(() => showUnlockPopup(src, name), 900);
+        setTimeout(() => { if (user && user.uid === uid0) showUnlockPopup(src, name); }, 900);
       }
     } catch (e) {}
   }
@@ -668,7 +691,8 @@
       const rawAvatar = window.__sullamAvatar || ''; const newAvatar = AVATARS.some(([src]) => src === rawAvatar) ? rawAvatar : '';
       if (!newName) { toast('اكتب اسم صحيح'); return; }
       try {
-        const key = newName.toLowerCase().replace(/[.#$[\]/]/g, '');
+        const key = newName.toLowerCase().replace(/[.#$[\]/\s]/g, '');
+        if (key.length < 2) { toast('الاسم قصير أو غير صالح — اختر اسم ثاني'); return; }
         const claim = await db.ref(`usernames/${key}`).transaction((cur) => (cur === null || cur === user.uid ? user.uid : undefined));
         if (!claim.committed) { toast('هذا الاسم مأخوذ، اختر اسم ثاني'); return; }
         await user.updateProfile({ displayName: newName });

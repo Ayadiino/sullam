@@ -56,7 +56,9 @@
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return defaultState();
-      return { ...defaultState(), ...JSON.parse(raw) };
+      const merged = { ...defaultState(), ...JSON.parse(raw) };
+      ['streak','freezes','bestStreak','xp'].forEach((k) => { merged[k] = Math.max(0, Number(merged[k]) || 0); });
+      return merged;
     } catch (e) {
       return defaultState();
     }

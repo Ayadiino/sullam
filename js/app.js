@@ -76,13 +76,24 @@
     };
   }
 
+  function sanitizeIcon(icon) {
+    const fallback = '<circle cx="12" cy="12" r="9"/>';
+    const raw = String(icon || '').trim();
+    if (!raw || raw.length > 600) return fallback;
+    if (/<(script|animate|a|image|use|foreignObject)|on\w+\s*=|href|javascript:|url\(/i.test(raw)) return fallback;
+    const tags = raw.match(/<\/?([a-zA-Z]+)/g) || [];
+    const allowed = ['circle','path','rect','polygon','line','polyline','ellipse'];
+    if (!tags.length || tags.some((t) => !allowed.includes(t.replace(/[<\/]/g, '').toLowerCase()))) return fallback;
+    return raw;
+  }
+
   function normalizeCategory(raw, fallbackKey) {
     if (!raw || typeof raw !== 'object' || !String(raw.name || '').trim()) return null;
     return {
       id: String(raw.id || fallbackKey || '').trim(),
       name: String(raw.name).trim(),
-      color: String(raw.color || 'var(--accent-2)').trim(),
-      icon: String(raw.icon || '<circle cx="12" cy="12" r="9"/>').trim(),
+      color: ['var(--accent)','var(--accent-2)','var(--brass)','var(--sage)'].includes(String(raw.color || '').trim()) ? String(raw.color).trim() : 'var(--accent-2)',
+      icon: sanitizeIcon(raw.icon),
       order: typeof raw.order === 'number' ? raw.order : Number(raw.order) || 999,
     };
   }
@@ -458,7 +469,6 @@
   function getDbBaseUrl() {
     const configured = (Config.online && Config.online.firebaseDbUrl) ||
       (Config.firebase && Config.firebase.databaseURL) ||
-      localStorage.getItem('sullam_fb_url') ||
       '';
     return String(configured).replace(/\/+$/, '');
   }
@@ -555,7 +565,7 @@
   }
 
   function byLang(list) {
-    const lang = localStorage.getItem('sullam_lang') || 'ar';
+    const lang = localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar';
     const filtered = list.filter((q) => (q.lang || 'ar') === lang);
     return filtered;
   }
@@ -742,6 +752,10 @@
       if (enQs) { const have = new Set(QUESTION_BANK.map((q) => q.id)); QUESTION_BANK = QUESTION_BANK.concat(toList(enQs).map((x) => normalizeQuestion(x, x && x._key)).filter((q) => q && !have.has(q.id))); }
     } catch (e) {}
     DAILY_QUESTIONS = parsedDaily;
+    try {
+      const staticDaily = await fetchJsonSafe(Config.dataPaths.daily);
+      if (staticDaily) { const haveD = new Set(DAILY_QUESTIONS.map((q) => q.id)); DAILY_QUESTIONS = DAILY_QUESTIONS.concat(toList(staticDaily).map((x) => normalizeQuestion(x, x && x._key)).filter((q) => q && !haveD.has(q.id))); }
+    } catch (e) {}
     buildUniverse([...QUESTION_BANK, ...DAILY_QUESTIONS]);
     dataLoaded = true;
 
@@ -1117,6 +1131,8 @@
   $('guess-form').addEventListener('submit', (e) => {
     e.preventDefault();
     if (!state.active) return;
+    if (state.mode === 'speed' && state.speedEndAt && Date.now() >= state.speedEndAt) { finishSpeedRun(); return; }
+    if (state.mode === 'room' && state.roomEndsAt && Date.now() >= state.roomEndsAt) { finishRound(false); return; }
     const inp = $('guess-input');
     const raw = inp.value.trim();
     if (!raw) return;
@@ -1124,9 +1140,8 @@
     const norm = normalize(raw);
 
     // Tier 1: Correct answer in Top 10
-    const idx = state.question.items.findIndex(
-      (it) => matchesAnswer(raw, it)
-    );
+    let idx = state.question.items.findIndex((it) => matchesAnswer(raw, it, true));
+    if (idx === -1) idx = state.question.items.findIndex((it) => matchesAnswer(raw, it));
     if (idx !== -1) {
       if (state.found.has(idx)) {
         Sound.invalid();
@@ -1282,14 +1297,14 @@
     if (!box) return;
     box.textContent = '';
     const total = state.question ? state.question.items.length : 10;
-    const real = Object.entries(state.roomPlayers || {}).map(([uid, p]) => ({
-      name: p.name || 'لاعب',
-      avatar: p.avatar || '',
+    const real = Object.entries(state.roomPlayers || {}).map(([uid, rawP]) => { const p = rawP && typeof rawP === 'object' ? rawP : {}; return {
+      name: String(p.name || 'لاعب').slice(0, 40),
+      avatar: /^assets\/avatars\/[a-z0-9\-]+\.webp$/.test(String(p.avatar || '')) ? p.avatar : '',
       score: uid === state.myUid ? state.score : (Number(p.score) || 0),
       found: uid === state.myUid ? state.found.size : (Number(p.found) || 0),
       done: uid === state.myUid ? !state.active : Boolean(p.done),
       me: uid === state.myUid,
-    }));
+    }; });
     const all = (real.length ? real : [
       { name: state.playerName, avatar: '', score: state.score, found: state.found.size, done: false, me: true },
     ]).sort((a, b) => b.score - a.score);
@@ -2003,6 +2018,7 @@
       if (!QUESTION_BANK.length) await ensureDataReady();
       if (!QUESTION_BANK.length) return null;
       const pool = byLang(QUESTION_BANK);
+      if (!pool.length) return null;
       return pool[Math.floor(Math.random() * pool.length)].id;
     },
     showLobby() { showScreen('screen-friends'); switchFriendsTab('create'); },

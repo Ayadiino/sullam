@@ -95,12 +95,13 @@
 
   // Close answers count as correct: العراق/عراق, السليمانية/سليمانية,
   // ماينكرافت/ماين كرافت, الكتاب/كتاب, small spelling slips.
-  function matchesAnswer(raw, item) {
+  function matchesAnswer(raw, item, exactOnly) {
     const guess = canonical(raw);
     if (!guess) return false;
     const candidates = [item.name, ...(item.aliases || [])].map(canonical).filter(Boolean);
     for (const c of candidates) {
       if (guess === c) return true;
+      if (exactOnly) continue;
       const allowed = c.length >= 9 ? 2 : c.length >= 4 ? 1 : 0;
       if (allowed && editDistance(guess, c) <= allowed) return true;
     }
