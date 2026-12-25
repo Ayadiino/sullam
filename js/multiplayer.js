@@ -3,6 +3,8 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const num = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0; };
   const Config = window.SullamConfig || {};
   if (!window.firebase || !Config.firebase) return;
 
@@ -518,9 +520,9 @@
       const el = $('profile-stats');
       if (el) {
         el.innerHTML = `
-          <p>الجولات: <strong>${st.games || 0}</strong> · مجموع النقاط: <strong>${st.totalScore || 0}</strong></p>
-          <p>إجابات صحيحة: <strong>${st.totalFound || 0}</strong> · أفضل دقيقة ذهبية: <strong>${st.bestGolden || 0}</strong></p>
-          ${days.length ? '<p class="font-bold mt-2 mb-1">الأيام السابقة:</p>' + days.map(([day, d]) => `<p class="text-xs">${day}: ${d.games} جولة · ${d.score} نقطة</p>`).join('') : '<p class="text-xs mt-2">العب أول جولة حتى يظهر تقدمك هنا.</p>'}`;
+          <p>الجولات: <strong>${num(st.games)}</strong> · مجموع النقاط: <strong>${num(st.totalScore)}</strong></p>
+          <p>إجابات صحيحة: <strong>${num(st.totalFound)}</strong> · أفضل دقيقة ذهبية: <strong>${num(st.bestGolden)}</strong></p>
+          ${days.length ? '<p class="font-bold mt-2 mb-1">الأيام السابقة:</p>' + days.map(([day, d]) => `<p class="text-xs">${esc(day)}: ${num(d.games)} جولة · ${num(d.score)} نقطة</p>`).join('') : '<p class="text-xs mt-2">العب أول جولة حتى يظهر تقدمك هنا.</p>'}`;
       }
     } catch (e) {}
   }
@@ -554,7 +556,7 @@
         snap.forEach((child) => rows.push(child.val()));
         rows.reverse();
         list.innerHTML = rows.length
-          ? rows.map((r, i) => `<p class="text-sm py-1 border-b border-dashed border-[var(--border)]">${i + 1}. ${r.name || 'لاعب'} — <strong>${r.score || 0}</strong> نقطة</p>`).join('')
+          ? rows.map((r, i) => `<p class="text-sm py-1 border-b border-dashed border-[var(--border)]">${i + 1}. ${esc(String(r.name || 'لاعب').slice(0,40))} — <strong>${num(r.score)}</strong> نقطة</p>`).join('')
           : '<p class="text-xs text-[var(--ink-muted)]">لا نتائج بعد — العب وكن أول المتصدرين.</p>';
       })
       .catch(() => {});
