@@ -150,6 +150,7 @@
     dailyDate: '',
     dailyQuestionId: '',
     dailyClaimId: '',
+    verifierRoundId: '',
   };
 
   const saveSeen = () => {
@@ -520,6 +521,7 @@
   }
 
   async function startSpeedRound() {
+    if (verifierOn()) { startServerRound('speed'); return; }
     if (!(await ensureDataReady())) return;
     state.speedRun = { usedIds: new Set(), questionsDone: 0, correctItems: 0, level: 0 };
     state.score = 0;
@@ -546,7 +548,8 @@
     loadQuestion(q, 'speed', { keepScore: true, keepTimer: true });
   }
 
-  function finishSpeedRun() {
+  function finishSpeedRun(opts = {}) {
+    if (state.verifierRoundId && !opts.serverDone) { finishServerSpeed(); return; }
     if (!state.active && !state.speedRun) return;
     const run = state.speedRun || { questionsDone: 0, correctItems: 0, level: 0 };
     const totalCorrect = run.correctItems + state.found.size;
@@ -628,6 +631,34 @@
 
   async function loadGameData() {
     const banner = $('data-error-banner');
+    if (window.SullamVerifier && window.SullamVerifier.enabled()) {
+      // Verified path: titles only. Answers/aliases/facts never download.
+      try {
+        const [catsRaw, titles] = await Promise.all([
+          fetchJsonSafe(Config.dataPaths.categories),
+          window.SullamVerifier.titles(),
+        ]);
+        CATEGORIES = toList(catsRaw).map((c) => normalizeCategory(c, c && c._key)).filter(Boolean)
+          .sort((a, b) => a.order - b.order);
+        const toPlaceholder = (pub) => ({
+          id: pub.id, category: pub.category, lang: pub.lang, title: pub.title, date: '',
+          items: (pub.ranks || []).map((rank) => ({ rank, name: '', aliases: [], fact: '' })),
+          validPool: [],
+        });
+        QUESTION_BANK = (titles.questions || []).map(toPlaceholder);
+        DAILY_QUESTIONS = (titles.daily || []).map(toPlaceholder)
+          .sort((a, b) => (String(a.id) < String(b.id) ? -1 : 1));
+        if (!CATEGORIES.length || !QUESTION_BANK.length) throw new Error('titles_empty');
+        dataLoaded = true;
+        populateSuggestCategories();
+        if (banner) banner.classList.add('hidden');
+        handleInviteLinkFromUrl();
+      } catch (e) {
+        if (banner) banner.classList.remove('hidden');
+        toast('تعذر تحميل الأسئلة حالياً — تأكد من الاتصال بالإنترنت');
+      }
+      return;
+    }
     const dbUrl = getDbBaseUrl();
     let catsRaw = null;
     let qsRaw = null;
@@ -811,6 +842,7 @@
     clearInterval(state.rivalTimer);
     state.mode = mode;
     state.question = q;
+    state.verifierRoundId = opts.verifierRoundId || '';
     state.found = new Set();
     state.hinted = new Set();
     state.attempts = 5;
@@ -912,7 +944,132 @@
     state.roomTimer = setInterval(tick, 500);
   }
 
+
+  /* -------------------------------------------------------------------
+     SERVER VERIFIER (optional; js/verifier-config.js flag, off by default)
+     When enabled, solo/daily/golden guesses are checked by worker/ and
+     this browser only ever holds placeholder items until reveal.
+     ------------------------------------------------------------------- */
+  function verifierOn() {
+    return Boolean(window.SullamVerifier && window.SullamVerifier.enabled());
+  }
+  function placeholderQuestion(pub) {
+    return {
+      id: pub.id, category: pub.category, lang: pub.lang, title: pub.title, date: '',
+      items: (pub.ranks || []).map((rank) => ({ rank, name: '', aliases: [], fact: '' })),
+      validPool: [],
+    };
+  }
+  function applyServerView(resp, mode, opts = {}) {
+    const q = placeholderQuestion(resp.question);
+    loadQuestion(q, mode, { ...opts, verifierRoundId: resp.roundId });
+    state.score = Number(resp.score) || 0;
+    state.attempts = Number(resp.attemptsLeft == null ? 5 : resp.attemptsLeft);
+    state.hintsUsed = Number(resp.hintsUsed) || 0;
+    (resp.foundItems || []).forEach((fi) => {
+      const idx = fi.rank - 1;
+      if (state.question.items[idx]) {
+        state.question.items[idx].name = fi.name;
+        state.question.items[idx].fact = fi.fact || '';
+        state.found.add(idx);
+      }
+    });
+    $('score-val').textContent = String(state.score);
+    $('q-progress-text').textContent = `${state.found.size} / ${q.items.length}`;
+    renderDots();
+    renderLadder(false);
+    if (mode === 'daily' && resp.dailyWindowId) {
+      state.dailyWindowId = resp.dailyWindowId;
+      state.dailyDate = resp.dailyWindowId.slice(0, 10);
+      state.dailyQuestionId = q.id;
+    }
+    if (mode === 'speed' && resp.expiresAt) state.speedEndAt = resp.expiresAt;
+    return q;
+  }
+  async function startServerRound(mode) {
+    try {
+      const resp = await window.SullamVerifier.start({
+        mode,
+        lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar',
+        category: state.category,
+        excludeIds: [...state.seen].slice(-50),
+      });
+      if (mode === 'speed') {
+        state.speedRun = { usedIds: new Set(), questionsDone: 0, correctItems: 0, level: 0 };
+        state.score = 0;
+      }
+      applyServerView(resp, mode);
+      if (mode === 'solo') { state.seen.add(resp.question.id); saveSeen(); }
+      return true;
+    } catch (e) {
+      if (e && e.code === 'already_played') {
+        toast('بدأت تحدي هاي الفترة قبل — المحاولة تنحسب من تبدي، انتظر الفترة الجاية');
+      } else if (e && e.code === 'registered_only') {
+        toast('تحدي اليوم للمسجلين فقط — سجل دخولك بإيميل أو Google حتى ما يتعاد');
+      } else {
+        toast('تعذر بدء الجولة — تأكد من الإنترنت وحاول مرة ثانية');
+      }
+      return false;
+    }
+  }
+  async function finishServerRound(won, opts = {}) {
+    const roundId = state.verifierRoundId;
+    if (!roundId) { finishRound(won, opts); return; }
+    try {
+      const resp = await window.SullamVerifier.finish(roundId, true);
+      if (resp.items && state.question) {
+        resp.items.forEach((it) => {
+          const slot = state.question.items[it.rank - 1];
+          if (slot) { slot.name = it.name; slot.fact = it.fact || ''; }
+        });
+      }
+      if (typeof resp.score === 'number') state.score = resp.score;
+      try { localStorage.setItem('sullam_result_token', resp.resultToken || ''); } catch (e) {}
+      state.verifierRoundId = '';
+      finishRound(won, opts);
+    } catch (e) {
+      toast('تعذر إنهاء الجولة — تأكد من الإنترنت وحاول مرة ثانية');
+    }
+  }
+  async function finishServerSpeed() {
+    const roundId = state.verifierRoundId;
+    if (!roundId) { finishSpeedRun({ serverDone: true }); return; }
+    try {
+      const resp = await window.SullamVerifier.finish(roundId, true);
+      if (resp.items && state.question) {
+        resp.items.forEach((it) => {
+          const slot = state.question.items[it.rank - 1];
+          if (slot) { slot.name = it.name; slot.fact = it.fact || ''; }
+        });
+      }
+      state.score = Number(resp.score) || 0;
+      const totalFound = Number(resp.found) || 0;
+      const totalQuestions = Math.max(1, Number(resp.questions) || 1);
+      state.found = new Set();
+      state.speedRun = { usedIds: new Set(), questionsDone: totalQuestions - 1, correctItems: totalFound, level: 0 };
+      try { localStorage.setItem('sullam_result_token', resp.resultToken || ''); } catch (e) {}
+      state.verifierRoundId = '';
+      finishSpeedRun({ serverDone: true });
+    } catch (e) {
+      state.verifierRoundId = '';
+      finishSpeedRun({ serverDone: true });
+    }
+  }
+  async function serverNextSpeed() {
+    try {
+      const resp = await window.SullamVerifier.next(state.verifierRoundId);
+      const keepScore = state.score;
+      applyServerView(resp, 'speed', { keepScore: true, keepTimer: true });
+      state.score = Number(resp.score == null ? keepScore : resp.score);
+      $('score-val').textContent = String(state.score);
+      toast('السؤال التالي!');
+    } catch (e) {
+      finishServerSpeed();
+    }
+  }
+
   function pickNextSolo() {
+    if (verifierOn()) { startServerRound('solo'); return; }
     const pool = byLang(QUESTION_BANK.filter((q) => q.category === state.category));
     if (!pool.length) {
       toast('لا توجد أسئلة في هذا القسم حالياً');
@@ -1079,6 +1236,96 @@
     $('modal-end').classList.remove('hidden');
   }
 
+  async function serverGuess(raw) {
+    if (state.verifierBusy) return;
+    state.verifierBusy = true;
+    try { await serverGuessInner(raw); } finally { state.verifierBusy = false; }
+  }
+  async function serverGuessInner(raw) {
+    const roundId = state.verifierRoundId;
+    let resp;
+    try {
+      resp = await window.SullamVerifier.guess(roundId, raw);
+    } catch (err) {
+      if (err && err.code === 'round_expired') {
+        if (state.mode === 'speed') finishServerSpeed(); else finishServerRound(false);
+      } else if (err && err.code === 'too_fast') {
+        toast('على كيفك — انتظر لحظة');
+      } else {
+        toast('تعذر إرسال التخمين — تأكد من الإنترنت');
+      }
+      return;
+    }
+    if (state.verifierRoundId !== roundId) return;
+    state.score = Number(resp.score == null ? state.score : resp.score);
+    state.attempts = Number(resp.attemptsLeft == null ? state.attempts : resp.attemptsLeft);
+    $('score-val').textContent = String(state.score);
+    if (resp.result === 'correct') {
+      const idx = resp.rank - 1;
+      if (state.question.items[idx]) {
+        state.question.items[idx].name = resp.name;
+        state.question.items[idx].fact = resp.fact || '';
+      }
+      state.found.add(idx);
+      $('q-progress-text').textContent = `${state.found.size} / ${state.question.items.length}`;
+      Sound.correct(resp.rank);
+      const ret = getRetention();
+      if (ret) ret.onCorrectAnswer(resp.scoreDelta || 0);
+      renderLadder(false);
+      setFeedback(`صح! الدرجة #${resp.rank}: ${resp.name} (+${resp.scoreDelta})`, 'ok');
+    } else if (resp.result === 'already_found') {
+      Sound.invalid();
+      setFeedback('هذه الإجابة مكتشفة مسبقاً!', 'warn');
+      return;
+    } else if (resp.result === 'unrecognized') {
+      Sound.invalid();
+      setFeedback('هذه الكلمة غير موجودة أو غير مفهومة — لم تُخصم محاولة', 'warn');
+      return;
+    } else {
+      Sound.wrong();
+      const ret = getRetention();
+      if (ret) ret.onWrongAnswer();
+      const inp = $('guess-input');
+      inp.classList.remove('shake');
+      void inp.offsetWidth;
+      inp.classList.add('shake');
+      renderDots();
+      setFeedback(`إجابة خاطئة — «${raw}» ليست ضمن العشرة الكبار (باقي ${state.attempts} محاولات)`, 'bad');
+      $('wrong-wrap').classList.remove('hidden');
+      const chip = document.createElement('span');
+      chip.className = 'text-xs px-2.5 py-0.5 rounded-full border border-[var(--accent)]/50 text-[var(--accent)] bg-[var(--accent)]/5 max-w-full break-words';
+      chip.textContent = raw;
+      $('wrong-list').appendChild(chip);
+    }
+    renderDots();
+    if (resp.questionDone) {
+      const won = state.found.size >= state.question.items.length;
+      if (state.mode === 'speed') {
+        if (state.speedEndAt > Date.now()) serverNextSpeed();
+        else finishServerSpeed();
+      } else {
+        finishServerRound(won);
+      }
+    }
+  }
+
+  async function serverHint() {
+    try {
+      const resp = await window.SullamVerifier.hint(state.verifierRoundId);
+      state.score = Number(resp.score == null ? state.score : resp.score);
+      state.hintsUsed = Number(resp.hintsUsed == null ? state.hintsUsed + 1 : resp.hintsUsed);
+      $('score-val').textContent = String(state.score);
+      Sound.hint();
+      const factPart = resp.fact ? ` — ${resp.fact}` : '';
+      $('hint-box').textContent = `تلميح لدرجة #${resp.rank}: يبدأ بحرف «${resp.firstLetter}»${factPart} (-50 نقطة)`;
+      $('hint-box').classList.remove('hidden');
+    } catch (err) {
+      if (err && err.code === 'hint_cap') toast(state.mode === 'room' ? 'بالأونلاين تلميح واحد بس بالجولة' : 'خلصت التلميحات بهذه الجولة');
+      else if (err && err.code === 'hint_needs_50') toast('تحتاج 50 نقطة حتى تستخدم التلميح');
+      else toast('تعذر التلميح — تأكد من الإنترنت');
+    }
+  }
+
   on('guess-form', 'submit', (e) => {
     e.preventDefault();
     if (!state.active) return;
@@ -1088,6 +1335,7 @@
     const raw = inp.value.trim();
     if (!raw) return;
     inp.value = '';
+    if (state.verifierRoundId) { serverGuess(raw); return; }
     const norm = normalize(raw);
 
     // Tier 1: Correct answer in Top 10
@@ -1155,6 +1403,7 @@
 
   on('btn-hint', 'click', () => {
     if (!state.active) return;
+    if (state.verifierRoundId) { serverHint(); return; }
     if (state.mode === 'room' && state.hintsUsed >= 1) { toast('بالأونلاين تلميح واحد بس بالجولة'); return; }
     if (state.mode !== 'room' && state.hintsUsed >= 3) { toast('خلصت التلميحات بهذه الجولة'); return; }
     if (state.mode === 'speed' && state.speedEndAt && Date.now() >= state.speedEndAt) { finishSpeedRun(); return; }
@@ -1187,6 +1436,11 @@
   on('btn-reveal', 'click', () => {
     const ret = getRetention();
     if (ret) ret.onWrongAnswer();
+    if (state.verifierRoundId && state.mode !== 'room') {
+      if (state.mode === 'speed') finishServerSpeed();
+      else finishServerRound(false, { revealed: true });
+      return;
+    }
     // In Golden Minute revealing ends the run; it never skips to a new question.
     if (state.mode === 'speed') {
       finishSpeedRun();
@@ -1845,6 +2099,7 @@
       return;
     }
     
+    if (verifierOn() && !getDailyDone()) { startServerRound('daily'); return; }
     if (!(await ensureDataReady())) return;
     const q = pickTodayDailyQuestion();
     if (!q) {

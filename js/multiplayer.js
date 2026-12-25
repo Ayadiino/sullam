@@ -1297,5 +1297,11 @@
 
   window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, sendEmote, rematch, signIn, recordResult, shareGame, renderGoldenLeaderboard, leaveRoom, submitChallengeResult, fetchChallengeLeaderboard, claimDailyAttempt,
     isGuest: () => !user || user.isAnonymous,
+    getIdToken: async () => {
+      const uid0 = user && user.uid;
+      if (!user) return '';
+      const token = await user.getIdToken();
+      return user && user.uid === uid0 ? token : '';
+    },
     saveDailyLock: async (lock) => { if (user) { try { await db.ref(`players/${user.uid}/dailyLock`).set(lock); } catch (e) {} } } };
 })();

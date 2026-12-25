@@ -1,0 +1,52 @@
+(function () {
+  'use strict';
+  // Client for the server answer verifier (worker/). Disabled unless
+  // window.SULLAM_VERIFIER_URL is set in js/verifier-config.js.
+  // When enabled, solo/daily/golden guesses are checked server-side and
+  // this browser never receives answers/aliases/facts before reveal.
+  const base = () => String(window.SULLAM_VERIFIER_URL || '').replace(/\/$/, '');
+
+  async function idToken() {
+    try {
+      if (window.SullamMultiplayer && window.SullamMultiplayer.getIdToken) {
+        return await window.SullamMultiplayer.getIdToken();
+      }
+      const user = window.firebase && firebase.auth && firebase.auth().currentUser;
+      return user ? await user.getIdToken() : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  async function call(path, payload) {
+    const token = await idToken();
+    const res = await fetch(`${base()}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload || {}),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.error || `verifier_${res.status}`);
+      err.code = data.error || '';
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  }
+
+  window.SullamVerifier = {
+    enabled: () => Boolean(base()),
+    titles: () => call('/api/bank/titles', {}),
+    start: (payload) => call('/api/round/start', payload),
+    join: (roundId) => call('/api/round/join', { roundId }),
+    guess: (roundId, guess) => call('/api/round/guess', { roundId, guess }),
+    hint: (roundId) => call('/api/round/hint', { roundId }),
+    next: (roundId) => call('/api/round/next', { roundId }),
+    finish: (roundId, reveal) => call('/api/round/finish', { roundId, reveal: Boolean(reveal) }),
+  };
+})();
