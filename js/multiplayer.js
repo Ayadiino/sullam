@@ -68,7 +68,7 @@
     modal.classList.remove('hidden');
   }
 
-  let currentAvatar = '';
+  let currentAvatar = ''; window.__sullamAvatar=''; try{localStorage.removeItem('sullam_daily');sessionStorage.removeItem('sullam_room');}catch(e){}
   function paintAccountAvatar() {
     const lab = $('account-label');
     const img = $('account-avatar');
@@ -571,7 +571,7 @@
   async function recordResult(mode, score, found) {
     if (!user) return;
     score = Math.min(600, Math.max(0, Math.round(score) || 0));
-    found = Math.min(100, Math.max(0, Math.round(found) || 0));
+    found = Math.min(mode === 'speed' ? 60 : 10, Math.max(0, Math.round(found) || 0)); const uid0=user.uid; const anon0=user.isAnonymous; const dispName=Array.from(user.displayName || (anon0 ? 'ضيف' : (user.email || 'لاعب').split('@')[0])).slice(0,40).join('');
     const base = db.ref(`players/${user.uid}/stats`);
     try {
       const snap = await base.once('value');
@@ -583,15 +583,15 @@
       d.score += Math.max(0, Math.round(score) || 0);
       days[day] = d;
       const update = {
-        games: (st.games || 0) + 1,
-        totalScore: (st.totalScore || 0) + Math.max(0, Math.round(score) || 0),
-        totalFound: (st.totalFound || 0) + Math.max(0, Math.round(found) || 0),
+        games: num(st.games) + 1,
+        totalScore: num(st.totalScore) + Math.max(0, Math.round(score) || 0),
+        totalFound: num(st.totalFound) + Math.max(0, Math.round(found) || 0),
         days,
         lastPlayed: firebase.database.ServerValue.TIMESTAMP,
       };
       if (mode === 'speed') {
-        update.bestGolden = Math.max(st.bestGolden || 0, Math.round(score) || 0);
-        const name = String(user.displayName || '').slice(0, 40) || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]); const _n = user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]);
+        update.bestGolden = Math.max(num(st.bestGolden), Math.round(score) || 0);
+        const name = dispName;
         const lbRef = db.ref(`leaderboardGolden/${user.uid}`);
         const lbSnap = await lbRef.once('value');
         const prev = lbSnap.val();
@@ -599,7 +599,7 @@
           await lbRef.set({ name, score: Math.round(score) || 0, at: firebase.database.ServerValue.TIMESTAMP });
         }
       }
-      const name2 = String(user.displayName || '').slice(0, 40) || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]); const _n2 = user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]);
+      const name2 = dispName;
       const weekKey = (() => { const d = new Date(); const onejan = new Date(d.getFullYear(), 0, 1); const week = Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7); return `${d.getFullYear()}-W${week}`; })();
       for (const path of (user.isAnonymous ? [] : [`leaderboardDaily/${day}/${user.uid}`, `leaderboardWeekly/${weekKey}/${user.uid}`])) {
         const ref = db.ref(path);
@@ -635,7 +635,7 @@
       body.appendChild(btn);
       return;
     }
-    const name = String(user.displayName || '').slice(0, 40) || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]); const _n = user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]);
+    const name = dispName;
     body.innerHTML = `
       <div class="flex items-center gap-3 mb-4">
         ${(!currentAvatar && user.photoURL) ? `<img src="${esc(user.photoURL)}" class="w-14 h-14 rounded-full border-2 border-[var(--border)] object-cover" alt="" />` : '<div id="profile-avatar-circle" class="w-14 h-14 rounded-full border-2 border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center text-3xl font-bold overflow-hidden shrink-0">' + (currentAvatar && currentAvatar.startsWith('assets/') ? `<img src="${esc(currentAvatar)}" class="w-full h-full object-cover rounded-full" alt="" />` : esc(currentAvatar || name.slice(0, 1))) + '</div>'}

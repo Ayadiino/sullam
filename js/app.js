@@ -101,7 +101,7 @@
     attempts: 5,
     score: 0,
     active: false,
-    roomCode: 'SL42A',
+    roomCode: null,
     rivals: [],
     rivalTimer: null,
     speedTimer: null,
@@ -153,7 +153,7 @@
   function getDailyWindow() {
     const baghdad = new Date(Date.now() + 3 * 3600 * 1000);
     const slot = Math.floor(baghdad.getUTCHours() / 8);
-    const date = getBaghdadDate();
+    const date = `${baghdad.getUTCFullYear()}-${String(baghdad.getUTCMonth()+1).padStart(2,'0')}-${String(baghdad.getUTCDate()).padStart(2,'0')}`;
     const nextSlotUtcMs = Date.UTC(
       baghdad.getUTCFullYear(), baghdad.getUTCMonth(), baghdad.getUTCDate(), (slot + 1) * 8, 0, 0
     );
@@ -879,7 +879,7 @@
     state.hinted = new Set();
     state.attempts = 5;
     state.combo = 0;
-    state.hintsUsed = 0;
+    if (!(mode === 'speed' && opts.keepTimer)) state.hintsUsed = 0;
     if (!opts.keepScore) state.score = 0;
     state.active = true;
 
@@ -1182,12 +1182,17 @@
     if (!state.active) return;
     if (state.mode === 'room' && state.hintsUsed >= 1) { toast('بالأونلاين تلميح واحد بس بالجولة'); return; }
     if (state.mode !== 'room' && state.hintsUsed >= 3) { toast('خلصت التلميحات بهذه الجولة'); return; }
-    state.hintsUsed += 1;
+    if (state.mode === 'speed' && state.speedEndAt && Date.now() >= state.speedEndAt) { finishSpeedRun(); return; }
+    if (state.mode === 'room' && state.roomEndsAt && Date.now() >= state.roomEndsAt) { finishRound(false); return; }
     const missing = state.question.items.map((it, i) => ({ it, i })).filter((x) => !state.found.has(x.i) && !state.hinted.has(x.i));
     if (!missing.length) return;
+    if (state.score < 50) { toast('تحتاج 50 نقطة حتى تستخدم التلميح'); return; }
+    state.hintsUsed += 1;
     const pick = missing[Math.floor(Math.random() * missing.length)];
     state.hinted.add(pick.i);
-    state.score = Math.max(0, state.score - 50);
+    state.score -= 50;
+    state.combo = 0;
+    if (state.mode === 'room' && window.SullamMultiplayer) window.SullamMultiplayer.syncScore(state.score, state.found.size, state.attempts, false);
     $('score-val').textContent = String(state.score);
     Sound.hint();
     const ch = pick.it.name.replace(/^ال/, '')[0];
@@ -1253,7 +1258,7 @@
   function setupCreateLobby() {
     // Real rooms only: no ghost players. Room is created in Firebase
     // by js/multiplayer.js after Google sign-in.
-    if (state.roomCode && state.roomCode !== 'SL42A') return;
+    if (state.roomCode) return;
     state.rivals = [];
     state.roomPlayers = {};
     $('room-code-display').textContent = '------';
@@ -1330,7 +1335,7 @@
     if (window.SullamMultiplayer) window.SullamMultiplayer.createRoom();
   });
   function roomReady() {
-    if (!state.roomCode || state.roomCode === 'SL42A') { toast('أنشئ الغرفة أولاً بزر ابدأ الجولة'); return false; }
+    if (!state.roomCode) { toast('أنشئ الغرفة أولاً بزر ابدأ الجولة'); return false; }
     return true;
   }
   $('btn-copy-code').addEventListener('click', () => { if (roomReady()) copyText(state.roomCode, `تم نسخ الكود: ${state.roomCode}`); });
@@ -1786,7 +1791,7 @@
       category,
       title,
       mode: suggestMode,
-      status: 'new',
+      status: 'new', lang: (function(){try{return localStorage.getItem('sullam_lang')==='en'?'en':'ar';}catch(e){return 'ar';}})(),
       createdAt: { '.sv': 'timestamp' },
     };
     if (author) payload.author = author;
