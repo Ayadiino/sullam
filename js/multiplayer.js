@@ -22,7 +22,7 @@
   };
 
   const AVATARS = [
-    ['assets/avatars/hero-01-baby.webp', 0, 'الطفل'], ['assets/avatars/hero-02-student.webp', 0, 'التلميذ'],
+    ['assets/avatars/hero-01-baby.webp', 0, 'الطفل'], ['assets/avatars/hero-02-student.webp', 1, 'التلميذ'],
     ['assets/avatars/hero-03-idea.webp', 3, 'الفكرة'], ['assets/avatars/hero-04-explorer.webp', 8, 'المستكشف'],
     ['assets/avatars/hero-05-champion.webp', 20, 'البطل'], ['assets/avatars/hero-06-knight.webp', 40, 'الفارس'],
     ['assets/avatars/hero-07-wizard.webp', 75, 'الساحر'], ['assets/avatars/hero-08-king.webp', 125, 'الملك الذهبي'],
