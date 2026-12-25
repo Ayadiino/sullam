@@ -9,10 +9,10 @@ import {
   MAX_GUESSES_PER_ROUND, MODES, applyGuess, applyHint, advanceSpeedQuestion,
   baghdadDailyWindow, claimDecision, createRoundState, joinRoundState,
   parseJsonBody, pickSpeedQuestion, publicQuestion, resultPayload,
-  revealItems, roundNotFound, roundView, selectStartQuestion, signResult,
+  canRevealRoom, revealItems, roomJoinError, roundNotFound, roundView, selectStartQuestion, signResult,
   speedTotals, verifyResult,
 } from './core.js';
-import { getDbAuthToken, loadBank } from './bank.js';
+import { getBankHealth, getDbAuthToken, loadBank } from './bank.js';
 import { verifyFirebaseToken } from './auth.js';
 
 const ALLOWED_ORIGINS = new Set([
@@ -127,6 +127,13 @@ export class RoundDO {
   }
 
   async fetch(request) {
+    // Serialize per-round mutations: handlers await (bank/signing) between
+    // load and save, so concurrent guess/hint/finish could otherwise
+    // overwrite each other and resurrect attempts/score.
+    return this.state.blockConcurrencyWhile(() => this.handle(request));
+  }
+
+  async handle(request) {
     const url = new URL(request.url);
     const body = await request.json().catch(() => ({}));
     const now = Date.now();
@@ -189,11 +196,8 @@ export class RoundDO {
   }
 
   async join(round, body) {
-    if (round.mode !== 'room') return Response.json({ error: 'not_a_room_round' }, { status: 400 });
-    if (Date.now() >= round.expiresAt) return Response.json({ error: 'round_expired' }, { status: 409 });
-    if (!round.players[body.playerKey] && Object.keys(round.players).length >= 12) {
-      return Response.json({ error: 'room_full' }, { status: 409 });
-    }
+    const joinErr = roomJoinError(round, body.playerKey, Date.now());
+    if (joinErr) return Response.json(joinErr, { status: joinErr.http });
     joinRoundState(round, body.playerKey, body.uid, body.guest);
     await this.save(round);
     return Response.json(roundView(round, body.playerKey));
@@ -243,18 +247,26 @@ export class RoundDO {
       return Response.json({ error: 'signing_secret_missing' }, { status: 500 });
     }
     const expired = now >= round.expiresAt && (round.mode === 'speed' || round.mode === 'room');
-    const allDone = Object.values(round.players).every((pl) => pl.done);
-    if (round.mode === 'room' && body.reveal && !p.done && !allDone && !expired) {
+    if ((round.mode === 'speed' || round.mode === 'room') && now > round.expiresAt + 10 * 60_000 && !p.resultToken) {
+      return Response.json({ error: 'round_finished' }, { status: 409 });
+    }
+    // Room reveal gate: a player who finishes early must NOT receive the
+    // answers while others still play (they could relay them). Items are
+    // returned only when everyone is done or the timer expired.
+    const canReveal = canRevealRoom(round, body.playerKey, now);
+    if (round.mode === 'room' && body.reveal && !p.done && !canReveal) {
       return Response.json({ error: 'reveal_locked' }, { status: 403 });
     }
     if (p.resultToken) {
       return Response.json({
-        roundId: round.roundId, items: revealItems(round),
+        roundId: round.roundId, items: canReveal ? revealItems(round) : [],
+        revealed: canReveal,
         resultToken: p.resultToken, result: p.resultPayload,
         ...(round.mode === 'speed' ? speedTotals(round) : { score: p.score, found: p.found.length }),
       });
     }
     p.done = true;
+    const allDone = Object.values(round.players).every((pl) => pl.done);
     if (round.mode !== 'room' || allDone || expired) {
       round.finished = true;
       round.finishedAt = now;
@@ -265,7 +277,8 @@ export class RoundDO {
     await this.save(round);
     return Response.json({
       roundId: round.roundId,
-      items: revealItems(round),
+      items: canReveal ? revealItems(round) : [],
+      revealed: canReveal,
       resultToken: p.resultToken,
       result: payload,
       ...(round.mode === 'speed' ? speedTotals(round) : { score: p.score, found: p.found.length }),
@@ -292,6 +305,37 @@ async function handleStart(request, env, now) {
   }
   if (mode === 'room' && !identity.uid) {
     return json(request, { error: 'auth_required' }, 401);
+  }
+  if (mode === 'room' && rateLimited(`room-start:${identity.uid}`, 2, 60_000, now)) {
+    return json(request, { error: 'rate_limited' }, 429);
+  }
+  // Bind the server round to the real RTDB room when DB auth is available:
+  // caller must be host, roster must meet the mode minimum. This stops
+  // solo "room" rounds and most question rerolling. If DB auth is not
+  // configured yet, fall back to client-declared visibility (documented).
+  let roomVisibility = body.visibility === 'public' ? 'public' : 'private';
+  if (mode === 'room' && env.FIREBASE_DB_URL) {
+    const dbAuth = await getDbAuthToken(env, now).catch(() => '');
+    const code = String(body.roomCode || '');
+    if (dbAuth && /^SL[A-Z0-9]{6,8}$/.test(code)) {
+      try {
+        const res = await fetch(
+          `${String(env.FIREBASE_DB_URL).replace(/\/$/, '')}/rooms/${encodeURIComponent(code)}.json?auth=${encodeURIComponent(dbAuth)}`
+        );
+        const room = res.ok ? await res.json() : null;
+        if (!room || room.hostUid !== identity.uid) {
+          return json(request, { error: 'not_room_host' }, 403);
+        }
+        roomVisibility = room.visibility === 'public' ? 'public' : 'private';
+        const count = Object.keys(room.players || {}).length;
+        const min = roomVisibility === 'public' ? 3 : 2;
+        if (count < min || (roomVisibility === 'public' && count > 6)) {
+          return json(request, { error: 'room_not_ready' }, 409);
+        }
+      } catch {
+        return json(request, { error: 'room_check_failed' }, 503);
+      }
+    }
   }
 
   const bank = await loadBank(env, now);
@@ -334,6 +378,7 @@ async function handleStart(request, env, now) {
     roomCode: mode === 'room' ? String(body.roomCode || '').slice(0, 16) : '',
     timerSecs: Number(body.timerSecs) || 90,
     dailyWindowId,
+    visibility: roomVisibility,
   });
   return json(request, init.body, init.status);
 }
@@ -343,6 +388,7 @@ async function handleRoundAction(request, env, path, now) {
   const roundId = String(body.roundId || '');
   if (!/^[a-f0-9]{32}$/.test(roundId)) return json(request, { error: 'bad_round_id' }, 400);
   const identity = await playerIdentity(request, env);
+  if (path === '/join' && !identity.uid) return json(request, { error: 'auth_required' }, 401);
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   if (rateLimited(`guess:${ip}`, 240, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
   const out = await doCall(env, `round:${roundId}`, path, {
@@ -359,7 +405,21 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(request) });
     }
     try {
-      if (url.pathname === '/api/health') return json(request, { ok: true, service: 'sullam-verifier' });
+      if (url.pathname === '/api/health') {
+        if (request.method !== 'GET') return json(request, { error: 'method_not_allowed' }, 405);
+        const hip = request.headers.get('CF-Connecting-IP') || 'unknown';
+        if (rateLimited(`health:${hip}`, 30, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
+        // Surface bank source + verifier-auth status (booleans/counts only,
+        // never secret values) so a silent static fallback is visible.
+        try { await loadBank(env, now); } catch { /* health reports none */ }
+        const h = getBankHealth();
+        return json(request, {
+          ok: h.bankSource !== 'none', service: 'sullam-verifier',
+          bankSource: h.bankSource, verifierAuth: h.verifierAuth,
+          questions: h.questions, daily: h.daily,
+          signingConfigured: Boolean(env.RESULT_SIGNING_SECRET),
+        }, h.bankSource === 'none' ? 503 : 200);
+      }
       if (request.method !== 'POST') return json(request, { error: 'method_not_allowed' }, 405);
       if (url.pathname === '/api/bank/titles') {
         // Titles only — category counts / daily title without any answers.

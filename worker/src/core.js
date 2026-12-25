@@ -147,13 +147,14 @@ function freshPlayer() {
 // Round state stored ONLY server-side (Durable Object). `question` holds the
 // full answer snapshot; it is never serialized to the client except found
 // items and the final reveal.
-export function createRoundState({ roundId, mode, lang, category, question, playerKey, uid, guest, roomCode, timerSecs, dailyWindowId, now }) {
+export function createRoundState({ roundId, mode, lang, category, question, playerKey, uid, guest, roomCode, timerSecs, dailyWindowId, visibility, now }) {
   const isSpeed = mode === 'speed';
   const isRoom = mode === 'room';
   return {
     roundId, mode, lang, category: category || question.category,
     question, questionId: question.id,
     hostKey: playerKey, roomCode: roomCode || '',
+    visibility: visibility === 'public' ? 'public' : 'private',
     timerSecs: isRoom ? ([60, 90, 120].includes(timerSecs) ? timerSecs : 90) : 0,
     dailyWindowId: dailyWindowId || '',
     startedAt: now,
@@ -345,6 +346,8 @@ export function resultPayload(state, playerKey, now) {
     questionId: state.questionId,
     dailyWindowId: state.dailyWindowId || '',
     roomCode: state.roomCode || '',
+    visibility: state.visibility || '',
+    playerCount: Object.keys(state.players).length,
     finishedAt: now,
     iat: now,
     exp: now + RESULT_TOKEN_TTL_MS,
@@ -445,4 +448,32 @@ export function parseJsonBody(text) {
     throw Object.assign(new Error('bad_json'), { http: 400 });
   }
   return body;
+}
+
+export const ROOM_JOIN_CAP = 12;
+// Room join gate (pure): existing players always rejoin/resume; new
+// players only before expiry and under the cap.
+export function roomJoinError(state, playerKey, now) {
+  if (state.mode !== 'room') return { error: 'not_a_room_round', http: 400 };
+  const existing = Boolean(state.players[playerKey]);
+  if (!existing && state.finished) return { error: 'round_finished', http: 409 };
+  if (!existing && Object.values(state.players).every((pl) => pl.done)) {
+    return { error: 'round_finished', http: 409 };
+  }
+  // Existing players may rejoin/resume after expiry to finish/reveal;
+  // new players may not enter an expired round with fresh attempts.
+  if (!existing && now >= state.expiresAt) return { error: 'round_expired', http: 409 };
+  const cap = state.visibility === 'public' ? 6 : ROOM_JOIN_CAP;
+  if (!existing && Object.keys(state.players).length >= cap) {
+    return { error: 'room_full', http: 409 };
+  }
+  return null;
+}
+// Room reveal gate (pure): answers only when everyone else is done or
+// the timer expired — an early finisher must not relay answers.
+export function canRevealRoom(state, playerKey, now) {
+  if (state.mode !== 'room') return true;
+  if (now >= state.expiresAt) return true;
+  return Object.entries(state.players)
+    .every(([k, pl]) => k === playerKey || pl.done);
 }

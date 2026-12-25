@@ -18,6 +18,11 @@
 import { normalizeBank } from './core.js';
 
 let cache = { at: 0, bank: null };
+// Health surface (no secrets): where the bank actually came from and
+// whether the dedicated verifier-user sign-in worked. Silent fallback to
+// static files must be visible on /api/health, not hidden.
+let health = { bankSource: 'none', verifierAuth: false, questions: 0, daily: 0 };
+export function getBankHealth() { return { ...health }; }
 const CACHE_MS = 60_000;
 
 async function fetchJson(url) {
@@ -64,7 +69,16 @@ export async function loadBank(env, now = Date.now()) {
   const questions = mergeById(mergeById(rtQuestions || [], staticQ || []), staticEn || []);
   const daily = mergeById(rtDaily || [], staticDaily || []);
   const bank = normalizeBank({ questions, daily });
-  if (!bank.questions.length && !bank.daily.length) throw new Error('bank_empty');
+  if (!bank.questions.length && !bank.daily.length) {
+    health = { ...health, bankSource: 'none', questions: 0, daily: 0 };
+    throw new Error('bank_empty');
+  }
+  health = {
+    ...health,
+    bankSource: (rtQuestions || rtDaily) ? 'rtdb' : 'static',
+    questions: bank.questions.length,
+    daily: bank.daily.length,
+  };
   cache = { at: now, bank };
   return bank;
 }
@@ -87,9 +101,10 @@ export async function getDbAuthToken(env, now = Date.now()) {
       );
       if (res.ok) {
         const data = await res.json();
-        if (data.idToken) { tokenCache = { at: now, token: data.idToken }; return data.idToken; }
+        if (data.idToken) { tokenCache = { at: now, token: data.idToken }; health = { ...health, verifierAuth: true }; return data.idToken; }
       }
     } catch { /* fall through to secret */ }
+    health = { ...health, verifierAuth: false };
   }
   return env.FIREBASE_DB_SECRET || '';
 }
