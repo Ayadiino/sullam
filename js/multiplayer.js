@@ -19,6 +19,7 @@
   const lastEmotes = {};
   let prevPlayerUids = new Set();
   let roomHostUid = '';
+  let roomVisibility = 'private';
 
   const toast = (msg) => {
     if (window.SullamGame && window.SullamGame.toast) window.SullamGame.toast(msg);
@@ -251,7 +252,7 @@
     const startBtn = $('btn-start-created-room');
     const host = user && roomHostUid === user.uid;
     if (status) status.textContent = host
-      ? `أنت صاحب الغرفة — ${list.length} لاعب بالغرفة، اضغط ابدأ من تجهزون`
+      ? `أنت صاحب ${roomVisibility === 'public' ? 'الغرفة العامة' : 'الغرفة الخاصة'} — ${list.length} لاعب، ${list.length >= 2 ? 'اضغط ابدأ من تجهزون' : 'بانتظار لاعب ثاني'}`
       : `انضممت للغرفة — ${list.length} لاعب، بانتظار صاحب الغرفة يبدأ الجولة`;
     if (startBtn) {
       startBtn.disabled = !host;
@@ -279,6 +280,7 @@
       }
       isHost = user && room.hostUid === user.uid;
       roomHostUid = room.hostUid || '';
+      roomVisibility = room.visibility || 'private';
       const nowUids = new Set(Object.keys(room.players || {}));
       nowUids.forEach((uid) => {
         if (!prevPlayerUids.has(uid) && prevPlayerUids.size && user && uid !== user.uid) {
@@ -304,7 +306,7 @@
     });
   }
 
-  async function createRoom() {
+  async function createRoom(visibility) {
     if (!requireUser()) return null;
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = genCode();
@@ -314,6 +316,7 @@
       await ref.set({
         hostUid: user.uid,
         status: 'lobby',
+        visibility: visibility === 'public' ? 'public' : 'private',
         createdAt: firebase.database.ServerValue.TIMESTAMP,
         players: { [user.uid]: playerNode() },
       });
@@ -325,7 +328,7 @@
       qr.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(invite)}`;
       qr.style.display = '';
       if (window.SullamGame) window.SullamGame.setRoomCode(code);
-      toast(`انشئت الغرفة ${code} — شارك الكود ويا أصدقائك`);
+      toast(visibility === 'public' ? 'انشئت غرفة عامة — بانتظار لاعبين ينضمون' : `انشئت غرفة خاصة ${code.replace(/^(SL)(.+)$/, '$1-$2')} — شارك الكود ويا صديقك بس`);
       return code;
     }
     toast('تعذر إنشاء غرفة، حاول مرة ثانية');
@@ -372,6 +375,10 @@
       toast('صاحب الغرفة هو اللي يبدأ الجولة');
       return;
     }
+    if (prevPlayerUids.size < 2) {
+      toast('تحتاج لاعب ثاني على الأقل حتى تبدي الجولة');
+      return;
+    }
     try {
       const qid = window.SullamGame ? await window.SullamGame.randomQuestionId() : null;
       if (!qid) {
@@ -409,7 +416,7 @@
         return;
       }
     }
-    const code = await createRoom();
+    const code = await createRoom('public');
     if (!code) return;
     await queueRef.child(user.uid).set({
       roomCode: code,
