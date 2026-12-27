@@ -317,7 +317,7 @@ async function handleStart(request, env, now) {
   if (mode === 'room' && !identity.uid) {
     return json(request, { error: 'auth_required' }, 401);
   }
-  if (mode === 'room' && rateLimited(`room-start:${identity.uid}`, 2, 60_000, now)) {
+  if (mode === 'room' && rateLimited(`room-start:${identity.uid}`, 10, 60_000, now)) {
     return json(request, { error: 'rate_limited' }, 429);
   }
   // Bind the server round to the real RTDB room when DB auth is available:
@@ -339,7 +339,7 @@ async function handleStart(request, env, now) {
     if (!room || room.hostUid !== identity.uid) return json(request, { error: 'not_room_host' }, 403);
     roomVisibility = room.visibility === 'public' ? 'public' : 'private';
     roomTimerSecs = [60, 90, 120].includes(Number(room.timerSecs)) ? Number(room.timerSecs) : 90;
-    const count = Object.keys(room.players || {}).length;
+    const count = Object.values(room.players || {}).filter((pl) => pl && pl.online !== false).length; // ghosts (online:false) don't block min/cap
     const min = roomVisibility === 'public' ? 3 : 2;
     const cap = roomVisibility === 'public' ? 6 : 12;
     if (count < min || count > cap) return json(request, { error: 'room_not_ready' }, 409);
