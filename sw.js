@@ -1,6 +1,6 @@
-/* Sullam service worker v79: precache full shell, network-first w/ timeout. */
-const CACHE = 'sullam-v79';
-const V = '?v=79';
+/* Sullam service worker v80: precache full shell, network-first w/ timeout. */
+const CACHE = 'sullam-v80';
+const V = '?v=80';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png',
   './css/tailwind.css' + V, './css/styles.css' + V, './css/retention.css' + V,
   './js/theme-init.js' + V, './js/config.js' + V, './js/sound.js' + V, './js/validation.js' + V,
@@ -22,6 +22,12 @@ self.addEventListener('fetch', (event) => {
     if (res.ok && reqUrl.origin === self.location.origin) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(event.request, copy)).catch(() => {}); }
     return res;
   });
+  if (event.request.mode === 'navigate') {
+    // Never serve a stale index.html on a slow connection: old HTML + new
+    // JS/CSS (or vice versa) caused clipped toasts and broken rooms.
+    event.respondWith(network.catch(() => caches.match(event.request).then((r) => r || caches.match('./index.html'))));
+    return;
+  }
   const timeout = new Promise((resolve) => setTimeout(() => resolve(caches.match(event.request)), 2500));
   event.respondWith(Promise.race([network, timeout]).then((res) => res || network).catch(() => caches.match(event.request)));
 });
