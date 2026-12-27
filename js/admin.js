@@ -1212,6 +1212,36 @@
         showLogin();
       }
       /* ---------------- Players management ---------------- */
+      function baghdadKeys() {
+        const b = new Date(Date.now() + 3 * 3600 * 1000);
+        const day = `${b.getUTCFullYear()}-${String(b.getUTCMonth() + 1).padStart(2, '0')}-${String(b.getUTCDate()).padStart(2, '0')}`;
+        const slot = Math.floor(b.getUTCHours() / 8);
+        const [y, m, d] = day.split('-').map(Number);
+        const date = new Date(Date.UTC(y, m - 1, d));
+        date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7) + 3);
+        const isoYear = date.getUTCFullYear();
+        const jan4 = new Date(Date.UTC(isoYear, 0, 4));
+        jan4.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7) + 3);
+        const week = `${isoYear}-W${String(1 + Math.round((date - jan4) / (7 * 86400000))).padStart(2, '0')}`;
+        return { day, week, windowId: `${day}-${slot}` };
+      }
+      // Delete a player's board rows (current periods + golden) and queue
+      // entry. Returns labels that rules DENIED so the UI never lies.
+      async function cleanupPlayerBoards(uid) {
+        const k = baghdadKeys();
+        const targets = [
+          [`leaderboardGolden/${uid}`, 'الذهبية'],
+          [`leaderboardDaily/${k.day}/${uid}`, 'اليومية'],
+          [`leaderboardWeekly/${k.week}/${uid}`, 'الأسبوعية'],
+          [`leaderboardChallenge/${k.windowId}/${uid}`, 'تحدي اليوم'],
+          [`matchmaking/${uid}`, 'طابور المطابقة'],
+        ];
+        const denied = [];
+        for (const [path, label] of targets) {
+          try { await dbRequest(path, 'DELETE'); } catch (e) { denied.push(label); }
+        }
+        return denied;
+      }
       async function deleteUsernameClaim(pl, uid) {
         const key = pl.usernameKey || '';
         if (!key) return;
@@ -1252,7 +1282,10 @@
             card.querySelector('[data-act="ban"]').addEventListener('click', async (ev) => {
               const btn = ev.currentTarget; if (!confirm(pl.banned ? 'رفع الحظر عن هذا الحساب؟' : 'حظر هذا الحساب؟')) return;
               btn.disabled = true;
-              try { const cur = await dbRequest(`players/${uid}/banned`); await dbRequest(`players/${uid}/banned`, 'PUT', !cur); if (!cur) { await dbRequest(`matchmaking/${uid}`, 'DELETE').catch(() => {}); } toast(cur ? 'انرفع الحظر' : 'انحظر الحساب'); loadPlayers(); }
+              try { const cur = await dbRequest(`players/${uid}/banned`); await dbRequest(`players/${uid}/banned`, 'PUT', !cur);
+                let note = '';
+                if (!cur) { try { await dbRequest(`matchmaking/${uid}`, 'DELETE'); } catch (e) { note = ' — بس ما انحذف من طابور المطابقة (قواعد الأمان بعدها ما تحدثت)'; } }
+                toast((cur ? 'انرفع الحظر' : 'انحظر الحساب') + note); loadPlayers(); }
               catch (e) { btn.disabled = false; handleDbError(e); }
             });
             const resetBtn = card.querySelector('[data-act="reset"]');
@@ -1274,8 +1307,8 @@
               try {
                 await deleteUsernameClaim(pl, uid);
                 await dbRequest(`players/${uid}`, 'DELETE');
-                await dbRequest(`leaderboardGolden/${uid}`, 'DELETE').catch(() => {});
-                toast('انصفّر الـ PIN — يقدر يسوي حساب جديد بنفس الاسم');
+                const deniedPin = await cleanupPlayerBoards(uid);
+                toast('انصفّر الـ PIN — يقدر يسوي حساب جديد بنفس الاسم' + (deniedPin.length ? ` — ما انحذف من: ${deniedPin.join('، ')} (قواعد الأمان بعدها ما تحدثت)` : ''));
                 loadPlayers();
               } catch (e) { handleDbError(e); }
             });
@@ -1283,9 +1316,9 @@
               if (!confirm(`حذف بيانات ${pl.name || 'اللاعب'} من اللعبة نهائياً؟`)) return;
               try {
                 await dbRequest(`players/${uid}`, 'DELETE');
-                await dbRequest(`leaderboardGolden/${uid}`, 'DELETE').catch(() => {});
+                const denied = await cleanupPlayerBoards(uid);
                 await deleteUsernameClaim(pl, uid);
-                toast('انحذفت بيانات اللاعب');
+                toast('انحذفت بيانات اللاعب' + (denied.length ? ` — ما انحذف من: ${denied.join('، ')} (قواعد الأمان بعدها ما تحدثت)` : ''));
                 loadPlayers();
               } catch (e) { handleDbError(e); }
             });

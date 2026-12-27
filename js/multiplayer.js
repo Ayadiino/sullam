@@ -7,10 +7,14 @@
   const num = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0; };
   // Strip zero-width / bidi-control / control chars so names cannot spoof
   // another player with invisible characters (e.g. "admin\u200B").
-  const cleanName = (raw, max = 40) => Array.from(String(raw || '')
-    .normalize('NFKC')
-    .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
-    .replace(/\s+/g, ' ').trim()).slice(0, max).join('');
+  const cleanName = (raw, max = 40) => {
+    // Slice by UTF-16 units (RTDB .length), never splitting a surrogate pair.
+    let out = String(raw || '').normalize('NFKC')
+      .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
+      .replace(/\s+/g, ' ').trim();
+    if (out.length > max) { out = out.slice(0, max); if (/[\uD800-\uDBFF]$/.test(out)) out = out.slice(0, -1); }
+    return out.trim();
+  };
   const RESERVED_NAMES = new Set(['admin','administrator','sullam','ayad','ayadiino','support','moderator','mod','owner','system','official','guest','player','ادمن','المشرف','الدعم','سلم','ضيف','لاعب']);
   const avatarNeed = (src) => { const a = AVATARS.find(([x]) => x === src); return a ? a[1] : null; };
   const Config = window.SullamConfig || {};
@@ -893,6 +897,7 @@
     if (!u) prevUid = ''; else prevUid = u.uid;
     user = u;
     setGate(!u);
+    if (u) retryPendingRecord().catch(() => {});
     if (u && !roomCode) {
       try {
         const invite = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -989,9 +994,7 @@
     e.preventDefault();
     deferredInstall = e;
   });
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  }
+  // Service worker registration/update lives in js/theme-init.js.
 
   function todayKey() {
     return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
@@ -1019,8 +1022,8 @@
     return `${date}-${slot}`;
   }
 
-  async function recordResult(mode, score, found) {
-    if (!user) { toast('سجل دخولك حتى تنحفظ نتيجتك'); return; }
+  async function recordResult(mode, score, found, roundId, opts = {}) {
+    if (!user) { toast('سجل دخولك حتى تنحفظ نتيجتك'); return false; }
     const scoreCap = mode === 'speed' ? 600 : mode === 'room' ? 250 : 130;
     score = Math.min(scoreCap, Math.max(0, Math.round(score) || 0));
     found = Math.min(mode === 'speed' ? 60 : 10, Math.max(0, Math.round(found) || 0));
@@ -1028,42 +1031,91 @@
     const registered = isRegisteredUser(user);
     let profName = '';
     try { const ps = await db.ref(`players/${uid0}`).once('value'); const prof = ps.val() || {}; profName = prof.username || prof.name || ''; } catch (e) {}
+    if (!user || user.uid !== uid0) return false; // account switched mid-record
     const dispName = cleanName(profName || user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]), 40) || 'لاعب';
     const day = todayKey(); const weekKey = baghdadWeekKey();
-    let statsSaved = false; let prevFound = 0; let newFound = 0; const failed = [];
-    try {
-      const tx = await db.ref(`players/${uid0}/stats`).transaction((st) => {
-        st = st && typeof st === 'object' ? st : {};
-        prevFound = num(st.totalFound);
-        const days = st.days && typeof st.days === 'object' ? { ...st.days } : {};
-        const d = days[day] && typeof days[day] === 'object' ? { ...days[day] } : { games: 0, score: 0 };
-        d.games = num(d.games) + 1; d.score = num(d.score) + score; days[day] = d;
-        Object.keys(days).sort().slice(0, Math.max(0, Object.keys(days).length - 60)).forEach((k) => delete days[k]);
-        newFound = prevFound + found;
-        return { ...st, games: num(st.games) + 1, totalScore: num(st.totalScore) + score,
-          totalFound: newFound, days, lastPlayed: firebase.database.ServerValue.TIMESTAMP,
-          ...(mode === 'speed' ? { bestGolden: Math.max(num(st.bestGolden), score) } : {}) };
-      });
-      statsSaved = tx.committed;
-    } catch (e) { failed.push('الإحصائيات'); }
+    let statsSaved = Boolean(opts.boardsOnly); let prevFound = 0; let newFound = 0; const failed = [];
+    if (!opts.boardsOnly) {
+      try {
+        const tx = await db.ref(`players/${uid0}/stats`).transaction((st) => {
+          st = st && typeof st === 'object' ? st : {};
+          prevFound = num(st.totalFound);
+          // Sanitize legacy shape: drop unknown fields, clamp caps, fix
+          // day entries — otherwise rules ($other:false, bestGolden<=600)
+          // reject every future transaction forever.
+          const days = {};
+          const rawDays = st.days && typeof st.days === 'object' ? st.days : {};
+          Object.keys(rawDays).sort().slice(-59).forEach((k) => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+            const v = rawDays[k] && typeof rawDays[k] === 'object' ? rawDays[k] : {};
+            days[k] = { games: num(v.games), score: num(v.score) };
+          });
+          const d = days[day] || { games: 0, score: 0 };
+          d.games = num(d.games) + 1; d.score = num(d.score) + score; days[day] = d;
+          newFound = prevFound + found;
+          const out = { games: num(st.games) + 1, totalScore: num(st.totalScore) + score,
+            totalFound: newFound, days, lastPlayed: firebase.database.ServerValue.TIMESTAMP };
+          const best = Math.min(600, Math.max(num(st.bestGolden), mode === 'speed' ? score : 0));
+          if (best > 0 || mode === 'speed') out.bestGolden = best;
+          return out;
+        });
+        statsSaved = tx.committed;
+        if (!statsSaved) failed.push('الإحصائيات');
+      } catch (e) { failed.push('الإحصائيات'); }
+    }
+    if (registered && (!user || user.uid !== uid0)) return false;
     if (registered) {
       const boardTx = async (path, apply) => {
         try { await db.ref(path).transaction((cur) => apply(cur && typeof cur === 'object' ? cur : null)); }
         catch (e) { failed.push('الليدر بورد'); }
       };
-      if (mode === 'speed') await boardTx(`leaderboardGolden/${uid0}`, (prev) =>
-        (!prev || score > num(prev.score)) ? { name: dispName, score, at: firebase.database.ServerValue.TIMESTAMP } : prev);
+      if (mode === 'speed') await boardTx(`leaderboardGolden/${uid0}`, (prev) => {
+        // Sanitize legacy golden row too (unknown fields / >600 rejected).
+        const prevScore = Math.min(600, num(prev && prev.score));
+        return (!prev || score > prevScore)
+          ? { name: dispName, score, at: firebase.database.ServerValue.TIMESTAMP }
+          : { name: cleanName(prev.name || dispName, 40) || dispName, score: prevScore, at: num(prev.at) || firebase.database.ServerValue.TIMESTAMP };
+      });
       for (const path of [`leaderboardDaily/${day}/${uid0}`, `leaderboardWeekly/${weekKey}/${uid0}`]) {
         await boardTx(path, (prev) => ({ name: dispName, score: num(prev && prev.score) + score,
           games: num(prev && prev.games) + 1, at: firebase.database.ServerValue.TIMESTAMP }));
       }
     }
-    if (failed.length) toast(statsSaved ? 'انحفظت إحصائياتك بس تعذر تحديث الليدر بورد' : 'تعذر حفظ النتيجة — تأكد من الإنترنت');
+    if (failed.length) {
+      // Queue for retry on next sign-in (same uid only). boardsOnly avoids
+      // double-counting stats when only the board write failed.
+      try {
+        localStorage.setItem('sullam_pending_record', JSON.stringify({
+          uid: uid0, mode, score, found, roundId: roundId || '', boardsOnly: statsSaved, at: Date.now(),
+        }));
+      } catch (e) {}
+      toast(statsSaved ? 'انحفظت إحصائياتك بس تعذر تحديث الليدر بورد — نعيد المحاولة بعدين' : 'تعذر حفظ النتيجة — نعيد المحاولة من تسجل دخولك');
+      return false;
+    }
+    try { localStorage.removeItem('sullam_pending_record'); } catch (e) {}
     const newly = AVATARS.filter(([, need]) => need > prevFound / 10 && need <= newFound / 10);
     if (statsSaved && newly.length) { const [src, , name] = newly[newly.length - 1]; setTimeout(() => { if (user && user.uid === uid0) showUnlockPopup(src, name); }, 900); }
     renderGoldenLeaderboard();
     const drawer = $('profile-drawer');
     if (statsSaved && drawer && !drawer.classList.contains('hidden')) renderProfile();
+    return true;
+  }
+  async function retryPendingRecord() {
+    let pending = null;
+    try { pending = JSON.parse(localStorage.getItem('sullam_pending_record') || 'null'); } catch (e) {}
+    if (!pending || !user || pending.uid !== user.uid) return;
+    if (Date.now() - (Number(pending.at) || 0) > 7 * 86400000) {
+      try { localStorage.removeItem('sullam_pending_record'); } catch (e) {}
+      return;
+    }
+    try { localStorage.removeItem('sullam_pending_record'); } catch (e) {}
+    const ok = await recordResult(pending.mode, pending.score, pending.found, pending.roundId, { boardsOnly: Boolean(pending.boardsOnly) });
+    if (ok && pending.roundId) {
+      try {
+        const recorded = JSON.parse(localStorage.getItem('sullam_recorded_rounds') || '[]');
+        if (!recorded.includes(pending.roundId)) localStorage.setItem('sullam_recorded_rounds', JSON.stringify([...recorded, pending.roundId].slice(-50)));
+      } catch (e) {}
+    }
   }
 
   async function renderProfile() {
