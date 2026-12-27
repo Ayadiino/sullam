@@ -191,19 +191,19 @@
     });
   }
 
-  // Daily challenge renews every 8 hours (Baghdad time: 00:00, 08:00, 16:00).
+  // Daily challenge renews every 24 hours at Baghdad midnight.
+  // Window id keeps the -0 suffix for RTDB rules/regex compatibility.
   function getDailyWindow() {
     const baghdad = new Date(Date.now() + 3 * 3600 * 1000);
-    const slot = Math.floor(baghdad.getUTCHours() / 8);
     const date = `${baghdad.getUTCFullYear()}-${String(baghdad.getUTCMonth()+1).padStart(2,'0')}-${String(baghdad.getUTCDate()).padStart(2,'0')}`;
-    const nextSlotUtcMs = Date.UTC(
-      baghdad.getUTCFullYear(), baghdad.getUTCMonth(), baghdad.getUTCDate(), (slot + 1) * 8, 0, 0
+    const nextDayUtcMs = Date.UTC(
+      baghdad.getUTCFullYear(), baghdad.getUTCMonth(), baghdad.getUTCDate() + 1, 0, 0, 0
     );
     return {
-      id: `${date}-${slot}`,
+      id: `${date}-0`,
       date,
-      slot,
-      msUntilNext: Math.max(0, nextSlotUtcMs - baghdad.getTime()),
+      slot: 0,
+      msUntilNext: Math.max(0, nextDayUtcMs - baghdad.getTime()),
     };
   }
 
@@ -220,7 +220,7 @@
       if (!r) return null;
       const win = getDailyWindow();
       if (r.windowId) return r.windowId === win.id ? r : null;
-      // Legacy daily record (pre 8-hour windows): lock only the current window.
+      // Legacy daily record: lock only the current day.
       return r.date === win.date ? { ...r, windowId: win.id } : null;
     } catch (e) {
       return null;
@@ -1060,7 +1060,7 @@
       if (gen !== state.sessionGen) return false;
       const code = e && e.code;
       if (code === 'already_played') showDailyAlreadyPlayed();
-      else if (code === 'registered_only') toast('لازم تسجيل دخول بإيميل مؤكد حتى تلعب تحدي اليوم');
+      else if (code === 'registered_only') toast(window.SullamMultiplayer && !window.SullamMultiplayer.isGuest() ? 'أكد إيميلك من الرسالة اللي وصلتك حتى تلعب تحدي اليوم' : 'لازم تسجيل دخول بالإيميل حتى تلعب تحدي اليوم');
       else if (code === 'ban_check_failed' || code === 'banned') toast('حسابك موقوف حالياً — ما تقدر تبدي جولة');
       else if (code === 'rate_limited') toast('محاولات هواية بسرعة — انتظر دقيقة وحاول مرة ثانية');
       else if (code === 'no_questions') toast(mode === 'daily' ? 'لا يوجد سؤال لتحدي اليوم بهاي اللغة حالياً' : 'لا توجد أسئلة بهذا القسم حالياً');
@@ -1216,8 +1216,8 @@
     const dailyPool = byLang(DAILY_QUESTIONS);
     if (!dailyPool.length) return null;
     const win = getDailyWindow();
-    // A date-scheduled question serves the first window of its day;
-    // later windows rotate deterministically through the pool.
+    // A date-scheduled question serves its day; other days rotate
+    // deterministically through the pool.
     if (win.slot === 0) {
       const scheduled = dailyPool.find((q) => q.date === win.date);
       if (scheduled) return scheduled;
@@ -2235,8 +2235,12 @@
   });
 
   on('go-daily', 'click', async () => {
-    if (!window.SullamMultiplayer || !window.SullamMultiplayer.isRegistered()) {
-      toast('لازم تسجيل دخول بإيميل مؤكد حتى تلعب تحدي اليوم');
+    // Refresh first: a just-clicked verification link must count without
+    // sign-out (stale emailVerified cache, v92).
+    const mp = window.SullamMultiplayer;
+    const registered = mp ? (mp.refreshRegistered ? await mp.refreshRegistered() : mp.isRegistered()) : false;
+    if (!registered) {
+      toast(mp && !mp.isGuest() ? 'أكد إيميلك من الرسالة اللي وصلتك حتى تلعب تحدي اليوم' : 'لازم تسجيل دخول بالإيميل حتى تلعب تحدي اليوم');
       return;
     }
     
@@ -2260,7 +2264,7 @@
         lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar',
       });
       if (claim && claim.reason === 'already-claimed') {
-        toast('بدأت تحدي هاي الفترة قبل — المحاولة تنحسب من تبدي، انتظر الفترة الجاية');
+        toast('بدأت تحدي اليوم قبل — المحاولة تنحسب من تبدي، انتظر باجر');
         return;
       }
       if (claim && claim.ok) claimId = claim.claimId;

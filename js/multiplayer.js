@@ -55,7 +55,10 @@
   let queueLastWrite = 0;
   let emotesSeeded = false;
 
-  const isRegisteredUser = (u) => Boolean(u && !u.isAnonymous && !(u.email && u.email.endsWith('@sullam-guest.local')) && u.emailVerified === true);
+  // Registered = email login with a VERIFIED email (owner decision v92:
+  // Daily requires verification). Guests and unverified email accounts
+  // are blocked from Daily/leaderboards.
+  const isRegisteredUser = (u) => Boolean(u && !u.isAnonymous && u.email && !u.email.endsWith('@sullam-guest.local') && u.emailVerified === true);
   const toast = (msg) => {
     if (window.SullamGame && window.SullamGame.toast) window.SullamGame.toast(msg);
   };
@@ -246,6 +249,22 @@
     return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error(label), { code: 'auth/timeout' })), ms))]);
   }
 
+  // Fresh verification check before Daily (v92): emailVerified is cached
+  // on the user object and inside the ID token, so a player who just
+  // clicked the verification link still looked unverified until sign-out.
+  // reload() refreshes the local flag, getIdToken(true) mints a token
+  // whose email_verified claim the worker will accept. Timeout-guarded
+  // and best-effort: on a stalled network we fall back to the cached
+  // state instead of hanging the Daily button.
+  async function refreshRegistered() {
+    const u = user;
+    if (!u || u.isAnonymous || !u.email || u.email.endsWith('@sullam-guest.local')) return isRegisteredUser(u);
+    try {
+      await withTimeout((async () => { await u.reload(); await u.getIdToken(true); })(), 10000, 'verify refresh');
+    } catch (e) {}
+    return user === u && isRegisteredUser(u);
+  }
+
   function usernameKey(name) {
     return cleanName(name, 40).toLowerCase().replace(/[.#$[\]/\s]/g, '');
   }
@@ -287,6 +306,22 @@
       if (!code.includes('timeout') && !code.includes('network')) throw e;
       return withTimeout(fn(), ms, label);
     }
+  }
+
+  // Room ops: same anti-hang treatment as guest sign-in (v89). Every RTDB
+  // await gets a timeout + one retry and a visible step, so a stalled
+  // mobile connection can never leave create/join/start silently dead.
+  const roomOp = (fn, label) => withRetry(fn, 15000, label);
+  function roomErrorText(e, fallback) {
+    const code = String((e && (e.code || e.message)) || '');
+    if (code.includes('timeout') || code.includes('network')) return 'طال الاتصال — تحقق من النت وحاول مرة ثانية';
+    return fallback + (code ? ': ' + code : '');
+  }
+  function setBtnBusy(id, busyText) {
+    const b = $(id); if (!b) return () => {};
+    const orig = b.textContent;
+    b.disabled = true; b.textContent = busyText;
+    return () => { const b2 = $(id); if (b2) { b2.disabled = false; if (b2.textContent === busyText) b2.textContent = orig; } };
   }
 
   async function signInGuest() {
@@ -331,18 +366,26 @@
   }
 
   async function emailAuth(register) {
-    if (authBusy || !authKnown) return;
+    if (authBusy) { toast('جاري تسجيل الدخول… انتظر لحظة'); return; }
+    if (!authKnown) { toast('جاري تجهيز تسجيل الدخول… حاول بعد ثواني'); return; }
     const email = ($('auth-email').value || '').trim();
     const password = $('auth-password').value || '';
     if (!email || !password) { toast('اكتب الإيميل وكلمة المرور'); return; }
     authBusy = true;
     try {
       if (register) {
-        const cred = await auth.createUserWithEmailAndPassword(email, password);
-        try { await cred.user.sendEmailVerification(); toast('انرسل رابط تأكيد لإيميلك — أكّده حتى تنحسب نتائجك بالليدر بورد'); } catch (e) {}
+        const cred = await withRetry(() => auth.createUserWithEmailAndPassword(email, password), 25000, 'email register');
+        // Verification email on register (v91); Daily requires the
+        // verified email (v92). A failed send must not fail the
+        // registration — the profile banner offers resend.
+        try {
+          await cred.user.sendEmailVerification();
+          toast('انشئ حسابك وانرسل رابط التأكيد لإيميلك — أكد إيميلك من الرسالة اللي وصلتك حتى تلعب تحدي اليوم، وشيّك السبام إذا ما وصلك');
+        } catch (e) {
+          toast('انشئ حسابك — أكد إيميلك حتى تلعب تحدي اليوم، ورابط التأكيد تكدر تعيد إرساله من بروفايلك');
+        }
       } else {
-        const cred = await auth.signInWithEmailAndPassword(email, password);
-        if (cred.user && !cred.user.emailVerified) toast('إيميلك بعد ما تأكد — أكّده من بروفايلك حتى تنحسب نتائجك');
+        await withRetry(() => auth.signInWithEmailAndPassword(email, password), 25000, 'email sign-in');
       }
     } catch (e) { toast(authErrorText(e)); } finally { authBusy = false; }
   }
@@ -624,11 +667,13 @@
 
   let creatingRoom = false;
   async function createRoom(visibility) {
-    if (creatingRoom) return null;
+    if (creatingRoom) { toast('جارٍ إنشاء الغرفة… انتظر لحظة'); return null; }
     creatingRoom = true;
+    const restore = setBtnBusy('btn-start-created-room', 'جارٍ إنشاء الغرفة…');
+    toast('جارٍ إنشاء الغرفة…');
     try { return await createRoomInner(visibility); }
-    catch (e) { toast('تعذر إنشاء الغرفة: ' + ((e && (e.code || e.message)) || 'خطأ غير معروف')); return null; }
-    finally { creatingRoom = false; }
+    catch (e) { toast(roomErrorText(e, 'تعذر إنشاء الغرفة')); return null; }
+    finally { creatingRoom = false; restore(); }
   }
 
   async function createRoomInner(visibility) {
@@ -642,22 +687,22 @@
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = genCode();
       const ref = db.ref(`rooms/${code}`);
-      const snap = await ref.once('value');
+      const snap = await roomOp(() => ref.once('value'), 'room code check');
       if (snap.exists()) continue;
-      await ref.set({
+      await roomOp(() => ref.set({
         hostUid: user.uid,
         status: 'lobby',
         visibility: visibility === 'public' ? 'public' : 'private',
         lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar',
         createdAt: firebase.database.ServerValue.TIMESTAMP,
         players: { [user.uid]: playerNode() },
-      });
+      }), 'room create');
       ref.child(`players/${user.uid}`).onDisconnect().remove();
       listenRoom(code);
       paintInvite(code);
       roomHostUid=user.uid; roomVisibility=visibility==='public'?'public':'private'; roomPlayersCache={[user.uid]:playerNode()}; renderLobby(roomPlayersCache);
       roomStatus = 'lobby'; isHost = true;
-      if (visibility === 'public') await queuePublicLobby(code);
+      if (visibility === 'public') { try { await roomOp(() => queuePublicLobby(code), 'public queue'); } catch (e) { toast('انشئت الغرفة بس تعذر نشرها بالبحث العام — شارك الكود يدوياً'); } }
       toast(visibility === 'public' ? 'انشئت غرفة عامة — بانتظار لاعبين ينضمون' : `انشئت غرفة خاصة ${code.replace(/^(SL)(.+)$/, '$1-$2')} — شارك الكود ويا صديقك بس`);
       return code;
     }
@@ -667,12 +712,13 @@
 
   let joiningRoom = false;
   async function joinRoom(codeRaw, opts = {}) {
-    if (joiningRoom) return false;
+    if (joiningRoom) { if (!opts.quiet) toast('جارٍ الانضمام… انتظر لحظة'); return false; }
     joiningRoom = true;
+    const restore = opts.quiet ? () => {} : setBtnBusy('btn-join-room', 'جارٍ الانضمام…');
     if (!opts.quiet) toast('جارٍ الانضمام للغرفة...');
     try { return await joinRoomInner(codeRaw, opts); }
-    catch (e) { if (!opts.quiet) toast('تعذر الانضمام: ' + ((e && (e.code || e.message)) || 'خطأ غير معروف')); return false; }
-    finally { joiningRoom = false; }
+    catch (e) { if (!opts.quiet) toast(roomErrorText(e, 'تعذر الانضمام')); return false; }
+    finally { joiningRoom = false; restore(); }
   }
 
   async function joinRoomInner(codeRaw, opts = {}) {
@@ -687,10 +733,10 @@
       if (window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby();
       return true;
     }
-    const bannedSnap = await db.ref(`players/${user.uid}/banned`).once('value').catch(() => null);
+    const bannedSnap = await roomOp(() => db.ref(`players/${user.uid}/banned`).once('value'), 'ban check').catch(() => null);
     if (bannedSnap && bannedSnap.val() === true) { if (!opts.quiet) toast('حسابك محظور من اللعب الجماعي'); return false; }
     const ref = db.ref(`rooms/${code}`);
-    const snap = await ref.once('value');
+    const snap = await roomOp(() => ref.once('value'), 'room read');
     if (!snap.exists()) {
       if (!opts.quiet) toast('هذه الغرفة غير موجودة — تأكد من الكود');
       return false;
@@ -719,16 +765,16 @@
         online: true,
       };
       if (safeAvatar(currentAvatar)) patch.avatar = safeAvatar(currentAvatar);
-      await ref.child(`players/${user.uid}`).update(patch);
+      await roomOp(() => ref.child(`players/${user.uid}`).update(patch), 'room rejoin');
     } else {
-      await ref.child(`players/${user.uid}`).set(playerNode());
+      await roomOp(() => ref.child(`players/${user.uid}`).set(playerNode()), 'room join');
     }
     } catch (e) {
       // Join race: room filled/started between our read and write, and the
       // rules denied us. Re-read and say which, not raw PERMISSION_DENIED.
       if (e && e.code === 'PERMISSION_DENIED') {
-        const again = (await ref.once('value').catch(() => null))?.val();
-        const banned2 = (await db.ref(`players/${user.uid}/banned`).once('value').catch(() => null))?.val() === true;
+        const again = (await roomOp(() => ref.once('value'), 'room re-read').catch(() => null))?.val();
+        const banned2 = (await roomOp(() => db.ref(`players/${user.uid}/banned`).once('value'), 'ban re-check').catch(() => null))?.val() === true;
         if (!opts.quiet) {
           if (banned2) toast('حسابك محظور من اللعب الجماعي');
           else if (again && again.status === 'playing') toast('بدأت الجولة بهذه الغرفة، ما تكدر تنضم هسه');
@@ -756,18 +802,21 @@
   async function writeRoomStart(fields) {
     const order = ['questionId', 'timerSecs', 'startedAt', 'roundId'];
     for (const field of order) {
-      try { await db.ref(`rooms/${roomCode}/${field}`).set(fields[field]); }
+      try { await roomOp(() => db.ref(`rooms/${roomCode}/${field}`).set(fields[field]), 'room start ' + field); }
       catch (e) { e.message = `PERMISSION_DENIED (${field})`; throw e; }
     }
-    try { await db.ref(`rooms/${roomCode}/status`).set('playing'); }
+    try { await roomOp(() => db.ref(`rooms/${roomCode}/status`).set('playing'), 'room start status'); }
     catch (e) { e.message = 'PERMISSION_DENIED (status)'; throw e; }
   }
 
   let startingRoom = false;
   async function startRoom() {
-    if (startingRoom) return;
+    if (startingRoom) { toast('جارٍ بدء الجولة… انتظر لحظة'); return; }
     startingRoom = true;
-    try { await startRoomInner(); } finally { startingRoom = false; }
+    const restore = setBtnBusy('btn-start-created-room', 'جارٍ بدء الجولة…');
+    try { await startRoomInner(); }
+    catch (e) { toast(roomErrorText(e, 'تعذر بدء الجولة')); }
+    finally { startingRoom = false; restore(); }
   }
 
   async function startRoomInner() {
@@ -807,16 +856,17 @@
       // Separate writes: one denied child must not sink the other, and a
       // failed roster write is not fatal (worker also accepts the players
       // node as membership proof).
-      await db.ref(`rooms/${roomCode}/timerSecs`).set(timerSecs); // awaited: worker reads duration from RTDB, a silent deny desyncs expiry vs countdown
-      await db.ref(`rooms/${roomCode}/roster`).set(roster).catch(() => {});
+      await roomOp(() => db.ref(`rooms/${roomCode}/timerSecs`).set(timerSecs), 'room timer'); // awaited: worker reads duration from RTDB, a silent deny desyncs expiry vs countdown
+      await roomOp(() => db.ref(`rooms/${roomCode}/roster`).set(roster), 'room roster').catch(() => {});
       if (window.SullamVerifier && window.SullamVerifier.enabled()) {
         // Server picks the question and owns attempts/score; RTDB only
         // carries roundId+questionId+timer for guests to join the round.
-        const resp = await window.SullamVerifier.start({
+        // Timeout only, no retry: a retry could create a second round.
+        const resp = await withTimeout(window.SullamVerifier.start({
           mode: 'room',
           lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar',
           roomCode, timerSecs, visibility: roomVisibility,
-        });
+        }), 25000, 'verifier room start');
         startedQuestionId = null;
         await writeRoomStart({
           questionId: resp.question.id,
@@ -828,7 +878,7 @@
         toast('بدأت الجولة!');
         return;
       }
-      const qid = window.SullamGame ? await window.SullamGame.randomQuestionId() : null;
+      const qid = window.SullamGame ? await withTimeout(window.SullamGame.randomQuestionId(), 25000, 'question pick') : null;
       if (!qid) {
         toast('الأسئلة ما تحملت بعد — تأكد من الإنترنت واضغط ابدأ مرة ثانية');
         return;
@@ -854,22 +904,25 @@
         ban_check_failed: 'تعذر التحقق من الحساب بالسيرفر — حاول مرة ثانية بعد لحظات',
         not_room_member: 'أنت مو عضو بهذه الغرفة — انضم من جديد بالكود',
       };
-      toast(msgs[code] || ('تعذر بدء الجولة: ' + (code || (e && e.message) || 'خطأ غير معروف')));
+      toast(msgs[code] || roomErrorText(e, 'تعذر بدء الجولة'));
     }
   }
 
   let searchingWorld = false;
   async function randomWorld() {
-    if (searchingWorld) return;
+    if (searchingWorld) { toast('جارٍ البحث عن غرفة عامة… انتظر لحظة'); return; }
     searchingWorld = true;
-    try { await randomWorldInner(); } finally { searchingWorld = false; }
+    const restore = setBtnBusy('btn-random-world', 'جارٍ البحث…');
+    try { await randomWorldInner(); }
+    catch (e) { toast(roomErrorText(e, 'تعذر البحث عن غرفة عامة')); }
+    finally { searchingWorld = false; restore(); }
   }
 
   async function randomWorldInner() {
     if (!requireUser()) return;
     toast('جارٍ البحث عن غرفة عامة…');
     const queueRef = db.ref('matchmaking');
-    const snap = await queueRef.once('value');
+    const snap = await roomOp(() => queueRef.once('value'), 'matchmaking read');
     const myLang = localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar';
     const now = Date.now();
     const entries = Object.entries(snap.val() || {});
@@ -891,7 +944,7 @@
     }
     const code = await createRoom('public');
     if (!code) return;
-    await queuePublicLobby(code).catch(() => {});
+    await roomOp(() => queuePublicLobby(code), 'public queue').catch(() => toast('انشئت غرفة الانتظار بس تعذر نشرها بالبحث — شارك الكود يدوياً'));
     // Live re-search: if another (older) waiting host appears, merge into
     // their room instead of both waiting forever as separate hosts.
     if (matchmakingRef) matchmakingRef.off();
@@ -1108,10 +1161,11 @@
   }
 
   function challengeWindowId() {
+    // 24-hour Daily: one window per Baghdad day, id keeps the -0 suffix
+    // so existing RTDB rules/regexes for window ids stay valid.
     const baghdad = new Date(Date.now() + 3 * 3600 * 1000);
-    const slot = Math.floor(baghdad.getUTCHours() / 8);
     const date = `${baghdad.getUTCFullYear()}-${String(baghdad.getUTCMonth() + 1).padStart(2, '0')}-${String(baghdad.getUTCDate()).padStart(2, '0')}`;
-    return `${date}-${slot}`;
+    return `${date}-0`;
   }
 
   async function recordResult(mode, score, found, roundId, opts = {}) {
@@ -1236,7 +1290,7 @@
         </div>
       </div>
       <div id="profile-stats" class="sketch-soft p-3.5 mb-4 text-sm">جارٍ تحميل تقدمك…</div>
-      ${(user.email && !user.emailVerified && !user.isAnonymous) ? '<div class="sketch-soft p-3.5 mb-4 text-sm"><p class="mb-2">إيميلك بعد ما تأكد — نتائجك ما تنحسب بالليدر بورد لحد ما تأكده.</p><button id="btn-resend-verify" class="sketch-btn btn-blue w-full py-2 text-xs">إعادة إرسال رابط التأكيد</button></div>' : ''}
+      ${(user.email && !user.emailVerified && !user.isAnonymous) ? '<div class="sketch-soft p-3.5 mb-4 text-sm"><p class="mb-2">إيميلك بعد ما تأكد — أكد إيميلك من الرسالة اللي وصلتك حتى تلعب تحدي اليوم. شيّك السبام إذا ما وصلك الرابط.</p><button id="btn-resend-verify" class="sketch-btn btn-blue w-full py-2 text-xs">إعادة إرسال رابط التأكيد</button></div>' : ''}
       <label class="text-xs font-bold block mb-1">الاسم</label>
       <input id="profile-name" type="text" maxlength="18" value="${esc(name)}" class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm mb-2 focus:outline-none" />
       <label class="text-xs font-bold block mb-1">الأفاتار — كل 10 إجابات صحيحة = نقطة</label>
@@ -1249,7 +1303,7 @@
       <a href="https://youtube.com/@ayadiino" target="_blank" rel="noopener" class="sketch-btn btn-yt w-full py-2.5 text-sm mb-2 flex items-center justify-center">قناة Ayadiino على يوتيوب</a>
       <button id="btn-profile-logout" class="sketch-btn btn-red w-full py-2.5 text-sm">تسجيل خروج</button>`;
     const resendBtn = $('btn-resend-verify');
-    if (resendBtn) resendBtn.addEventListener('click', async () => { resendBtn.disabled = true; try { await user.sendEmailVerification(); toast('انرسل رابط التأكيد لإيميلك'); } catch (e) { toast(authErrorText(e)); } finally { resendBtn.disabled = false; } });
+    if (resendBtn) resendBtn.addEventListener('click', async () => { resendBtn.disabled = true; try { await user.sendEmailVerification(); toast('انرسل رابط التأكيد لإيميلك — شيّك السبام إذا ما وصلك'); } catch (e) { toast(authErrorText(e)); } finally { resendBtn.disabled = false; } });
     $('btn-save-profile').addEventListener('click', async () => {
       const uid0 = user.uid;
       const newName = cleanName($('profile-name').value, 18);
@@ -1425,7 +1479,7 @@
      warning instead of breaking Daily. Only a definitive already-claimed
      result (the node exists) blocks play. */
   async function claimDailyAttempt(info) {
-    if (!isRegisteredUser(user)) return { ok: false, reason: 'guest' };
+    if (!(await refreshRegistered())) return { ok: false, reason: 'guest' };
     const wid = String((info && info.windowId) || '');
     if (!/^\d{4}-\d{2}-\d{2}-[0-2]$/.test(wid)) return { ok: false, reason: 'window' };
     const uid0 = user.uid;
@@ -1453,7 +1507,7 @@
   }
 
   /* ---------- Daily Challenge leaderboard (leaderboardChallenge) ----------
-     One create-only entry per registered player per 8-hour window, keyed
+     One create-only entry per registered player per day, keyed
      by uid, name taken from the profile — no free-text impersonation. */
   async function submitChallengeResult(done) {
     if (!isRegisteredUser(user)) {
@@ -1592,6 +1646,7 @@
   window.SullamMultiplayer = { getRoomCode: () => roomCode, refreshLobby: () => renderLobby(roomPlayersCache), createRoom, joinRoom, startRoom, randomWorld, syncScore, sendEmote, rematch, signIn, recordResult, shareGame, renderGoldenLeaderboard, leaveRoom, submitChallengeResult, fetchChallengeLeaderboard, claimDailyAttempt,
     isGuest: () => !user || user.isAnonymous,
     isRegistered: () => isRegisteredUser(user),
+    refreshRegistered,
     getIdToken: async () => {
       const uid0 = user && user.uid;
       if (!user) return '';

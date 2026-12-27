@@ -1215,7 +1215,7 @@
       function baghdadKeys() {
         const b = new Date(Date.now() + 3 * 3600 * 1000);
         const day = `${b.getUTCFullYear()}-${String(b.getUTCMonth() + 1).padStart(2, '0')}-${String(b.getUTCDate()).padStart(2, '0')}`;
-        const slot = Math.floor(b.getUTCHours() / 8);
+        const slot = 0; // 24h Daily window
         const [y, m, d] = day.split('-').map(Number);
         const date = new Date(Date.UTC(y, m - 1, d));
         date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7) + 3);
