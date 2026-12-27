@@ -794,10 +794,10 @@
 
         const titleIsAr = /[\u0600-\u06FF]/.test(title);
         if ((payload.lang === 'ar') !== titleIsAr) {
-          if (!confirm('لغة السؤال المختارة ما تطابق عنوان السؤال. متأكد تريد تحفظه هيج؟')) return;
+          if (!(await window.SullamDialog.confirm('لغة السؤال المختارة ما تطابق عنوان السؤال. متأكد تريد تحفظه هيج؟'))) return;
         }
         if (!state.editingQuestion && state[target] && state[target][id]) {
-          if (!confirm(`يوجد سؤال بنفس المعرّف «${id}»: ${state[target][id].title || ''}. الحفظ راح يستبدله. متأكد؟`)) return;
+          if (!(await window.SullamDialog.confirm(`يوجد سؤال بنفس المعرّف «${id}»: ${state[target][id].title || ''}. الحفظ راح يستبدله. متأكد؟`))) return;
         }
         const btn = $('btn-save-question');
         btn.disabled = true;
@@ -874,7 +874,7 @@
         if (!name) return;
         const id = state.editingCatId || safeKey($('mc-id').value, 'cat');
         if (!state.editingCatId && state.categories[id]) {
-          if (!confirm(`يوجد قسم بنفس المعرّف «${id}»: ${state.categories[id].name || ''}. الحفظ راح يستبدله. متأكد؟`)) return;
+          if (!(await window.SullamDialog.confirm(`يوجد قسم بنفس المعرّف «${id}»: ${state.categories[id].name || ''}. الحفظ راح يستبدله. متأكد؟`))) return;
         }
         const originalCat = state.editingCatId ? (state.categories[id] || {}) : {};
         const payload = {
@@ -904,7 +904,7 @@
           .filter((s) => getSuggStatus(s) === 'rejected')
           .map((s) => s.id);
         if (!rejIds.length) return;
-        if (!confirm(`متأكد تريد حذف كل الاقتراحات المرفوضة (${rejIds.length}) نهائياً؟`)) return;
+        if (!(await window.SullamDialog.confirm(`متأكد تريد حذف كل الاقتراحات المرفوضة (${rejIds.length}) نهائياً؟`, { danger: true }))) return;
         try {
           const patch = {};
           rejIds.forEach((id) => { patch[id] = null; });
@@ -955,7 +955,7 @@
           const target = delQ.dataset.target;
           const id = delQ.dataset.delQ;
           const q = state[target][id];
-          if (!q || !confirm(`متأكد تريد حذف السؤال: "${q.title}"؟`)) return;
+          if (!q || !(await window.SullamDialog.confirm(`متأكد تريد حذف السؤال: "${q.title}"؟`, { danger: true }))) return;
           try {
             await dbRequest(`${target}/${encodeURIComponent(id)}`, 'DELETE');
             delete state[target][id];
@@ -982,7 +982,7 @@
           const msg = (used + usedDaily) > 0
             ? `تنبيه: القسم "${c.name}" مرتبط بـ ${used} سؤال و ${usedDaily} سؤال يومي! حذف القسم يخلي هاي الأسئلة بدون قسم. متأكد تريد حذفه؟`
             : `متأكد تريد حذف القسم "${c.name}"؟`;
-          if (!confirm(msg)) return;
+          if (!(await window.SullamDialog.confirm(msg))) return;
           try {
             await dbRequest(`categories/${encodeURIComponent(id)}`, 'DELETE');
             delete state.categories[id];
@@ -1031,7 +1031,7 @@
         const delSugg = e.target.closest('[data-del-sugg]');
         if (delSugg) {
           const id = delSugg.dataset.delSugg;
-          if (!confirm('حذف هذا الاقتراح نهائياً؟')) return;
+          if (!(await window.SullamDialog.confirm('حذف هذا الاقتراح نهائياً؟', { danger: true }))) return;
           try {
             await dbRequest(`suggestions/${encodeURIComponent(id)}`, 'DELETE');
             delete state.suggestions[id];
@@ -1180,8 +1180,8 @@
 
       $('btn-seed-now').addEventListener('click', () => importFromLocalData(false));
       $('btn-import-merge').addEventListener('click', () => importFromLocalData(false));
-      $('btn-import-overwrite').addEventListener('click', () => {
-        if (confirm('تحذير: راح يستبدل أي سؤال يحمل نفس الكود بنسخته الأصلية داخل data/. متأكد؟')) {
+      $('btn-import-overwrite').addEventListener('click', async () => {
+        if (await window.SullamDialog.confirm('تحذير: راح يستبدل أي سؤال يحمل نفس الكود بنسخته الأصلية داخل data/. متأكد؟', { danger: true })) {
           importFromLocalData(true);
         }
       });
@@ -1280,7 +1280,7 @@
                 <button data-act="delete" class="sketch-btn btn-paper px-3 py-1.5 text-xs text-[var(--accent)]">حذف بيانات اللاعب</button>
               </div>`;
             card.querySelector('[data-act="ban"]').addEventListener('click', async (ev) => {
-              const btn = ev.currentTarget; if (!confirm(pl.banned ? 'رفع الحظر عن هذا الحساب؟' : 'حظر هذا الحساب؟')) return;
+              const btn = ev.currentTarget; if (!(await window.SullamDialog.confirm(pl.banned ? 'رفع الحظر عن هذا الحساب؟' : 'حظر هذا الحساب؟'))) return;
               btn.disabled = true;
               try { const cur = await dbRequest(`players/${uid}/banned`); await dbRequest(`players/${uid}/banned`, 'PUT', !cur);
                 let note = '';
@@ -1289,7 +1289,7 @@
               catch (e) { btn.disabled = false; handleDbError(e); }
             });
             const resetBtn = card.querySelector('[data-act="reset"]');
-            if (resetBtn) resetBtn.addEventListener('click', async () => { if (!confirm('إرسال رابط تغيير الرمز لإيميل اللاعب؟')) return; resetBtn.disabled = true;
+            if (resetBtn) resetBtn.addEventListener('click', async () => { if (!(await window.SullamDialog.confirm('إرسال رابط تغيير الرمز لإيميل اللاعب؟'))) return; resetBtn.disabled = true;
               try {
                 const cfg = window.SullamConfig.firebase;
                 const res = await fetchTimeout(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${encodeURIComponent(cfg.apiKey)}`, {
@@ -1303,7 +1303,7 @@
             });
             const pinResetBtn = card.querySelector('[data-act="pin-reset"]');
             if (pinResetBtn) pinResetBtn.addEventListener('click', async () => {
-              if (!confirm(`تصفير PIN للاعب ${pl.name || ''}؟ راح يتحرر الـ username ويقدر يسوي حساب جديد بنفس الاسم وPIN جديد، ونقاطه القديمة تنحذف.`)) return;
+              if (!(await window.SullamDialog.confirm(`تصفير PIN للاعب ${pl.name || ''}؟ راح يتحرر الـ username ويقدر يسوي حساب جديد بنفس الاسم وPIN جديد، ونقاطه القديمة تنحذف.`))) return;
               try {
                 await deleteUsernameClaim(pl, uid);
                 await dbRequest(`players/${uid}`, 'DELETE');
@@ -1313,7 +1313,7 @@
               } catch (e) { handleDbError(e); }
             });
             card.querySelector('[data-act="delete"]').addEventListener('click', async () => {
-              if (!confirm(`حذف بيانات ${pl.name || 'اللاعب'} من اللعبة نهائياً؟`)) return;
+              if (!(await window.SullamDialog.confirm(`حذف بيانات ${pl.name || 'اللاعب'} من اللعبة نهائياً؟`, { danger: true }))) return;
               try {
                 await dbRequest(`players/${uid}`, 'DELETE');
                 const denied = await cleanupPlayerBoards(uid);

@@ -1573,10 +1573,10 @@
     }
   });
 
-  on('btn-reveal', 'click', () => {
+  on('btn-reveal', 'click', async () => {
     if (state.mode === 'speed') { finishSpeedRun(); return; }
     if ((state.mode === 'solo' || state.mode === 'daily') && state.active && state.verifierRoundId
-        && !confirm('الاستسلام ينهي الجولة بدون كشف الإجابات. نقاط اللي لقيتها بس تنحسب' + (state.mode === 'daily' ? '، ومحاولة تحدي هاي الفترة تنحسب عليك' : '') + '. متأكد؟')) return;
+        && !(await window.SullamDialog.confirm(state.mode === 'daily' ? 'الاستسلام ينهي تحدي اليوم ويكشف الإجابات، ومحاولتك اليوم تنحسب عليك وما تقدر تعيدها. متأكد؟' : 'الاستسلام ينهي الجولة بدون كشف الإجابات. نقاط اللي لقيتها بس تنحسب. متأكد؟', { title: 'الاستسلام', confirmText: 'استسلام', danger: true }))) return;
     const ret = getRetention();
     if (ret) ret.onWrongAnswer();
     if (state.verifierRoundId || state.finishedRoundId) { finishServerRound(false, { revealed: true }); return; }
@@ -1584,8 +1584,8 @@
   });
   on('btn-end-reveal', 'click', () => tryRevealFinished());
   on('btn-end-retry', 'click', () => finishServerRound(false));
-  on('btn-end-discard', 'click', () => {
-    if (!confirm('تجاهل نتيجة هاي الجولة نهائياً؟ ما راح تنحسب.')) return;
+  on('btn-end-discard', 'click', async () => {
+    if (!(await window.SullamDialog.confirm('تجاهل نتيجة هاي الجولة نهائياً؟ ما راح تنحسب.', { danger: true }))) return;
     state.verifierRoundId = ''; state.finishedRoundId = ''; state.active = false;
     setFinishFailedUI(false);
     $('modal-end').classList.add('hidden');
@@ -2347,7 +2347,7 @@
 
   async function leaveRoomIfNeeded() {
     if (state.mode === 'room' && state.roomCode) {
-      if (state.active && !confirm('تغادر الغرفة وتنهي جولتك؟')) return false;
+      if (state.active && !(await window.SullamDialog.confirm('تغادر الغرفة وتنهي جولتك؟', { title: 'مغادرة الغرفة', confirmText: 'مغادرة', danger: true }))) return false;
       clearInterval(state.roomTimer); state.active = false;
       if (window.SullamMultiplayer) await window.SullamMultiplayer.leaveRoom();
     }

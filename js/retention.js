@@ -305,7 +305,7 @@
         if (copyFallback(shareText)) {
           showToast('✅ تم نسخ النتيجة! شاركها ويا أصدقائك');
         } else {
-          window.prompt('انسخ النتيجة وشاركها:', shareText);
+          await window.SullamDialog.prompt('انسخ النتيجة وشاركها:', shareText, { title: 'مشاركة النتيجة', confirmText: 'تم' });
         }
       };
     }

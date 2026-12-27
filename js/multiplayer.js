@@ -302,7 +302,7 @@
   async function withRetry(fn, ms, label) {
     try { return await withTimeout(fn(), ms, label); }
     catch (e) {
-      const code = (e && e.code) || '';
+      const code = String((e && (e.code || e.message)) || '');
       if (!code.includes('timeout') && !code.includes('network')) throw e;
       return withTimeout(fn(), ms, label);
     }
@@ -311,7 +311,7 @@
   // Room ops: same anti-hang treatment as guest sign-in (v89). Every RTDB
   // await gets a timeout + one retry and a visible step, so a stalled
   // mobile connection can never leave create/join/start silently dead.
-  const roomOp = (fn, label) => withRetry(fn, 15000, label);
+  const roomOp = (fn, label) => withRetry(fn, 10000, label);
   function roomErrorText(e, fallback) {
     const code = String((e && (e.code || e.message)) || '');
     if (code.includes('timeout') || code.includes('network')) return 'طال الاتصال — تحقق من النت وحاول مرة ثانية';
@@ -684,19 +684,30 @@
     }
     // Regenerating a code or switching rooms must not orphan the old room.
     if (roomCode) await leaveRoom();
+    const step = (t) => { const b = $('btn-start-created-room'); if (b) b.textContent = t; };
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = genCode();
       const ref = db.ref(`rooms/${code}`);
+      step('جارٍ إنشاء الغرفة… (١/٢)');
       const snap = await roomOp(() => ref.once('value'), 'room code check');
       if (snap.exists()) continue;
-      await roomOp(() => ref.set({
-        hostUid: user.uid,
-        status: 'lobby',
-        visibility: visibility === 'public' ? 'public' : 'private',
-        lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar',
-        createdAt: firebase.database.ServerValue.TIMESTAMP,
-        players: { [user.uid]: playerNode() },
-      }), 'room create');
+      step('جارٍ إنشاء الغرفة… (٢/٢)');
+      try {
+        await roomOp(() => ref.set({
+          hostUid: user.uid,
+          status: 'lobby',
+          visibility: visibility === 'public' ? 'public' : 'private',
+          lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar',
+          createdAt: firebase.database.ServerValue.TIMESTAMP,
+          players: { [user.uid]: playerNode() },
+        }), 'room create');
+      } catch (e) {
+        // Adopt-on-timeout: the set may have committed server-side while
+        // the ack stalled. Re-read; if we are host, use this room.
+        const again = await roomOp(() => ref.once('value'), 'room adopt check').catch(() => null);
+        const val = again && again.val();
+        if (!val || val.hostUid !== user.uid) throw e;
+      }
       ref.child(`players/${user.uid}`).onDisconnect().remove();
       listenRoom(code);
       paintInvite(code);
@@ -1553,10 +1564,7 @@
   async function fetchChallengeLeaderboard(windowId) {
     const wid = /^\d{4}-\d{2}-\d{2}-[0-2]$/.test(String(windowId || '')) ? windowId : challengeWindowId();
     try {
-      const snap = await Promise.race([
-        db.ref(`leaderboardChallenge/${wid}`).orderByChild('score').limitToLast(20).once('value'),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000)),
-      ]);
+      const snap = await withRetry(() => db.ref(`leaderboardChallenge/${wid}`).orderByChild('score').limitToLast(20).once('value'), 8000, 'challenge leaderboard');
       const rows = [];
       snap.forEach((child) => {
         const v = child.val();
@@ -1596,7 +1604,7 @@
       b.onclick = () => { lbTab = b.dataset.lb; renderGoldenLeaderboard(); };
     });
     list.innerHTML = '<p class="text-xs text-[var(--ink-muted)]">جارٍ تحميل الترتيب...</p>';
-    db.ref(path).orderByChild('score').limitToLast(10).once('value')
+    withRetry(() => db.ref(path).orderByChild('score').limitToLast(10).once('value'), 8000, 'leaderboard')
       .then((snap) => {
         if (seq !== lbSeq) return; // a newer tab render superseded this one
         const cap = tabAtStart === 'golden' ? 600 : tabAtStart === 'challenge' ? 130 : 10000000;
@@ -1616,7 +1624,8 @@
       })
       .catch(() => {
         if (seq !== lbSeq) return;
-        list.innerHTML = '<p class="text-xs text-[var(--accent)] font-semibold">تعذر تحميل الترتيب حالياً — تأكد من الاتصال.</p>';
+        list.innerHTML = '<p class="text-xs text-[var(--accent)] font-semibold">تعذر تحميل الترتيب — تحقق من النت.</p><button type="button" id="lb-retry-btn" class="sketch-btn btn-paper px-3 py-1 text-xs mt-2">إعادة المحاولة</button>';
+        const rb = $('lb-retry-btn'); if (rb) rb.onclick = () => renderGoldenLeaderboard();
       });
   }
 
@@ -1626,7 +1635,7 @@
     const b=e.target.closest && e.target.closest('#btn-leave-room,#btn-leave-room-play');
     if(!b || leavingRoom) return;
     const others=Object.keys(roomPlayersCache||{}).filter((k)=>!user||k!==user.uid).length;
-    if(isHost && others>0 && !confirm('أنت صاحب الغرفة — مغادرتك تنقل الصاحبية للاعب ثاني. متأكد؟')) return;
+    if(isHost && others>0 && !(await window.SullamDialog.confirm('أنت صاحب الغرفة — مغادرتك تنقل الصاحبية للاعب ثاني. متأكد؟', { title: 'مغادرة الغرفة', confirmText: 'مغادرة', danger: true }))) return;
     leavingRoom=true; b.disabled=true;
     try{ await leaveRoom(); toast('غادرت الغرفة'); if(window.SullamGame&&window.SullamGame.showHome) window.SullamGame.showHome(); else if(window.SullamGame&&window.SullamGame.showLobby) window.SullamGame.showLobby(); }
     finally{ leavingRoom=false; b.disabled=false; }
