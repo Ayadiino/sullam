@@ -268,7 +268,7 @@
         ".read": "auth != null",
         ".write": "$code.matches(/^SL[A-Z0-9]{6,8}$/) && auth != null && root.child('players').child(auth.uid).child('banned').val() !== true && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || (!newData.exists() && data.child('hostUid').val() === auth.uid))",
         "hostUid": {
-          ".write": "auth != null && newData.val() === auth.uid && data.exists() && root.child('rooms').child($code).child('players').hasChild(auth.uid) && !root.child('rooms').child($code).child('players').hasChild(data.val())",
+          ".write": "auth != null && data.exists() && root.child('players').child(auth.uid).child('banned').val() !== true && ((newData.val() === auth.uid && root.child('rooms').child($code).child('players').hasChild(auth.uid) && root.child('rooms').child($code).child('players').child(auth.uid).child('online').val() !== false && (!root.child('rooms').child($code).child('players').hasChild(data.val()) || root.child('rooms').child($code).child('players').child(data.val()).child('online').val() === false)) || (data.val() === auth.uid && newData.exists() && root.child('rooms').child($code).child('players').hasChild(newData.val()) && root.child('rooms').child($code).child('players').child(newData.val()).child('online').val() !== false))",
           ".validate": "newData.isString() && newData.val().length <= 128"
         },
         "status": {
@@ -302,7 +302,7 @@
         },
         "players": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && root.child('players').child(auth.uid).child('banned').val() !== true && (!newData.exists() || data.exists() || data.parent().parent().child('status').val() === 'lobby')",
+            ".write": "auth != null && auth.uid === $uid && root.child('players').child(auth.uid).child('banned').val() !== true && (!newData.exists() || data.exists() || data.parent().parent().child('status').val() === 'lobby' || data.parent().parent().child('status').val() === 'finished' || data.parent().parent().child('roster').child($uid).val() === true)",
             ".validate": "!newData.exists() || newData.hasChildren(['name','score','found','attempts','done'])",
             "name": {
               ".validate": "!newData.exists() || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 40)"
