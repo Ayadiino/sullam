@@ -50,6 +50,10 @@
   let mergingWorld = false;
   let hostAbsentSince = 0;
   let finishedWrittenFor = '';
+  let queueTimer = null;
+  let queueCode = '';
+  let queueLastWrite = 0;
+  let emotesSeeded = false;
 
   const hasGoogleProvider = (u) => Boolean(u && Array.isArray(u.providerData) && u.providerData.some((pr) => pr && pr.providerId === 'google.com'));
   const isRegisteredUser = (u) => Boolean(u && !u.isAnonymous && !(u.email && u.email.endsWith('@sullam-guest.local')) && (hasGoogleProvider(u) || u.emailVerified === true));
@@ -136,11 +140,13 @@
     }
   }
 
+  const safePhoto = (v) => { const u = String(v || ''); return (u.length <= 500 && u.startsWith('https://')) ? u : ''; };
+  const safeAvatar = (v) => AVATARS.some(([x]) => x === v) ? v : '';
   function playerNode() {
     return {
       name: cleanName(user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]), 40) || 'لاعب',
-      photo: user.photoURL || '',
-      avatar: currentAvatar || '',
+      photo: safePhoto(user.photoURL),
+      avatar: safeAvatar(currentAvatar),
       attempts: 5,
       done: false,
       score: 0,
@@ -351,11 +357,33 @@
     return out;
   }
 
+  function stopQueueHeartbeat() { if (queueTimer) { clearInterval(queueTimer); queueTimer = null; } queueCode = ''; }
+  async function queuePublicLobby(code) {
+    if (!user || !code) return;
+    const lang = localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar';
+    const write = () => { queueLastWrite = Date.now(); return db.ref(`matchmaking/${user.uid}`).set({ roomCode: code, lang, at: firebase.database.ServerValue.TIMESTAMP }); };
+    if (queueCode === code && Date.now() - queueLastWrite < 60_000) return; // snapshot spam guard
+    await write();
+    db.ref(`matchmaking/${user.uid}`).onDisconnect().remove();
+    if (queueCode !== code || !queueTimer) {
+      stopQueueHeartbeat(); queueCode = code;
+      // Heartbeat: queue entries older than 10 min are ignored by searchers,
+      // so a waiting public host refreshes `at` every 3 minutes.
+      queueTimer = setInterval(() => {
+        if (!user || roomCode !== code || !isHost || roomVisibility !== 'public' || roomStatus !== 'lobby') { stopQueueHeartbeat(); return; }
+        write().catch(() => {});
+      }, 3 * 60 * 1000);
+    }
+  }
+  function removeQueue() {
+    stopQueueHeartbeat();
+    if (user) db.ref(`matchmaking/${user.uid}`).remove().catch(() => {});
+  }
   function renderLobby(players) {
     const lp = $('lobby-players');
     if (!lp) return;
     lp.textContent = '';
-    const list = Object.entries(players || {});
+    const list = Object.entries(players || {}).filter(([, pl]) => pl && pl.online !== false);
     const lc=$('lobby-count'); if(lc) lc.textContent=String(list.length);
     if (!list.length) {
       lp.innerHTML = '<span class="text-xs text-[var(--ink-muted)]">بانتظار اللاعبين… شارك الكود ويا أصدقائك</span>';
@@ -387,6 +415,7 @@
 
   function listenRoom(code) {
     if (roomRef) roomRef.off();
+    emotesSeeded = false;
     roomCode = code;
     try { sessionStorage.setItem('sullam_room', code); } catch (e) {}
     roomRef = db.ref(`rooms/${code}`);
@@ -396,7 +425,7 @@
         const deadRef = roomRef;
         roomRef = null; roomCode = null; isHost = false; roomHostUid = '';
         roomStatus = 'lobby'; roomStartedAt = 0; roomPlayersCache = {};
-        prevPlayerUids = new Set(); lastEmotes = {}; startedQuestionId = null;
+        prevPlayerUids = new Set(); lastEmotes = {}; emotesSeeded = false; startedQuestionId = null; stopQueueHeartbeat();
         try { sessionStorage.removeItem('sullam_room'); } catch (e) {}
         if (deadRef) { try { deadRef.off(); } catch (e) {} }
         clearInviteUi();
@@ -426,6 +455,10 @@
       });
       prevPlayerUids = nowUids;
       renderLobby(room.players);
+      // Public lobby host stays discoverable: queue on create/rematch/
+      // migration-win and heartbeat while waiting; stop when not host/lobby.
+      if (isHost && roomVisibility === 'public' && room.status === 'lobby') queuePublicLobby(code).catch(() => {});
+      else stopQueueHeartbeat();
       if (room.status === 'lobby' && startedQuestionId) {
         // Host sent everyone back for a rematch: leave results, reset own
         // done/score so the next round's all-done gate is clean.
@@ -443,13 +476,13 @@
         // + rules ensure exactly one winner. Oldest goes first (no grace).
         if ((oldest && oldest[0] === user.uid) || Date.now() - hostAbsentSince > 5000) {
           db.ref(`rooms/${code}/hostUid`).transaction((cur) => (cur && room.players[cur] && room.players[cur].online !== false) ? cur : user.uid).then((r) => {
-            if (r.committed && r.snapshot.val() === user.uid) toast('صاحب الغرفة طلع — صرت أنت صاحب الغرفة');
+            if (r.committed && r.snapshot.val() === user.uid) { toast('صاحب الغرفة طلع — صرت أنت صاحب الغرفة'); if (roomVisibility === 'public' && roomStatus === 'lobby') queuePublicLobby(code).catch(() => {}); }
           }).catch(() => {});
         }
       } else hostAbsentSince = 0;
       // Host marks finished when everyone done (rematch gate / reveal).
       if (isHost && room.status === 'playing') {
-        const ps = Object.values(room.players || {});
+        const ps = Object.values(room.players || {}).filter((pl) => pl && pl.online !== false);
         if (ps.length && ps.every((pl) => pl && pl.done) && finishedWrittenFor !== (room.roundId || code)) {
           finishedWrittenFor = room.roundId || code;
           db.ref(`rooms/${code}/status`).set('finished').catch(() => {});
@@ -457,12 +490,14 @@
       }
       Object.entries(room.players || {}).forEach(([uid, rawP]) => {
         const p = rawP && typeof rawP === 'object' ? rawP : {};
+        if (!emotesSeeded) { if (p.emoteAt) lastEmotes[uid] = p.emoteAt; return; } // seed: no stale replay on join/reload
         if (user && uid === user.uid) return;
         if (['😎','🔥','😱','👏','🐢'].includes(p.emote) && p.emoteAt && p.emoteAt !== lastEmotes[uid]) {
           lastEmotes[uid] = p.emoteAt;
           if (window.SullamGame && window.SullamGame.showEmote) window.SullamGame.showEmote(p.name || 'لاعب', p.emote);
         }
       });
+      emotesSeeded = true;
       const enterBtn = $('btn-enter-round');
       if (enterBtn) enterBtn.classList.toggle('hidden', !(room.status === 'playing' && startedQuestionId !== (room.roundId || room.questionId)));
       if (room.status === 'playing' && room.questionId && (room.roundId || room.questionId) !== startedQuestionId) {
@@ -528,6 +563,7 @@
     const code = roomCode;
     const uid = user ? user.uid : '';
     if (matchmakingRef) { try { matchmakingRef.off(); } catch (e) {} matchmakingRef = null; }
+    stopQueueHeartbeat();
     if (window.SullamI18n && window.SullamI18n.restoreLang) window.SullamI18n.restoreLang();
     if (code && uid && roomHostUid === uid) {
       const others = Object.entries(roomPlayersCache || {}).filter(([k, pl]) => k !== uid && pl && pl.online !== false)
@@ -540,7 +576,7 @@
     if (roomRef) { try { roomRef.off(); } catch (e) {} roomRef = null; }
     roomCode = null; isHost = false; roomHostUid = ''; roomStatus = 'lobby';
     roomStartedAt = 0; roomPlayersCache = {}; prevPlayerUids = new Set();
-    lastEmotes = {}; startedQuestionId = null;
+    lastEmotes = {}; emotesSeeded = false; startedQuestionId = null;
     try { sessionStorage.removeItem('sullam_room'); } catch (e) {}
     clearInviteUi();
     if (window.SullamGame && window.SullamGame.setRoomCode) window.SullamGame.setRoomCode(null);
@@ -613,10 +649,8 @@
       listenRoom(code);
       paintInvite(code);
       roomHostUid=user.uid; roomVisibility=visibility==='public'?'public':'private'; roomPlayersCache={[user.uid]:playerNode()}; renderLobby(roomPlayersCache);
-      if (visibility === 'public') {
-        await db.ref(`matchmaking/${user.uid}`).set({ roomCode: code, lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar', at: firebase.database.ServerValue.TIMESTAMP });
-        db.ref(`matchmaking/${user.uid}`).onDisconnect().remove();
-      }
+      roomStatus = 'lobby'; isHost = true;
+      if (visibility === 'public') await queuePublicLobby(code);
       toast(visibility === 'public' ? 'انشئت غرفة عامة — بانتظار لاعبين ينضمون' : `انشئت غرفة خاصة ${code.replace(/^(SL)(.+)$/, '$1-$2')} — شارك الكود ويا صديقك بس`);
       return code;
     }
@@ -641,6 +675,13 @@
       if (!opts.quiet) toast('اكتب كود غرفة صحيح (SL- وبعدها 6 أحرف/أرقام)');
       return false;
     }
+    if (roomCode === code && roomPlayersCache && roomPlayersCache[user.uid]) {
+      if (!opts.quiet) toast('أنت أصلاً بهذه الغرفة');
+      if (window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby();
+      return true;
+    }
+    const bannedSnap = await db.ref(`players/${user.uid}/banned`).once('value').catch(() => null);
+    if (bannedSnap && bannedSnap.val() === true) { if (!opts.quiet) toast('حسابك محظور من اللعب الجماعي'); return false; }
     const ref = db.ref(`rooms/${code}`);
     const snap = await ref.once('value');
     if (!snap.exists()) {
@@ -661,18 +702,35 @@
     }
     // Switching rooms: leave the old one first so no ghost remains there.
     if (roomCode && roomCode !== code) await leaveRoom();
+    try {
     if (existing) {
       // Rejoin/reconnect must NOT reset score/found/attempts/done/joinedAt.
       const patch = {
         name: playerNode().name,
-        photo: user.photoURL || '',
+        photo: safePhoto(user.photoURL),
         lastSeen: firebase.database.ServerValue.TIMESTAMP,
         online: true,
       };
-      if (currentAvatar) patch.avatar = currentAvatar;
+      if (safeAvatar(currentAvatar)) patch.avatar = safeAvatar(currentAvatar);
       await ref.child(`players/${user.uid}`).update(patch);
     } else {
       await ref.child(`players/${user.uid}`).set(playerNode());
+    }
+    } catch (e) {
+      // Join race: room filled/started between our read and write, and the
+      // rules denied us. Re-read and say which, not raw PERMISSION_DENIED.
+      if (e && e.code === 'PERMISSION_DENIED') {
+        const again = (await ref.once('value').catch(() => null))?.val();
+        const banned2 = (await db.ref(`players/${user.uid}/banned`).once('value').catch(() => null))?.val() === true;
+        if (!opts.quiet) {
+          if (banned2) toast('حسابك محظور من اللعب الجماعي');
+          else if (again && again.status === 'playing') toast('بدأت الجولة بهذه الغرفة، ما تكدر تنضم هسه');
+          else if (again && Object.values(again.players || {}).filter((pl) => pl && pl.online !== false).length >= (again.visibility === 'public' ? 6 : 12)) toast('الغرفة ممتلئة — ابحث مرة ثانية');
+          else toast('تعذر الانضمام: PERMISSION_DENIED');
+        }
+        return false;
+      }
+      throw e;
     }
     ref.child(`players/${user.uid}`).onDisconnect().remove();
     listenRoom(code);
@@ -742,7 +800,7 @@
       // Separate writes: one denied child must not sink the other, and a
       // failed roster write is not fatal (worker also accepts the players
       // node as membership proof).
-      await db.ref(`rooms/${roomCode}/timerSecs`).set(timerSecs).catch(() => {});
+      await db.ref(`rooms/${roomCode}/timerSecs`).set(timerSecs); // awaited: worker reads duration from RTDB, a silent deny desyncs expiry vs countdown
       await db.ref(`rooms/${roomCode}/roster`).set(roster).catch(() => {});
       if (window.SullamVerifier && window.SullamVerifier.enabled()) {
         // Server picks the question and owns attempts/score; RTDB only
@@ -759,7 +817,7 @@
           startedAt: Number(resp.startedAt) || firebase.database.ServerValue.TIMESTAMP,
           roundId: resp.roundId,
         });
-        db.ref(`matchmaking/${user.uid}`).remove().catch(() => {});
+        removeQueue();
         toast('بدأت الجولة!');
         return;
       }
@@ -776,7 +834,7 @@
         startedAt: firebase.database.ServerValue.TIMESTAMP,
         roundId: Date.now() + '-' + Math.random().toString(36).slice(2, 8),
       });
-      db.ref(`matchmaking/${user.uid}`).remove().catch(() => {});
+      removeQueue();
       toast('بدأت الجولة!');
     } catch (e) {
       const code = (e && e.code) || '';
@@ -826,12 +884,7 @@
     }
     const code = await createRoom('public');
     if (!code) return;
-    await queueRef.child(user.uid).set({
-      roomCode: code,
-      lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar',
-      at: firebase.database.ServerValue.TIMESTAMP,
-    });
-    queueRef.child(user.uid).onDisconnect().remove();
+    await queuePublicLobby(code).catch(() => {});
     // Live re-search: if another (older) waiting host appears, merge into
     // their room instead of both waiting forever as separate hosts.
     if (matchmakingRef) matchmakingRef.off();
@@ -883,8 +936,8 @@
     lastEmoteAt = Date.now();
     db.ref(`rooms/${roomCode}/players/${user.uid}`).update({
       emote: emoji,
-      emoteAt: Date.now(),
-    }).catch(() => {});
+      emoteAt: firebase.database.ServerValue.TIMESTAMP,
+    }).catch((e) => toast('تعذر إرسال الإيموجي: ' + ((e && e.code) || 'PERMISSION_DENIED')));
   }
 
   async function rematch() {
@@ -899,6 +952,7 @@
     try { await db.ref(`rooms/${roomCode}/status`).set('lobby'); } catch (e) {
       toast('تعذر الرجوع للوبي: ' + ((e && e.code) || 'PERMISSION_DENIED')); return;
     }
+    if (roomVisibility === 'public') queuePublicLobby(roomCode).catch(() => {});
     toast('رجعتوا للوبي — اضغط ابدأ من تجهزون');
   }
 
@@ -913,7 +967,8 @@
     if (window.SullamRetention && window.SullamRetention.reset) window.SullamRetention.reset();
     if (window.SullamGame && window.SullamGame.resetUserLocalState) window.SullamGame.resetUserLocalState();
     if (roomRef) { try { roomRef.off(); } catch (e) {} roomRef = null; }
-    roomCode = null; isHost = false; roomHostUid = ''; roomStatus = 'lobby'; roomStartedAt = 0; roomPlayersCache = {}; prevPlayerUids = new Set(); lastEmotes = {}; startedQuestionId = null;
+    stopQueueHeartbeat();
+    roomCode = null; isHost = false; roomHostUid = ''; roomStatus = 'lobby'; roomStartedAt = 0; roomPlayersCache = {}; prevPlayerUids = new Set(); lastEmotes = {}; emotesSeeded = false; startedQuestionId = null;
     clearInviteUi();
     if (window.SullamGame && window.SullamGame.setRoomCode) window.SullamGame.setRoomCode(null);
   }
