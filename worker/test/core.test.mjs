@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   MAX_GUESSES_PER_ROUND, applyGuess, applyHint, baghdadDailyWindow,
   canReveal, canRevealRoom, claimDecision, consumeJti, createRoundState, joinRoundState,
-  normalizeBank, parseJsonBody, roomJoinError,
+  isRoomMember, normalizeBank, parseJsonBody, roomJoinError,
   pickDailyQuestion, publicQuestion, resultPayload, roundNotFound,
   selectStartQuestion, signResult, verifyResult,
 } from '../src/core.js';
@@ -319,4 +319,13 @@ test('room join: all-done host does not lock out lobby guest; solo reveal farmin
   assert.equal(canReveal(solo, 'uid:a', NOW), false); // surrender at 0 guesses: no items
   solo.players['uid:a'].attempts = 0;
   assert.equal(canReveal(solo, 'uid:a', NOW), true);
+});
+
+test('room membership: players node or roster alone suffices', () => {
+  assert.equal(isRoomMember({ name: 'a' }, null), true); // roster write failed
+  assert.equal(isRoomMember(null, true), true); // disconnected, roster remains
+  assert.equal(isRoomMember({ name: 'a' }, true), true);
+  assert.equal(isRoomMember(null, null), false);
+  assert.equal(isRoomMember(null, false), false);
+  assert.equal(isRoomMember(undefined, undefined), false);
 });
