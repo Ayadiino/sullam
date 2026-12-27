@@ -276,13 +276,16 @@
           ".validate": "newData.val() === 'lobby' || newData.val() === 'playing' || newData.val() === 'finished'"
         },
         "visibility": {
-          ".validate": "newData.val() === 'private' || newData.val() === 'public'"
+          ".validate": "newData.val() === 'private' || newData.val() === 'public'",
+          ".write": "auth != null && root.child('rooms').child($code).child('hostUid').val() === auth.uid"
         },
         "lang": {
-          ".validate": "newData.val() === 'ar' || newData.val() === 'en'"
+          ".validate": "newData.val() === 'ar' || newData.val() === 'en'",
+          ".write": "auth != null && root.child('rooms').child($code).child('hostUid').val() === auth.uid"
         },
         "createdAt": {
-          ".validate": "newData.isNumber() && newData.val() <= now + 300000"
+          ".validate": "newData.isNumber() && newData.val() <= now + 300000",
+          ".write": "auth != null && root.child('rooms').child($code).child('hostUid').val() === auth.uid"
         },
         "questionId": {
           ".write": "auth != null && root.child('rooms').child($code).child('hostUid').val() === auth.uid",

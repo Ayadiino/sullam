@@ -1,6 +1,6 @@
-/* Sullam service worker v82: precache full shell, network-first w/ timeout. */
-const CACHE = 'sullam-v82';
-const V = '?v=82';
+/* Sullam service worker v83: precache full shell, network-first w/ timeout. */
+const CACHE = 'sullam-v83';
+const V = '?v=83';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png',
   './css/tailwind.css' + V, './css/styles.css' + V, './css/retention.css' + V,
   './js/theme-init.js' + V, './js/config.js' + V, './js/sound.js' + V, './js/validation.js' + V,
