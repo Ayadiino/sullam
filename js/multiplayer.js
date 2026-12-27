@@ -356,7 +356,7 @@
     if (!lp) return;
     lp.textContent = '';
     const list = Object.entries(players || {});
-    $('lobby-count').textContent = String(list.length);
+    const lc=$('lobby-count'); if(lc) lc.textContent=String(list.length);
     if (!list.length) {
       lp.innerHTML = '<span class="text-xs text-[var(--ink-muted)]">بانتظار اللاعبين… شارك الكود ويا أصدقائك</span>';
       return;
@@ -378,7 +378,7 @@
       sp.className = `text-xs px-2.5 py-0.5 rounded-full border border-[var(--border)] ${me ? 'bg-[var(--ink)] text-[var(--bg-paper)] font-bold' : 'bg-[var(--bg-card)]'}`;
       const nameSpan = document.createElement('span');
       nameSpan.className = 'i18n-skip';
-      nameSpan.textContent = p.name;
+      nameSpan.textContent = (p && p.name) || 'لاعب';
       sp.appendChild(nameSpan);
       if (me) sp.appendChild(document.createTextNode(' (أنت)'));
       lp.appendChild(sp);
@@ -605,6 +605,7 @@
       ref.child(`players/${user.uid}`).onDisconnect().remove();
       listenRoom(code);
       paintInvite(code);
+      roomHostUid=user.uid; roomVisibility=visibility==='public'?'public':'private'; roomPlayersCache={[user.uid]:playerNode()}; renderLobby(roomPlayersCache);
       if (visibility === 'public') {
         await db.ref(`matchmaking/${user.uid}`).set({ roomCode: code, lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar', at: firebase.database.ServerValue.TIMESTAMP });
         db.ref(`matchmaking/${user.uid}`).onDisconnect().remove();
@@ -1475,7 +1476,16 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {});
-  ['btn-leave-room','btn-leave-room-play'].forEach((id) => { const b = $(id); if (b) b.addEventListener('click', async () => { if (isHost && !confirm('أنت صاحب الغرفة — مغادرتك تنقل الصاحبية للاعب ثاني. متأكد؟')) return; await leaveRoom(); toast('غادرت الغرفة'); if (window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby(); }); });
+  let leavingRoom=false;
+  document.addEventListener('click', async (e) => {
+    const b=e.target.closest && e.target.closest('#btn-leave-room,#btn-leave-room-play');
+    if(!b || leavingRoom) return;
+    const others=Object.keys(roomPlayersCache||{}).filter((k)=>!user||k!==user.uid).length;
+    if(isHost && others>0 && !confirm('أنت صاحب الغرفة — مغادرتك تنقل الصاحبية للاعب ثاني. متأكد؟')) return;
+    leavingRoom=true; b.disabled=true;
+    try{ await leaveRoom(); toast('غادرت الغرفة'); if(window.SullamGame&&window.SullamGame.showHome) window.SullamGame.showHome(); else if(window.SullamGame&&window.SullamGame.showLobby) window.SullamGame.showLobby(); }
+    finally{ leavingRoom=false; b.disabled=false; }
+  });
   const enterRoundBtn = $('btn-enter-round');
   if (enterRoundBtn) enterRoundBtn.addEventListener('click', () => { startedQuestionId = null; if (roomRef) roomRef.once('value').then((snap) => { const room = snap.val(); if (room && window.SullamGame) window.SullamGame.loadRoomQuestion(room.questionId, roomCode, room.startedAt, room.timerSecs, room.roundId); }); });
   const accountBtn = $('btn-account');
@@ -1488,7 +1498,7 @@
   const closeProfile = $('btn-close-profile');
   if (closeProfile) closeProfile.addEventListener('click', () => { $('profile-drawer').classList.add('hidden'); document.body.classList.remove('overlay-open'); });
 
-  window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, sendEmote, rematch, signIn, recordResult, shareGame, renderGoldenLeaderboard, leaveRoom, submitChallengeResult, fetchChallengeLeaderboard, claimDailyAttempt,
+  window.SullamMultiplayer = { getRoomCode: () => roomCode, refreshLobby: () => renderLobby(roomPlayersCache), createRoom, joinRoom, startRoom, randomWorld, syncScore, sendEmote, rematch, signIn, recordResult, shareGame, renderGoldenLeaderboard, leaveRoom, submitChallengeResult, fetchChallengeLeaderboard, claimDailyAttempt,
     isGuest: () => !user || user.isAnonymous,
     isRegistered: () => isRegisteredUser(user),
     getIdToken: async () => {

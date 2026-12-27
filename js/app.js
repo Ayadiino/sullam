@@ -1628,7 +1628,7 @@
   function setupCreateLobby() {
     // Real rooms only: no ghost players. Room is created in Firebase
     // by js/multiplayer.js after Google sign-in.
-    if (state.roomCode) return;
+    if (state.roomCode || (window.SullamMultiplayer && window.SullamMultiplayer.getRoomCode && window.SullamMultiplayer.getRoomCode())) { if(window.SullamMultiplayer&&window.SullamMultiplayer.refreshLobby) window.SullamMultiplayer.refreshLobby(); return; }
     state.rivals = [];
     state.roomPlayers = {};
     $('room-code-display').textContent = '------';
@@ -2468,6 +2468,7 @@
       return pool[Math.floor(Math.random() * pool.length)].id;
     },
     showLobby() { showScreen('screen-friends'); switchFriendsTab('create'); },
+    showHome() { state.mode='home'; state.active=false; clearInterval(state.roomTimer); showScreen('screen-home'); },
     showEmote(name, emoji) {
       const pop = $('emote-pop');
       if (!pop) { toast(`${emoji} ${name}`); return; }
