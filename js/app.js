@@ -1081,7 +1081,7 @@
         return true;
       }
       toast('الكشف بعد ما يخلص الكل أو يخلص الوقت');
-    } catch (e) { toast('تعذر كشف الإجابات — حاول مرة ثانية'); }
+    } catch (e) { toast(`تعذر كشف الإجابات (${(e && e.code) || 'network'}) — حاول مرة ثانية`); }
     return false;
   }
   function setFinishFailedUI(failed) {
@@ -1126,7 +1126,7 @@
         // Keep roundId, block Next: retry or explicitly discard, so a
         // server-committed finish is never silently abandoned.
         state.verifierRoundId = state.verifierRoundId || roundId;
-        toast('تعذر إنهاء الجولة — اضغط «إعادة إنهاء الجولة» أو «تجاهل النتيجة»');
+        toast(`تعذر إنهاء الجولة (${(e && e.code) || 'network'}) — اضغط «إعادة إنهاء الجولة» أو «تجاهل النتيجة»`);
         setFinishFailedUI(true);
         $('modal-end').classList.remove('hidden');
         $('end-score').textContent = String(state.score);
@@ -1344,7 +1344,7 @@
         ? 'عرض الترتيب'
         : isSpeed
           ? 'جولة سرعة جديدة'
-          : state.mode === 'room' ? 'ريماتش' : 'سؤال ثاني';
+          : state.mode === 'room' ? 'ريماتش — رجوع للوبي' : 'سؤال ثاني';
     }
 
     if (isSpeed) {
@@ -2467,7 +2467,7 @@
       if (!pool.length) return null;
       return pool[Math.floor(Math.random() * pool.length)].id;
     },
-    showLobby() { showScreen('screen-friends'); switchFriendsTab('create'); },
+    showLobby() { const m=$('modal-end'); if(m) m.classList.add('hidden'); state.active=false; clearInterval(state.roomTimer); showScreen('screen-friends'); switchFriendsTab('create'); },
     showHome() { state.mode='home'; state.active=false; clearInterval(state.roomTimer); showScreen('screen-home'); },
     showEmote(name, emoji) {
       const pop = $('emote-pop');

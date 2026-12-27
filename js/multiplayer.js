@@ -426,6 +426,13 @@
       });
       prevPlayerUids = nowUids;
       renderLobby(room.players);
+      if (room.status === 'lobby' && startedQuestionId) {
+        // Host sent everyone back for a rematch: leave results, reset own
+        // done/score so the next round's all-done gate is clean.
+        startedQuestionId = null; finishedWrittenFor = '';
+        if (user && room.players && room.players[user.uid]) syncScore(0, 0, 5, false);
+        if (window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby();
+      }
       if (window.SullamGame) {
         window.SullamGame.setRoomPlayers(room.players || {}, user ? user.uid : '');
       }
@@ -882,8 +889,17 @@
 
   async function rematch() {
     if (!roomCode) return;
-    if (!isHost) { toast('بانتظار صاحب الغرفة يبدي الريماتش'); return; }
-    await startRoom();
+    if (!isHost) {
+      if (roomStatus === 'lobby' && window.SullamGame) window.SullamGame.showLobby();
+      else toast('بانتظار صاحب الغرفة يرجعكم للوبي للريماتش');
+      return;
+    }
+    // Rematch returns everyone to the lobby first (host presses Start
+    // there) instead of auto-starting a new round under the results.
+    try { await db.ref(`rooms/${roomCode}/status`).set('lobby'); } catch (e) {
+      toast('تعذر الرجوع للوبي: ' + ((e && e.code) || 'PERMISSION_DENIED')); return;
+    }
+    toast('رجعتوا للوبي — اضغط ابدأ من تجهزون');
   }
 
   let prevUid = '';
