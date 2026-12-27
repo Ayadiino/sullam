@@ -62,10 +62,8 @@ export async function verifyFirebaseToken(token, now = Date.now()) {
   const email = String(payload.email || '');
   const emailVerified = payload.email_verified === true;
   const guest = provider === 'anonymous' || email.endsWith('@sullam-guest.local');
-  // email_verified policy (explicit): registered = non-guest AND
-  // verified email only. Unverified email/password
-  // accounts are treated as guests for daily/leaderboard-bearing modes,
-  // matching the anti-disposable-account rule; solo/room play still works.
-  const registered = !guest && emailVerified;
+  // Owner decision v92: Daily requires a VERIFIED email. Registered =
+  // non-guest email login whose token carries email_verified=true.
+  const registered = !guest && Boolean(email) && emailVerified;
   return { uid: payload.sub, provider, email, emailVerified, guest, registered };
 }

@@ -87,17 +87,18 @@ export function publicQuestion(q) {
 }
 
 export function baghdadDailyWindow(nowMs) {
+  // 24-hour Daily: one window per Baghdad day (midnight to midnight).
+  // Id keeps the -0 suffix for RTDB rules/regex compatibility.
   const baghdad = new Date(nowMs + 3 * 3600 * 1000);
-  const slot = Math.floor(baghdad.getUTCHours() / 8);
   const date = `${baghdad.getUTCFullYear()}-${String(baghdad.getUTCMonth() + 1).padStart(2, '0')}-${String(baghdad.getUTCDate()).padStart(2, '0')}`;
-  const nextSlotBaghdadMs = Date.UTC(
-    baghdad.getUTCFullYear(), baghdad.getUTCMonth(), baghdad.getUTCDate(), (slot + 1) * 8, 0, 0
+  const nextDayBaghdadMs = Date.UTC(
+    baghdad.getUTCFullYear(), baghdad.getUTCMonth(), baghdad.getUTCDate() + 1, 0, 0, 0
   );
   return {
-    id: `${date}-${slot}`,
+    id: `${date}-0`,
     date,
-    slot,
-    expiresAt: nowMs + Math.max(0, nextSlotBaghdadMs - baghdad.getTime()),
+    slot: 0,
+    expiresAt: nowMs + Math.max(0, nextDayBaghdadMs - baghdad.getTime()),
   };
 }
 
