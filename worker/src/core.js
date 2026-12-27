@@ -478,20 +478,23 @@ export function roomJoinError(state, playerKey, now) {
 }
 // Room reveal gate (pure): answers only when everyone else is done or
 // the timer expired — an early finisher must not relay answers.
-export function canRevealRoom(state, playerKey, now) {
+export function canRevealRoom(state, playerKey, now, onlineKeys) {
   if (state.mode !== 'room') return true;
   if (now >= state.expiresAt) return true;
+  // Ghosts (RTDB online:false, passed server-side as onlineKeys) must not
+  // block reveal for everyone still present.
+  const online = Array.isArray(onlineKeys) && onlineKeys.length ? new Set(onlineKeys) : null;
   return Object.entries(state.players)
-    .every(([k, pl]) => k === playerKey || pl.done);
+    .every(([k, pl]) => k === playerKey || pl.done || (online && !online.has(k)));
 }
 
 // Solo/daily reveal-farming gate: surrendering early must not extract the
 // bank. Items only when attempts exhausted, all found, or (room/speed)
 // timer expired. Room additionally uses canRevealRoom.
-export function canReveal(state, playerKey, now) {
+export function canReveal(state, playerKey, now, onlineKeys) {
   const p = state.players[playerKey];
   if (!p) return false;
-  if (state.mode === 'room') return canRevealRoom(state, playerKey, now);
+  if (state.mode === 'room') return canRevealRoom(state, playerKey, now, onlineKeys);
   if (state.mode === 'speed') return now >= state.expiresAt || state.finished;
   return p.attempts <= 0 || p.found.length >= state.question.items.length;
 }

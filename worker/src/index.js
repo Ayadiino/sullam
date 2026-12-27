@@ -267,10 +267,9 @@ export class RoundDO {
     // revealAllowed, not canReveal: a same-name const shadows the imported
     // canReveal() in its own initializer (TDZ ReferenceError -> every
     // finish 500s, answers never reveal). v84 fix.
-    const revealAllowed = body.reveal ? canReveal(round, body.playerKey, now) : false;
-    if (round.mode === 'room' && body.reveal && !p.done && !revealAllowed) {
-      return Response.json({ error: 'reveal_locked' }, { status: 403 });
-    }
+    const revealAllowed = body.reveal ? canReveal(round, body.playerKey, now, body.onlineKeys) : false;
+    // Early finisher: mark done + issue result with revealed:false instead
+    // of 403 before done (which left them not-done and blocked everyone).
     if (p.resultToken) {
       return Response.json({
         roundId: round.roundId, items: revealAllowed ? revealItems(round) : [],
@@ -280,7 +279,8 @@ export class RoundDO {
       });
     }
     p.done = true;
-    const allDone = Object.values(round.players).every((pl) => pl.done);
+    const onlineSet = Array.isArray(body.onlineKeys) && body.onlineKeys.length ? new Set(body.onlineKeys) : null;
+    const allDone = Object.entries(round.players).every(([k, pl]) => pl.done || (onlineSet && !onlineSet.has(k)));
     if (round.mode !== 'room' || allDone || expired) {
       round.finished = true;
       round.finishedAt = now;
@@ -340,6 +340,7 @@ async function handleStart(request, env, now) {
     try { room = await dbGet(env, `rooms/${encodeURIComponent(code)}`, dbAuth); }
     catch { return json(request, { error: 'room_check_failed' }, 503); }
     if (!room || room.hostUid !== identity.uid) return json(request, { error: 'not_room_host' }, 403);
+    if (room.status !== 'lobby' && room.status !== 'finished') return json(request, { error: 'room_not_ready' }, 409);
     roomVisibility = room.visibility === 'public' ? 'public' : 'private';
     roomTimerSecs = [60, 90, 120].includes(Number(room.timerSecs)) ? Number(room.timerSecs) : 90;
     const count = Object.values(room.players || {}).filter((pl) => pl && pl.online !== false).length; // ghosts (online:false) don't block min/cap
@@ -418,8 +419,21 @@ async function handleRoundAction(request, env, path, now) {
       if (!isRoomMember(member, roster)) return json(request, { error: 'not_room_member' }, 403);
     }
   }
+  let onlineKeys;
+  if (path === '/finish') {
+    // Ghost exclusion from RTDB presence (server-read, not client-claimed).
+    const meta = await doCall(env, `round:${roundId}`, '/meta', { playerKey: identity.key });
+    const code = meta.status === 200 ? String(meta.body.roomCode || '') : '';
+    if (/^SL[A-Z0-9]{6,8}$/.test(code) && env.FIREBASE_DB_URL) {
+      const dbAuth = await getDbAuthToken(env).catch(() => '');
+      if (dbAuth) {
+        const players = await dbGet(env, `rooms/${encodeURIComponent(code)}/players`, dbAuth).catch(() => null);
+        if (players) onlineKeys = Object.entries(players).filter(([, pl]) => pl && pl.online !== false).map(([uid]) => `uid:${uid}`);
+      }
+    }
+  }
   const out = await doCall(env, `round:${roundId}`, path, {
-    ...body, playerKey: identity.key, uid: identity.uid, guest: identity.guest,
+    ...body, playerKey: identity.key, uid: identity.uid, guest: identity.guest, onlineKeys,
   });
   return json(request, out.body, out.status);
 }
