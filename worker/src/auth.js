@@ -63,9 +63,9 @@ export async function verifyFirebaseToken(token, now = Date.now()) {
   const emailVerified = payload.email_verified === true;
   const guest = provider === 'anonymous' || email.endsWith('@sullam-guest.local');
   // email_verified policy (explicit): registered = non-guest AND
-  // (Google provider OR verified email). Unverified email/password
+  // verified email only. Unverified email/password
   // accounts are treated as guests for daily/leaderboard-bearing modes,
   // matching the anti-disposable-account rule; solo/room play still works.
-  const registered = !guest && (provider === 'google.com' || emailVerified);
+  const registered = !guest && emailVerified;
   return { uid: payload.sub, provider, email, emailVerified, guest, registered };
 }
