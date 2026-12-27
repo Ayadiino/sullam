@@ -26,11 +26,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <!-- Tailwind CSS (self-hosted compiled build, see tailwind.config.js) -->
-  <link rel="stylesheet" href="./css/tailwind.css?v=89" />
+  <link rel="stylesheet" href="./css/tailwind.css?v=90" />
 
   <!-- Custom Sketchbook Theme -->
-  <link rel="stylesheet" href="./css/styles.css?v=89" />
-  <link rel="stylesheet" href="./css/retention.css?v=89" />
+  <link rel="stylesheet" href="./css/styles.css?v=90" />
+  <link rel="stylesheet" href="./css/retention.css?v=90" />
 
   <!-- Sync theme immediately to prevent white flash -->
   <style>/* critical toast/emote: inline so stale cached CSS cannot clip messages */
@@ -38,7 +38,7 @@
 #toast{bottom:calc(20px + env(safe-area-inset-bottom))!important}
 #emote-pop{top:80px!important;bottom:auto!important}
   </style>
-  <script src="./js/theme-init.js?v=89"></script>
+  <script src="./js/theme-init.js?v=90"></script>
 </head>
 <body class="gate-open">
 
@@ -147,7 +147,7 @@
               <h2 class="font-hand text-3xl font-bold leading-snug">تحدي اليوم</h2>
               <span id="home-daily-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--bg-soft)] text-[var(--sage)]">متاح</span>
             </div>
-            <p class="text-xs sm:text-sm text-[var(--ink-soft)] leading-relaxed">تحدي موحّد للجميع يتجدد كل 8 ساعات — أكمله مرة واحدة بكل فترة.</p>
+            <p class="text-xs sm:text-sm text-[var(--ink-soft)] leading-relaxed">تحدي موحّد للجميع يتجدد كل يوم منتصف الليل — أكمله مرة واحدة باليوم.</p>
           </div>
           <div class="flex items-center gap-1.5 text-xs font-bold text-[var(--brass)] mt-5">
             <span>ادخل التحدي</span>
@@ -395,7 +395,7 @@
       <div id="daily-done-card" class="hidden sketch-card p-5 mt-6 text-center">
         <p class="text-xs font-bold text-[var(--sage)] mb-1">أكملت تحدي اليوم</p>
         <h2 class="font-hand text-2xl font-bold mb-1">نتيجتك: <span id="daily-done-score" class="text-[var(--accent-2)]">0</span> نقطة</h2>
-        <p class="text-xs text-[var(--ink-muted)] mb-4">يتجدد التحدي بسؤال جديد كل 8 ساعات بتوقيت بغداد (12 ليلاً، 8 صباحاً، 4 عصراً) — نفس السؤال لكل اللاعبين.</p>
+        <p class="text-xs text-[var(--ink-muted)] mb-4">يتجدد التحدي بسؤال جديد كل يوم منتصف الليل بتوقيت بغداد — نفس السؤال لكل اللاعبين.</p>
         <div id="daily-chart-holder" class="max-w-md mx-auto"></div>
         <div id="ret-result-card" class="mt-4"></div>
         <div id="daily-leaderboard-card" class="lb-card"></div>
@@ -433,7 +433,7 @@
         <li><strong>كلمة حقيقية خارج الـ 10:</strong> تنخصم محاولة واحدة من الـ 5.</li>
         <li><strong>التلميح:</strong> يكشف حرفاً ومعلومة إن وجدت مقابل <strong>-50 نقطة</strong>، بحد أقصى 3 بالجولة وواحد بالأونلاين.</li>
         <li><strong>الدقيقة الذهبية:</strong> أسئلة متتالية خلال 60 ثانية، الخطأ ما يخصم وقت، والصعوبة تزيد كل 10 إجابات صحيحة.</li>
-        <li><strong>تحدي اليوم:</strong> للمسجلين فقط، نفس السؤال لكل اللاعبين بنفس اللغة، ويتجدد كل 8 ساعات بتوقيت بغداد.</li>
+        <li><strong>تحدي اليوم:</strong> للمسجلين بالإيميل فقط، نفس السؤال لكل اللاعبين بنفس اللغة، ويتجدد كل يوم منتصف الليل بتوقيت بغداد.</li>
         <li><strong>الغرف:</strong> الخاصة للأصدقاء بالكود ونقاطها تبقى داخل الغرفة، والعامة من 3 إلى 6 لاعبين ونقاطها تنحسب طبيعي. كشف الإجابات بس من الكل يخلصون.</li>
       </ul>
     </div>
@@ -487,18 +487,18 @@
   </div>
 
   <!-- Scripts (in dependency order) -->
-  <script src="./js/config.js?v=89"></script>
-  <script src="./js/sound.js?v=89"></script>
-  <script src="./js/validation.js?v=89"></script>
-  <script src="./js/retention.js?v=89"></script>
-  <script src="./js/vendor/firebase-app-compat.js?v=89"></script>
-  <script src="./js/vendor/firebase-auth-compat.js?v=89"></script>
-  <script src="./js/vendor/firebase-database-compat.js?v=89"></script>
-  <script src="./js/verifier-config.js?v=89"></script>
-  <script src="./js/verifier.js?v=89"></script>
-  <script src="./js/app.js?v=89"></script>
-  <script src="./js/vendor/qrcode.js?v=89"></script>
-  <script src="./js/multiplayer.js?v=89"></script>
-  <script src="./js/i18n.js?v=89"></script>
+  <script src="./js/config.js?v=90"></script>
+  <script src="./js/sound.js?v=90"></script>
+  <script src="./js/validation.js?v=90"></script>
+  <script src="./js/retention.js?v=90"></script>
+  <script src="./js/vendor/firebase-app-compat.js?v=90"></script>
+  <script src="./js/vendor/firebase-auth-compat.js?v=90"></script>
+  <script src="./js/vendor/firebase-database-compat.js?v=90"></script>
+  <script src="./js/verifier-config.js?v=90"></script>
+  <script src="./js/verifier.js?v=90"></script>
+  <script src="./js/app.js?v=90"></script>
+  <script src="./js/vendor/qrcode.js?v=90"></script>
+  <script src="./js/multiplayer.js?v=90"></script>
+  <script src="./js/i18n.js?v=90"></script>
 </body>
 </html>
