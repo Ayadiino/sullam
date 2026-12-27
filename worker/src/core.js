@@ -148,7 +148,7 @@ function freshPlayer() {
 // Round state stored ONLY server-side (Durable Object). `question` holds the
 // full answer snapshot; it is never serialized to the client except found
 // items and the final reveal.
-export function createRoundState({ roundId, mode, lang, category, question, playerKey, uid, guest, roomCode, timerSecs, dailyWindowId, visibility, now }) {
+export function createRoundState({ roundId, mode, lang, category, question, playerKey, uid, guest, roomCode, timerSecs, dailyWindowId, dailyWindowExpiresAt, visibility, now }) {
   const isSpeed = mode === 'speed';
   const isRoom = mode === 'room';
   return {
@@ -159,9 +159,11 @@ export function createRoundState({ roundId, mode, lang, category, question, play
     timerSecs: isRoom ? ([60, 90, 120].includes(timerSecs) ? timerSecs : 90) : 0,
     dailyWindowId: dailyWindowId || '',
     startedAt: now,
+    dailyWindowExpiresAt: mode === 'daily' ? (Number(dailyWindowExpiresAt) || 0) : 0,
     expiresAt: isSpeed ? now + SPEED_RUN_MS
       : isRoom ? now + ([60, 90, 120].includes(timerSecs) ? timerSecs : 90) * 1000
-      : now + 2 * 3600 * 1000, // solo/daily: generous idle expiry
+      : mode === 'daily' && Number(dailyWindowExpiresAt) > now ? Number(dailyWindowExpiresAt)
+      : now + 2 * 3600 * 1000, // solo: generous idle expiry
     players: { [playerKey]: { ...freshPlayer(), uid: uid || '', guest: Boolean(guest) } },
     // Golden Minute run totals (mode 'speed' only)
     usedIds: [question.id], lastQuestionId: question.id,
@@ -212,7 +214,7 @@ export function applyGuess(state, playerKey, rawGuess, universe, now) {
   const p = state.players[playerKey];
   if (!p) return { error: 'not_joined', http: 403 };
   if (state.finished) return { error: 'round_finished', http: 409 };
-  if (now >= state.expiresAt && (state.mode === 'speed' || state.mode === 'room')) {
+  if (now >= state.expiresAt && state.mode !== 'solo') {
     return { error: 'round_expired', http: 409, expired: true };
   }
   if (p.done || p.attempts <= 0 || p.found.length >= state.question.items.length) {
@@ -271,7 +273,7 @@ export function applyHint(state, playerKey, now, rand = Math.random) {
   const p = state.players[playerKey];
   if (!p) return { error: 'not_joined', http: 403 };
   if (state.finished) return { error: 'round_finished', http: 409 };
-  if (now >= state.expiresAt && (state.mode === 'speed' || state.mode === 'room')) {
+  if (now >= state.expiresAt && state.mode !== 'solo') {
     return { error: 'round_expired', http: 409, expired: true };
   }
   if (p.done || p.attempts <= 0 || p.found.length >= state.question.items.length) {

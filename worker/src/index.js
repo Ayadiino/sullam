@@ -149,6 +149,7 @@ export class RoundDO {
     const now = Date.now();
     try {
       if (url.pathname === '/claim') return this.claim(body, now);
+      if (url.pathname === '/claim-finish') return this.claimFinish(body, now);
       if (url.pathname === '/consume') return this.consume(body, now);
       if (url.pathname === '/init') return this.init(body, now);
       const round = await this.state.storage.get('round');
@@ -171,9 +172,22 @@ export class RoundDO {
     const existing = await this.state.storage.get('claim');
     const decision = claimDecision(existing, body.roundId);
     if (!decision.ok) return Response.json(decision);
-    await this.state.storage.put('claim', { roundId: body.roundId, uid: body.uid, at: now });
-    await this.state.storage.setAlarm(now + 9 * 3600 * 1000);
-    return Response.json(decision);
+    const windowEnd = Number(body.windowExpiresAt) || now + 24 * 3600 * 1000;
+    await this.state.storage.put('claim', { roundId: decision.roundId || body.roundId, uid: body.uid, at: now, windowExpiresAt: windowEnd, finished: Boolean(existing && existing.finished) });
+    // Tombstone lives until window end + 2h grace: deleting it earlier
+    // (old 9h alarm) let a finished Daily be replayed the same day.
+    await this.state.storage.setAlarm(Math.max(now + 60_000, windowEnd + 2 * 3600 * 1000));
+    return Response.json({ ...decision, finished: Boolean(existing && existing.finished) });
+  }
+
+  async claimFinish(body, now) {
+    const existing = await this.state.storage.get('claim');
+    if (!existing) return Response.json({ ok: false });
+    existing.finished = true; existing.finishedAt = now;
+    await this.state.storage.put('claim', existing);
+    const windowEnd = Number(existing.windowExpiresAt) || now;
+    await this.state.storage.setAlarm(Math.max(now + 60_000, windowEnd + 2 * 3600 * 1000));
+    return Response.json({ ok: true });
   }
 
   async consume(body, now) {
@@ -195,7 +209,10 @@ export class RoundDO {
     if (!question) return Response.json({ error: 'question_not_found' }, { status: 404 });
     const state = createRoundState({ ...body, question, now });
     await this.state.storage.put('round', state);
-    await this.state.storage.setAlarm(state.expiresAt + 3600 * 1000);
+    const keepUntil = state.mode === 'daily'
+      ? Math.max(state.expiresAt, Number(state.dailyWindowExpiresAt) || 0) + 2 * 3600 * 1000
+      : state.expiresAt + 3600 * 1000;
+    await this.state.storage.setAlarm(Math.max(now + 60_000, keepUntil));
     return Response.json(roundView(state, body.playerKey));
   }
 
@@ -289,6 +306,9 @@ export class RoundDO {
     p.resultPayload = payload;
     p.resultToken = await signResult(payload, this.env.RESULT_SIGNING_SECRET);
     await this.save(round);
+    if (round.mode === 'daily' && round.dailyWindowId && p.uid) {
+      await doCall(this.env, `daily-claim:${round.dailyWindowId}:${p.uid}`, '/claim-finish', {}).catch(() => {});
+    }
     return Response.json({
       roundId: round.roundId,
       items: revealAllowed ? revealItems(round) : [],
@@ -364,7 +384,7 @@ async function handleStart(request, env, now) {
   let roundId = randomRoundId();
   if (mode === 'daily') {
     const claim = await doCall(env, `daily-claim:${dailyWindowId}:${identity.uid}`, '/claim', {
-      roundId, uid: identity.uid,
+      roundId, uid: identity.uid, windowExpiresAt: win.expiresAt,
     });
     if (!claim.body.ok) {
       // Resume the already-claimed round instead of minting a second attempt.
@@ -372,7 +392,7 @@ async function handleStart(request, env, now) {
       if (view.status === 200 && !view.body.done) {
         return json(request, { ...view.body, resumed: true });
       }
-      if (view.status !== 404) {
+      if (view.status !== 404 || claim.body.finished) {
         return json(request, { error: 'already_played', dailyWindowId }, 409);
       }
       // Claim exists but round init never completed: create it now under
@@ -389,6 +409,7 @@ async function handleStart(request, env, now) {
     roomCode: mode === 'room' ? String(body.roomCode || '').slice(0, 16) : '',
     timerSecs: mode === 'room' ? roomTimerSecs : (Number(body.timerSecs) || 90),
     dailyWindowId,
+    dailyWindowExpiresAt: win ? win.expiresAt : 0,
     visibility: roomVisibility,
   });
   return json(request, init.body, init.status);
