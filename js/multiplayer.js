@@ -213,7 +213,9 @@
 
   function authErrorText(e) {
     const code = (e && e.code) || '';
-    if (code.includes('unauthorized-domain')) return 'هذا النطاق غير مصرح لتسجيل الدخول بعد — حاول بعد دقيقة';
+    if (code.includes('unauthorized-domain')) return 'رابط الموقع غير مضاف لنطاقات تسجيل الدخول المسموحة في Firebase — لازم ينضاف من لوحة Firebase';
+    if (code.includes('internal-error')) return 'صار خطأ داخلي بتسجيل الدخول — حاول مرة ثانية (auth/internal-error)';
+    if (code.includes('web-storage-unsupported') || code.includes('operation-not-supported')) return 'المتصفح يمنع نافذة الدخول — جرب مرة ثانية أو الدخول كضيف';
     if (code.includes('popup-closed') || code.includes('cancelled-popup')) return 'انغلقت نافذة الدخول قبل ما تكمل';
     if (code.includes('popup')) return 'انحظر نافذة الدخول — جرب الدخول كضيف أو بالإيميل';
     if (code.includes('user-not-found')) return 'هذا الإيميل غير مسجل — اضغط حساب جديد بالإيميل';
@@ -226,7 +228,7 @@
     if (code.includes('weak-password')) return 'كلمة المرور ضعيفة — لازم حرف كبير وصغير ورقم';
     if (code.includes('invalid-email')) return 'اكتب إيميل صحيح';
     if (code.includes('api-key')) return 'مشكلة بمفتاح الدخول على هذا الرابط — جرب الدخول كضيف';
-    return 'تعذر تسجيل الدخول، حاول مرة ثانية';
+    return code ? `تعذر تسجيل الدخول (${code}) — حاول مرة ثانية` : 'تعذر تسجيل الدخول، حاول مرة ثانية';
   }
 
   function usernameKey(name) {
@@ -317,8 +319,10 @@
     try {
       await auth.signInWithPopup(provider);
     } catch (e) {
-      if (e && (e.code === 'auth/popup-blocked')) {
-        await auth.signInWithRedirect(provider);
+      const code = (e && e.code) || '';
+      if (['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/web-storage-unsupported'].includes(code)) {
+        try { await auth.signInWithRedirect(provider); return; }
+        catch (e2) { toast(authErrorText(e2)); }
       } else {
         toast(authErrorText(e));
       }
@@ -540,6 +544,7 @@
 
   async function signOutClean() {
     try { await leaveRoom(); } catch (e) {}
+    clearUserLocalState(); // home menus + no stale round for next session
     // A guest uid dies at sign-out; release its username claim (only if this
     // uid owns it) so the same person can return with the same name instead
     // of the name being squatted forever by a dead account.
@@ -704,7 +709,11 @@
       // Roster + timer must be in RTDB before verifier start: worker reads
       // timer from the room and join checks membership against roster.
       const roster = {}; Object.keys(roomPlayersCache || {}).forEach((k) => { roster[k] = true; });
-      await db.ref(`rooms/${roomCode}`).update({ timerSecs, roster }).catch(() => {});
+      // Separate writes: one denied child must not sink the other, and a
+      // failed roster write is not fatal (worker also accepts the players
+      // node as membership proof).
+      await db.ref(`rooms/${roomCode}/timerSecs`).set(timerSecs).catch(() => {});
+      await db.ref(`rooms/${roomCode}/roster`).set(roster).catch(() => {});
       if (window.SullamVerifier && window.SullamVerifier.enabled()) {
         // Server picks the question and owns attempts/score; RTDB only
         // carries roundId+questionId+timer for guests to join the round.
@@ -742,7 +751,17 @@
       db.ref(`matchmaking/${user.uid}`).remove().catch(() => {});
       toast('بدأت الجولة!');
     } catch (e) {
-      toast('تعذر بدء الجولة: ' + ((e && (e.code || e.message)) || 'خطأ غير معروف'));
+      const code = (e && e.code) || '';
+      const msgs = {
+        room_not_ready: 'الغرفة بعدها ما جاهزة — تأكد من عدد اللاعبين وحاول مرة ثانية',
+        not_room_host: 'صاحب الغرفة هو اللي يبدأ الجولة',
+        auth_required: 'سجل دخولك أول حتى تبدي الجولة',
+        rate_limited: 'محاولات كثيرة — انتظر دقيقة وحاول مرة ثانية',
+        room_check_failed: 'تعذر التحقق من الغرفة بالسيرفر — حاول مرة ثانية بعد لحظات',
+        ban_check_failed: 'تعذر التحقق من الحساب بالسيرفر — حاول مرة ثانية بعد لحظات',
+        not_room_member: 'أنت مو عضو بهذه الغرفة — انضم من جديد بالكود',
+      };
+      toast(msgs[code] || ('تعذر بدء الجولة: ' + (code || (e && e.message) || 'خطأ غير معروف')));
     }
   }
 
@@ -954,7 +973,7 @@
       }).catch(() => {});
     }
   });
-  auth.getRedirectResult().catch(() => {});
+  auth.getRedirectResult().catch((e) => { if (e && e.code) toast(authErrorText(e)); });
 
 
   /* ---------- Profile, stats, golden leaderboard, share, install ---------- */
@@ -1414,6 +1433,9 @@
 
   window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, sendEmote, rematch, signIn, recordResult, shareGame, renderGoldenLeaderboard, leaveRoom, submitChallengeResult, fetchChallengeLeaderboard, claimDailyAttempt,
     isGuest: () => !user || user.isAnonymous,
+    isRegistered: () => Boolean(user && !user.isAnonymous
+      && !(user.email && user.email.endsWith('@sullam-guest.local'))
+      && (((user.providerData[0] || {}).providerId === 'google.com') || user.emailVerified === true)),
     getIdToken: async () => {
       const uid0 = user && user.uid;
       if (!user) return '';

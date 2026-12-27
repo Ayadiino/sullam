@@ -32,9 +32,11 @@
     const el = $('toast');
     if (!el) return;
     el.textContent = msg;
+    el.style.visibility = 'visible';
     el.style.opacity = '1';
     clearTimeout(el._t);
-    el._t = setTimeout(() => { el.style.opacity = '0'; }, 2800);
+    const hold = Math.max(3200, Math.min(7000, String(msg).length * 70));
+    el._t = setTimeout(() => { el.style.opacity = '0'; el.style.visibility = 'hidden'; }, hold);
   }
 
   function safeParseSet(key) {
@@ -1020,7 +1022,7 @@
       if (e && e.code === 'already_played') {
         toast('بدأت تحدي هاي الفترة قبل — المحاولة تنحسب من تبدي، انتظر الفترة الجاية');
       } else if (e && e.code === 'registered_only') {
-        toast('تحدي اليوم للمسجلين فقط — سجل دخولك بإيميل أو Google حتى ما يتعاد');
+        toast('لازم تسجيل دخول بحساب Google أو إيميل مؤكد حتى تلعب تحدي اليوم');
       } else {
         toast('تعذر بدء الجولة — تأكد من الإنترنت وحاول مرة ثانية');
       }
@@ -2156,8 +2158,8 @@
   });
 
   on('go-daily', 'click', async () => {
-    if (!window.SullamMultiplayer || window.SullamMultiplayer.isGuest()) {
-      toast('تحدي اليوم للمسجلين فقط — سجل دخولك بإيميل أو Google حتى ما يتعاد');
+    if (!window.SullamMultiplayer || !window.SullamMultiplayer.isRegistered()) {
+      toast('لازم تسجيل دخول بحساب Google أو إيميل مؤكد حتى تلعب تحدي اليوم');
       return;
     }
     
@@ -2344,12 +2346,29 @@
       if (arc) arc.textContent = code ? String(code).replace(/^(SL)(.+)$/, '$1-$2') : '-----';
     },
     resetUserLocalState() {
+      // Sign-out / account switch must never resurrect the old game screen
+      // for the next session: stop every timer, drop round+room state,
+      // close overlays, and land on home menus.
+      clearInterval(state.roomTimer); state.roomTimer = null;
+      clearInterval(state.rivalTimer); state.rivalTimer = null;
+      stopSpeedTimer();
       state.playerName = 'لاعب';
       state.seen = new Set();
-      state.roomCode = null;
-      state.roomPlayers = {};
-      state.myUid = '';
+      state.mode = 'home';
+      state.active = false;
+      state.question = null;
+      state.found = new Set(); state.hinted = new Set();
+      state.attempts = 5; state.score = 0; state.combo = 0; state.hintsUsed = 0;
+      state.roomCode = null; state.roomPlayers = {}; state.myUid = '';
+      state.roomEndsAt = 0; state.speedRun = null; state.speedEndAt = 0;
+      state.verifierRoundId = ''; state.finishedRoundId = '';
+      state.finishBusy = false; state.startBusy = false; state.hintBusy = false;
+      state.dailyWindowId = ''; state.dailyDate = ''; state.dailyQuestionId = ''; state.dailyClaimId = '';
+      ['modal-end','modal-rules','modal-leaderboard','profile-drawer','modal-avatar-unlock']
+        .forEach((id) => { const el = $(id); if (el) el.classList.add('hidden'); });
+      document.body.classList.remove('overlay-open');
       updateHomeSpeedBadge();
+      showScreen('screen-home');
     },
     setRoomVisibility(v) { state.roomVisibility = v === 'public' ? 'public' : 'private'; },
     setRoomPlayers(players, myUid) {
@@ -2375,9 +2394,9 @@
       if (!pop) { toast(`${emoji} ${name}`); return; }
       pop.textContent = `${emoji} ${name}`;
       pop.style.opacity = '1';
-      pop.style.transform = 'translate(-50%, 0) scale(1.05)';
+      pop.style.visibility = 'visible';
       clearTimeout(pop._hide);
-      pop._hide = setTimeout(() => { pop.style.opacity = '0'; pop.style.transform = 'translate(-50%, -8px) scale(1)'; }, 2500);
+      pop._hide = setTimeout(() => { pop.style.opacity = '0'; pop.style.visibility = 'hidden'; }, 2500);
     },
     async loadRoomQuestion(questionId, code, startedAt, timerSecs, roundId) {
       state.roomCode = code;

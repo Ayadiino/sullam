@@ -40,9 +40,11 @@
       function toast(msg) {
         const el = $('toast');
         el.textContent = msg;
+        el.style.visibility = 'visible';
         el.style.opacity = '1';
         clearTimeout(el._t);
-        el._t = setTimeout(() => { el.style.opacity = '0'; }, 2800);
+        const hold = Math.max(3200, Math.min(7000, String(msg).length * 70));
+        el._t = setTimeout(() => { el.style.opacity = '0'; el.style.visibility = 'hidden'; }, hold);
       }
 
       function getBaghdadDate() {
@@ -251,9 +253,10 @@
          ------------------------------------------------------------------- */
       async function dbRequest(path, method = 'GET', body = undefined, retried = false) {
         const token = await getValidToken(retried);
-        const opts = { method, headers: { Authorization: 'Bearer ' + token } };
+        const opts = { method, headers: {} };
         if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
-        const res = await fetchTimeout(`${DB_URL}/${path}.json`, opts);
+        // RTDB REST ID-token auth is ?auth= (Bearer is for OAuth2 tokens).
+        const res = await fetchTimeout(`${DB_URL}/${path}.json?auth=${encodeURIComponent(token)}`, opts);
         const text = await res.text(); let data = null;
         try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
         if (!res.ok) {
