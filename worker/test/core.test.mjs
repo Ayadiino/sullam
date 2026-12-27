@@ -329,3 +329,19 @@ test('room membership: players node or roster alone suffices', () => {
   assert.equal(isRoomMember(null, false), false);
   assert.equal(isRoomMember(undefined, undefined), false);
 });
+
+test('finish handler: no canReveal const shadowing the import (TDZ 500 regression)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../src/index.js', import.meta.url), 'utf8');
+  assert.equal(/const canReveal\s*=/.test(src), false);
+  assert.match(src, /const revealAllowed = body\.reveal \? canReveal\(/);
+  assert.equal(src.includes('reveal_locked'), false); // early finisher: done + revealed:false, not 403
+});
+
+test('room reveal: offline ghost does not block reveal', () => {
+  const st = roomRound();
+  joinRoundState(st, 'uid:ghost', 'ghost', false);
+  st.players['uid:host'].done = true;
+  assert.equal(canRevealRoom(st, 'uid:host', NOW, ['uid:host']), true);
+  assert.equal(canRevealRoom(st, 'uid:host', NOW, ['uid:host', 'uid:ghost']), false);
+});
