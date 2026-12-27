@@ -39,6 +39,51 @@
     el._t = setTimeout(() => { el.style.opacity = '0'; el.style.visibility = 'hidden'; }, hold);
   }
 
+  function hintCap() { return state.mode === 'room' ? 1 : 3; }
+  function updateHintLabel() {
+    const lab = $('hint-label'); const btn = $('btn-hint');
+    if (!lab || !btn) return;
+    const left = Math.max(0, hintCap() - state.hintsUsed);
+    lab.textContent = left > 0 ? `تلميح (-50 نقطة) · باقي ${left}` : 'خلصت التلميحات';
+    btn.disabled = left <= 0 || state.hintBusy;
+    btn.style.opacity = left <= 0 ? '0.55' : '';
+  }
+  function hintStoreKey() {
+    return 'sullam_hint_' + (state.verifierRoundId || (state.mode + '_' + (state.question ? state.question.id : '')));
+  }
+  function persistHint(text) {
+    try { sessionStorage.setItem(hintStoreKey(), JSON.stringify({ text, hintsUsed: state.hintsUsed, hinted: [...state.hinted] })); } catch (e) {}
+  }
+  function restoreHint() {
+    try {
+      const raw = sessionStorage.getItem(hintStoreKey());
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (saved && saved.text) {
+        $('hint-box').textContent = saved.text;
+        $('hint-box').classList.remove('hidden');
+        (saved.hinted || []).forEach((i) => state.hinted.add(i));
+        if (Number(saved.hintsUsed) > state.hintsUsed) state.hintsUsed = Number(saved.hintsUsed);
+      }
+    } catch (e) {}
+    updateHintLabel();
+  }
+  let dailyBusy = false;
+  function updateDailyCard() {
+    const badge = $('home-daily-badge'); const cta = $('home-daily-cta'); const card = $('go-daily');
+    if (!badge) return;
+    const done = getDailyDone();
+    const mp = window.SullamMultiplayer;
+    const authState = mp && mp.authState ? mp.authState() : 'none';
+    if (dailyBusy) { badge.textContent = 'جارٍ فتح التحدي…'; if (cta) cta.textContent = 'انتظر لحظة…'; }
+    else if (done) { badge.textContent = `أكملته · يتجدد بعد ${formatDailyRenewal(getDailyWindow().msUntilNext)}`; if (cta) cta.textContent = 'شوف نتيجتك وترتيبك'; }
+    else if (authState === 'guest') { badge.textContent = 'للإيميل المؤكد فقط'; if (cta) cta.textContent = 'سجل بالإيميل حتى تلعب'; }
+    else if (authState === 'unverified') { badge.textContent = 'أكد إيميلك أول'; if (cta) cta.textContent = 'أكد إيميلك حتى تلعب'; }
+    else if (authState === 'none') { badge.textContent = 'سجل دخولك أول'; if (cta) cta.textContent = 'ادخل التحدي'; }
+    else { badge.textContent = `متاح · يتجدد بعد ${formatDailyRenewal(getDailyWindow().msUntilNext)}`; if (cta) cta.textContent = 'ادخل التحدي'; }
+    if (card) { card.setAttribute('aria-busy', dailyBusy ? 'true' : 'false'); card.style.opacity = dailyBusy ? '0.7' : ''; }
+  }
+
   function safeParseSet(key) {
     try {
       const parsed = JSON.parse(localStorage.getItem(key) || '[]');
@@ -609,7 +654,13 @@
     $('modal-end').classList.remove('hidden');
   }
 
+  let currentScreen = 'screen-home';
+  let navFromPop = false;
   function showScreen(id) {
+    if (id !== currentScreen && !navFromPop) {
+      try { history.pushState({ sullamScreen: id }, '', location.pathname + location.search); } catch (e) {}
+    }
+    currentScreen = id;
     if (window.__sullamScreenReady) { if (id === 'screen-home') Sound.exit(); else Sound.enter(); }
     clearInterval(state.rivalTimer);
     // Keep the Golden Minute clock running while advancing between questions.
@@ -620,10 +671,7 @@
       $(s).classList.toggle('active', s === id);
     });
     if (id === 'screen-home') {
-      const dailyDone = getDailyDone();
-      $('home-daily-badge').textContent = dailyDone
-        ? `يتجدد بعد ${formatDailyRenewal(getDailyWindow().msUntilNext)}`
-        : `متاح · يتجدد بعد ${formatDailyRenewal(getDailyWindow().msUntilNext)}`;
+      updateDailyCard();
       updateHomeSpeedBadge();
       const ret = getRetention();
       if (ret) ret.renderStatusBar();
@@ -912,6 +960,7 @@
     $('guess-input').value = '';
     $('feedback-note').classList.add('hidden');
     $('hint-box').classList.add('hidden');
+    updateHintLabel(); restoreHint();
     $('wrong-wrap').classList.add('hidden');
     $('wrong-list').textContent = '';
     $('daily-done-card').classList.add('hidden');
@@ -919,7 +968,9 @@
     $('btn-new-q').classList.toggle('hidden', mode === 'daily' || mode === 'speed');
     // Golden Minute: no reveal button — revealing must not farm new questions.
     // A question only ends by completing it or exhausting attempts.
-    if ($('btn-reveal')) $('btn-reveal').classList.toggle('hidden', mode === 'speed');
+    if ($('btn-reveal')) { $('btn-reveal').classList.toggle('hidden', mode === 'speed');
+      $('btn-reveal').textContent = mode === 'daily' ? 'استسلام وكشف الإجابات' : mode === 'room' ? 'إنهاء جولتي' : 'استسلام'; }
+    window.__sullamInGame = true;
     $('room-live-board').classList.toggle('hidden', mode !== 'room');
     if ($('speed-timer-wrap')) $('speed-timer-wrap').classList.toggle('hidden', mode !== 'speed' && mode !== 'room');
     if ($('daily-leaderboard-card')) $('daily-leaderboard-card').innerHTML = '';
@@ -992,6 +1043,7 @@
     state.score = Number(resp.score) || 0;
     state.attempts = Number(resp.attemptsLeft == null ? 5 : resp.attemptsLeft);
     state.hintsUsed = Number(resp.hintsUsed) || 0;
+    updateHintLabel(); restoreHint();
     (resp.foundItems || []).forEach((fi) => {
       const idx = fi.rank - 1;
       if (state.question.items[idx]) {
@@ -1099,6 +1151,7 @@
     try {
       const resp = await window.SullamVerifier.finish(roundId, true);
       if (gen !== state.sessionGen) return; // session changed: never credit/resurrect
+      if (state.verifierRoundId && state.verifierRoundId !== roundId) return; // a newer round started meanwhile
       if (resp.items && state.question) {
         resp.items.forEach((it) => { const slot = state.question.items[it.rank - 1]; if (slot) { slot.name = it.name; slot.fact = it.fact || ''; } });
       }
@@ -1179,18 +1232,29 @@
       finishSpeedRun({ serverDone: true, noRecord: true });
     }
   }
-  async function serverNextSpeed() {
+  async function serverNextSpeed(attempt = 0) {
+    if (state.nextBusy && attempt === 0) return;
+    state.nextBusy = true;
     const gen = state.sessionGen;
+    const roundId = state.verifierRoundId;
     try {
-      const resp = await window.SullamVerifier.next(state.verifierRoundId);
-      if (gen !== state.sessionGen) return;
+      const resp = await window.SullamVerifier.next(roundId);
+      state.nextBusy = false;
+      if (gen !== state.sessionGen || state.verifierRoundId !== roundId) return;
       const keepScore = state.score;
       applyServerView(resp, 'speed', { keepScore: true, keepTimer: true });
       state.score = Number(resp.score == null ? keepScore : resp.score);
       $('score-val').textContent = String(state.score);
       toast('السؤال التالي!');
     } catch (e) {
-      if (gen === state.sessionGen) finishServerSpeed();
+      state.nextBusy = false;
+      if (gen !== state.sessionGen || state.verifierRoundId !== roundId) return;
+      if (attempt < 3 && state.speedEndAt > Date.now()) {
+        toast('تعذر جلب السؤال التالي — نعيد المحاولة...');
+        setTimeout(() => serverNextSpeed(attempt + 1), 1200 * (attempt + 1));
+        return;
+      }
+      finishServerSpeed();
     }
   }
 
@@ -1239,7 +1303,7 @@
       advanceSpeedRun();
       return;
     }
-    state.active = false;
+    state.active = false; window.__sullamInGame = false;
 
     const isSpeed = state.mode === 'speed';
     let speedBonus = 0;
@@ -1367,9 +1431,17 @@
   }
 
   async function serverGuess(raw) {
-    if (state.verifierBusy) return;
+    if (state.verifierBusy) { const i0 = $('guess-input'); if (i0 && !i0.value) i0.value = raw; return; }
     state.verifierBusy = true;
-    try { await serverGuessInner(raw); } finally { state.verifierBusy = false; }
+    const inp = $('guess-input'); const btn = $('btn-guess');
+    if (inp) inp.disabled = true; if (btn) btn.disabled = true;
+    try { await serverGuessInner(raw); }
+    finally {
+      state.verifierBusy = false;
+      const i2 = $('guess-input'); const b2 = $('btn-guess');
+      if (i2) { i2.disabled = false; if (state.active) i2.focus(); }
+      if (b2) b2.disabled = false;
+    }
   }
   async function serverGuessInner(raw) {
     const gen = state.sessionGen;
@@ -1384,6 +1456,7 @@
         toast('على كيفك — انتظر لحظة');
       } else {
         toast('تعذر إرسال التخمين — تأكد من الإنترنت');
+        const inp = $('guess-input'); if (inp && !inp.value) inp.value = raw;
       }
       return;
     }
@@ -1446,9 +1519,10 @@
     if (state.hintBusy || state.verifierBusy) return;
     state.hintBusy = true; const hb = $('btn-hint'); if (hb) hb.disabled = true;
     const gen = state.sessionGen;
+    const hintRoundId = state.verifierRoundId;
     try {
-      const resp = await window.SullamVerifier.hint(state.verifierRoundId);
-      if (gen !== state.sessionGen) return;
+      const resp = await window.SullamVerifier.hint(hintRoundId);
+      if (gen !== state.sessionGen || state.verifierRoundId !== hintRoundId) return;
       state.score = Number(resp.score == null ? state.score : resp.score);
       state.hintsUsed = Number(resp.hintsUsed == null ? state.hintsUsed + 1 : resp.hintsUsed);
       $('score-val').textContent = String(state.score);
@@ -1457,13 +1531,14 @@
       $('hint-box').textContent = `تلميح لدرجة #${resp.rank}: يبدأ بحرف «${resp.firstLetter}»${factPart} (-50 نقطة)`;
       $('hint-box').classList.remove('hidden');
       if (resp.rank) state.hinted.add(resp.rank - 1);
+      persistHint($('hint-box').textContent); updateHintLabel();
       syncRoomFromServer(resp.done);
     } catch (err) {
       if (err && err.code === 'round_expired') { if (state.mode === 'speed') finishServerSpeed(); else finishServerRound(false); }
       else if (err && err.code === 'hint_cap') toast(state.mode === 'room' ? 'بالأونلاين تلميح واحد بس بالجولة' : 'خلصت التلميحات بهذه الجولة');
       else if (err && err.code === 'hint_needs_50') toast('تحتاج 50 نقطة حتى تستخدم التلميح');
       else toast('تعذر التلميح — تأكد من الإنترنت');
-    } finally { state.hintBusy = false; const hb2 = $('btn-hint'); if (hb2) hb2.disabled = false; }
+    } finally { state.hintBusy = false; updateHintLabel(); }
   }
 
   on('guess-form', 'submit', (e) => {
@@ -1563,6 +1638,7 @@
     const factPart = pick.it.fact ? ` — ${pick.it.fact}` : '';
     $('hint-box').textContent = `تلميح لدرجة #${pick.it.rank}: يبدأ بحرف «${ch}»${factPart} (-50 نقطة)`;
     $('hint-box').classList.remove('hidden');
+    persistHint($('hint-box').textContent); updateHintLabel();
   });
 
   on('btn-new-q', 'click', () => {
@@ -1702,8 +1778,10 @@
 
   on('tab-create', 'click', () => switchFriendsTab('create'));
   on('tab-join', 'click', () => switchFriendsTab('join'));
-  on('btn-regen-code', 'click', () => {
-    if (window.SullamMultiplayer) window.SullamMultiplayer.createRoom();
+  on('btn-regen-code', 'click', async () => {
+    if (!window.SullamMultiplayer) return;
+    if (state.roomCode && !(await window.SullamDialog.confirm('كود جديد يعني غرفة جديدة، والكود القديم يبطل. متأكد؟', { title: 'كود جديد', confirmText: 'كود جديد' }))) return;
+    window.SullamMultiplayer.createRoom(undefined, { createFirst: true });
   });
   function roomReady() {
     if (!state.roomCode) { toast('أنشئ الغرفة أولاً بزر ابدأ الجولة'); return false; }
@@ -2235,6 +2313,11 @@
   });
 
   on('go-daily', 'click', async () => {
+    if (dailyBusy) { toast('جارٍ فتح تحدي اليوم… انتظر لحظة'); return; }
+    dailyBusy = true; updateDailyCard();
+    try { await openDaily(); } finally { dailyBusy = false; updateDailyCard(); }
+  });
+  async function openDaily() {
     // Refresh first: a just-clicked verification link must count without
     // sign-out (stale emailVerified cache, v92).
     const mp = window.SullamMultiplayer;
@@ -2308,7 +2391,7 @@
       }
       renderDailyLeaderboardCard(done);
     }
-  });
+  }
 
   on('go-speed', 'click', () => {
     
@@ -2353,14 +2436,55 @@
     }
     return true;
   }
+  function roundInProgress() {
+    return state.active && (state.mode === 'daily' || state.mode === 'speed' || state.mode === 'room'
+      || state.found.size > 0 || state.score > 0 || state.attempts < 5 || state.hintsUsed > 0);
+  }
+  async function confirmAbandon() {
+    if (!roundInProgress()) return true;
+    if (state.mode === 'room') return leaveRoomIfNeeded();
+    const msg = state.mode === 'daily'
+      ? 'تترك تحدي اليوم؟ محاولتك اليوم تنحسب عليك وما تقدر تعيدها.'
+      : state.mode === 'speed'
+        ? 'تترك الدقيقة الذهبية؟ نتيجتك الحالية ما راح تنحفظ.'
+        : 'تترك هاي الجولة؟ تقدمك بيها راح يضيع.';
+    if (!(await window.SullamDialog.confirm(msg, { title: 'ترك الجولة', confirmText: 'اتركها', danger: true }))) return false;
+    state.active = false; stopSpeedTimer(); clearInterval(state.roomTimer);
+    window.__sullamInGame = false;
+    return true;
+  }
+  // Browser/Android back: walk internal screens, close overlays first,
+  // and confirm before abandoning a live round.
+  try { history.replaceState({ sullamScreen: currentScreen }, '', location.pathname + location.search); } catch (e) {}
+  window.addEventListener('popstate', async (e) => {
+    const openOverlay = ['modal-end','modal-rules','modal-leaderboard','profile-drawer','modal-avatar-unlock']
+      .map((id) => $(id)).find((el) => el && !el.classList.contains('hidden'));
+    if (openOverlay) {
+      openOverlay.classList.add('hidden');
+      try { history.pushState({ sullamScreen: currentScreen }, '', location.pathname + location.search); } catch (err) {}
+      return;
+    }
+    const target = (e.state && e.state.sullamScreen) || 'screen-home';
+    if (target === currentScreen) return;
+    if (currentScreen === 'screen-play' && !(await confirmAbandon())) {
+      try { history.pushState({ sullamScreen: currentScreen }, '', location.pathname + location.search); } catch (err) {}
+      return;
+    }
+    if (currentScreen === 'screen-friends' && state.roomCode && !(await leaveRoomIfNeeded())) {
+      try { history.pushState({ sullamScreen: currentScreen }, '', location.pathname + location.search); } catch (err) {}
+      return;
+    }
+    navFromPop = true;
+    try { showScreen(target); } finally { navFromPop = false; }
+  });
   on('btn-play-back', 'click', async () => {
+    if (!(await confirmAbandon())) return;
     if (state.mode === 'solo') { renderCategoryGrid(); showScreen('screen-categories'); return; }
-    if (!(await leaveRoomIfNeeded())) return;
     showScreen('screen-home');
   });
 
-  on('btn-home-logo', 'click', async () => { if (await leaveRoomIfNeeded()) showScreen('screen-home'); });
-  document.querySelectorAll('.btn-back-home').forEach((b) => b.addEventListener('click', () => showScreen('screen-home')));
+  on('btn-home-logo', 'click', async () => { if (currentScreen === 'screen-play' && !(await confirmAbandon())) return; if (await leaveRoomIfNeeded()) showScreen('screen-home'); });
+  document.querySelectorAll('.btn-back-home').forEach((b) => b.addEventListener('click', async () => { if (currentScreen === 'screen-play' && !(await confirmAbandon())) return; if (await leaveRoomIfNeeded()) showScreen('screen-home'); }));
   on('btn-play-rules', 'click', () => { Sound.open(); $('modal-rules').classList.remove('hidden'); });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { Sound.close(); $(b.dataset.close).classList.add('hidden'); }));
 
@@ -2401,6 +2525,32 @@
   if (getDbBaseUrl()) {
     if ($('fb-dot')) $('fb-dot').className = 'w-2 h-2 rounded-full bg-[var(--sage)]';
   }
+  // Login-gate controls: language + mute reachable before sign-in.
+  const syncGateControls = () => {
+    const langBtn = $('gate-btn-lang');
+    if (langBtn) langBtn.textContent = (window.SullamI18n && window.SullamI18n.getLang() === 'en') || localStorage.getItem('sullam_lang') === 'en' ? 'عربي' : 'EN';
+    const muteBtn = $('gate-btn-mute');
+    if (muteBtn) muteBtn.textContent = Sound.isMuted() ? 'الصوت: مكتوم' : 'الصوت: شغال';
+  };
+  on('gate-btn-lang', 'click', () => {
+    const next = localStorage.getItem('sullam_lang') === 'en' ? 'ar' : 'en';
+    if (window.SullamI18n) window.SullamI18n.setLang(next);
+    else try { localStorage.setItem('sullam_lang', next); } catch (e) {}
+    syncGateControls();
+  });
+  on('gate-btn-mute', 'click', () => { Sound.toggle(); syncSoundIcons(); syncGateControls(); });
+  syncGateControls();
+  // Keyboard: visualViewport offset keeps guess bar + toast above keyboard.
+  if (window.visualViewport) {
+    const syncKb = () => {
+      const vv = window.visualViewport;
+      const offset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      document.documentElement.style.setProperty('--kb-offset', offset + 'px');
+    };
+    window.visualViewport.addEventListener('resize', syncKb);
+    window.visualViewport.addEventListener('scroll', syncKb);
+    syncKb();
+  }
   injectSuggestionsUI();
   syncThemeIcons();
   showScreen('screen-home');
@@ -2417,6 +2567,7 @@
   // Hooks for js/multiplayer.js (real rooms, no ghost players)
   window.SullamGame = {
     toast,
+    updateDailyCard,
     setPlayerName(name) {
       state.playerName = name;
       try { localStorage.setItem('sullam_name', name); } catch (e) {}
@@ -2472,7 +2623,7 @@
       return pool[Math.floor(Math.random() * pool.length)].id;
     },
     showLobby() { const m=$('modal-end'); if(m) m.classList.add('hidden'); state.active=false; clearInterval(state.roomTimer); showScreen('screen-friends'); switchFriendsTab('create'); },
-    showHome() { state.mode='home'; state.active=false; clearInterval(state.roomTimer); showScreen('screen-home'); },
+    showHome() { state.mode='home'; state.active=false; window.__sullamInGame=false; clearInterval(state.roomTimer); showScreen('screen-home'); },
     showEmote(name, emoji) {
       const pop = $('emote-pop');
       if (!pop) { toast(`${emoji} ${name}`); return; }

@@ -49,6 +49,7 @@
   let matchmakingRef = null;
   let mergingWorld = false;
   let hostAbsentSince = 0;
+  let hostGraceTimer = null;
   let finishedWrittenFor = '';
   let queueTimer = null;
   let queueCode = '';
@@ -159,6 +160,32 @@
       roundId: '',
       online: true,
     };
+  }
+
+  // Presence: disconnect/reload marks offline, never deletes membership,
+  // so a lobby reload can repair itself instead of vanishing.
+  function armPresence(code) {
+    if (!user || !code) return;
+    const meRef = db.ref(`rooms/${code}/players/${user.uid}`);
+    meRef.onDisconnect().cancel();
+    meRef.onDisconnect().update({ online: false, lastSeen: firebase.database.ServerValue.TIMESTAMP });
+  }
+  let presenceRepairAt = 0;
+  function repairPresence(code, room) {
+    if (!user || !code || roomCode !== code) return;
+    const me = room && room.players && room.players[user.uid];
+    const inRoster = Boolean(room && room.roster && room.roster[user.uid]);
+    const canRepair = me || inRoster || (room && room.hostUid === user.uid) || room.status === 'lobby' || room.status === 'finished';
+    if (!canRepair || (me && me.online !== false)) return;
+    if (Date.now() - presenceRepairAt < 3000) return;
+    presenceRepairAt = Date.now();
+    const uid0 = user.uid;
+    const patch = me
+      ? { online: true, lastSeen: firebase.database.ServerValue.TIMESTAMP }
+      : playerNode();
+    db.ref(`rooms/${code}/players/${uid0}`).update(patch)
+      .then(() => { if (user && user.uid === uid0 && roomCode === code) armPresence(code); })
+      .catch(() => {});
   }
 
   function renderAuthBar() {
@@ -425,6 +452,9 @@
       }, 3 * 60 * 1000);
     }
   }
+  function detachMatchmaking() {
+    if (matchmakingRef) { try { matchmakingRef.off(); } catch (e) {} matchmakingRef = null; }
+  }
   function removeQueue() {
     stopQueueHeartbeat();
     if (user) db.ref(`matchmaking/${user.uid}`).remove().catch(() => {});
@@ -445,6 +475,8 @@
     if (status) status.textContent = host
       ? `أنت صاحب ${roomVisibility === 'public' ? 'الغرفة العامة (3 الى 6 لاعبين)' : 'الغرفة الخاصة'} — ${list.length} لاعب، ${list.length >= (roomVisibility === 'public' ? 3 : 2) ? 'اضغط ابدأ من تجهزون' : 'بانتظار لاعبين بعد'}`
       : `انضممت للغرفة — ${list.length} لاعب، بانتظار صاحب الغرفة يبدأ الجولة`;
+    const regenBtn = $('btn-regen-code');
+    if (regenBtn) regenBtn.classList.toggle('hidden', !host);
     if (startBtn) {
       startBtn.disabled = !host;
       startBtn.textContent = host ? `ابدأ الجولة الآن (${list.length} لاعب)` : 'بانتظار صاحب الغرفة…';
@@ -484,6 +516,7 @@
         return;
       }
       roomStatus = room.status || 'lobby';
+      if (roomStatus === 'playing') detachMatchmaking();
       roomStartedAt = Number(room.startedAt) || 0;
       roomTimerSecs = Number(room.timerSecs) || 90;
       roomPlayersCache = room.players || {};
@@ -495,7 +528,8 @@
       const visSel = $('room-visibility-select');
       if (visSel) { visSel.value = roomVisibility; visSel.disabled = true; visSel.title = 'نوع الغرفة يثبت من تنشئها'; }
       ['btn-leave-room','btn-leave-room-play'].forEach((id) => { const b = $(id); if (b) b.classList.remove('hidden'); });
-      if (user && room.players && room.players[user.uid]) { const meRef = db.ref(`rooms/${code}/players/${user.uid}`); meRef.onDisconnect().cancel(); if (room.status === 'playing') meRef.onDisconnect().update({ online: false, lastSeen: firebase.database.ServerValue.TIMESTAMP }); else meRef.onDisconnect().remove(); }
+      armPresence(code);
+      repairPresence(code, room);
       if (window.SullamGame && window.SullamGame.setRoomVisibility) window.SullamGame.setRoomVisibility(roomVisibility);
       const nowUids = new Set(Object.keys(room.players || {}));
       nowUids.forEach((uid) => {
@@ -522,9 +556,11 @@
       if (user && room.hostUid && room.players && (!room.players[room.hostUid] || room.players[room.hostUid].online === false) && room.players[user.uid]) {
         if (!hostAbsentSince) hostAbsentSince = Date.now();
         const oldest = Object.entries(room.players).filter(([,pl]) => pl && pl.online !== false).sort((a, b) => ((a[1] && a[1].joinedAt) || 0) - ((b[1] && b[1].joinedAt) || 0))[0];
-        // Any remaining player may attempt after a grace period; transaction
-        // + rules ensure exactly one winner. Oldest goes first (no grace).
-        if ((oldest && oldest[0] === user.uid) || Date.now() - hostAbsentSince > 5000) {
+        // Grace for everyone: a host reload marks offline briefly and must
+        // not lose the room. Re-read after grace (no snapshot may fire).
+        if (Date.now() - hostAbsentSince < 8000) {
+          if (!hostGraceTimer) hostGraceTimer = setTimeout(() => { hostGraceTimer = null; if (roomRef && roomCode === code) roomRef.once('value').then((sn) => { const r2 = sn.val(); if (r2 && roomCode === code) repairPresence(code, r2); }).catch(() => {}); if (roomCode === code) listenRoom(code); }, 8500);
+        } else if (oldest) {
           db.ref(`rooms/${code}/hostUid`).transaction((cur) => (cur && room.players[cur] && room.players[cur].online !== false) ? cur : user.uid).then((r) => {
             if (r.committed && r.snapshot.val() === user.uid) { toast('صاحب الغرفة طلع — صرت أنت صاحب الغرفة'); if (roomVisibility === 'public' && roomStatus === 'lobby') queuePublicLobby(code).catch(() => {}); }
           }).catch(() => {});
@@ -604,6 +640,7 @@
     const startBtn = $('btn-start-created-room');
     if (startBtn) { startBtn.disabled = false; startBtn.textContent = 'ابدأ الجولة الآن'; startBtn.style.opacity = ''; }
     const visSel2 = $('room-visibility-select'); if (visSel2) visSel2.disabled = false;
+    const regenBtn2 = $('btn-regen-code'); if (regenBtn2) regenBtn2.classList.remove('hidden');
     ['btn-leave-room','btn-leave-room-play','btn-enter-round'].forEach((id) => { const b = $(id); if (b) b.classList.add('hidden'); });
   }
 
@@ -612,7 +649,7 @@
   async function leaveRoom() {
     const code = roomCode;
     const uid = user ? user.uid : '';
-    if (matchmakingRef) { try { matchmakingRef.off(); } catch (e) {} matchmakingRef = null; }
+    detachMatchmaking();
     stopQueueHeartbeat();
     if (window.SullamI18n && window.SullamI18n.restoreLang) window.SullamI18n.restoreLang();
     if (code && uid && roomHostUid === uid) {
@@ -642,6 +679,11 @@
   }
 
   async function signOutClean() {
+    if (user && user.isAnonymous && window.SullamDialog) {
+      const ok = await window.SullamDialog.confirm('أنت داخل كضيف — تسجيل الخروج ينهي حساب الضيف ونقاطه، واسمك ممكن ينأخذ. متأكد؟', { title: 'تسجيل خروج الضيف', confirmText: 'تسجيل خروج', danger: true });
+      if (!ok) return;
+    }
+    detachMatchmaking();
     try { await leaveRoom(); } catch (e) {}
     clearUserLocalState(); // home menus + no stale round for next session
     // A guest uid dies at sign-out; release its username claim (only if this
@@ -666,24 +708,27 @@
   }
 
   let creatingRoom = false;
-  async function createRoom(visibility) {
+  async function createRoom(visibility, opts = {}) {
     if (creatingRoom) { toast('جارٍ إنشاء الغرفة… انتظر لحظة'); return null; }
     creatingRoom = true;
     const restore = setBtnBusy('btn-start-created-room', 'جارٍ إنشاء الغرفة…');
     toast('جارٍ إنشاء الغرفة…');
-    try { return await createRoomInner(visibility); }
+    try { return await createRoomInner(visibility, opts); }
     catch (e) { toast(roomErrorText(e, 'تعذر إنشاء الغرفة')); return null; }
     finally { creatingRoom = false; restore(); }
   }
 
-  async function createRoomInner(visibility) {
+  async function createRoomInner(visibility, opts = {}) {
     if (!requireUser()) return null;
     if (!visibility) {
       const sel = $('room-visibility-select');
-      visibility = sel ? sel.value : 'private';
+      visibility = sel ? sel.value : roomVisibility || 'private';
     }
-    // Regenerating a code or switching rooms must not orphan the old room.
-    if (roomCode) await leaveRoom();
+    // Create-first (regen): keep the old room until the new one exists,
+    // so a failed create never strands the host roomless.
+    const oldCode = roomCode;
+    const oldHostUid = roomHostUid;
+    if (roomCode && !opts.createFirst) await leaveRoom();
     const step = (t) => { const b = $('btn-start-created-room'); if (b) b.textContent = t; };
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = genCode();
@@ -708,7 +753,14 @@
         const val = again && again.val();
         if (!val || val.hostUid !== user.uid) throw e;
       }
-      ref.child(`players/${user.uid}`).onDisconnect().remove();
+      armPresence(code);
+      if (opts.createFirst && oldCode && oldCode !== code) {
+        // New room exists: now clean the old one (delete if we hosted it).
+        const uid0 = user.uid;
+        const jobs = [db.ref(`rooms/${oldCode}/players/${uid0}`).remove().catch(() => {})];
+        if (oldHostUid === uid0) jobs.push(db.ref(`rooms/${oldCode}`).remove().catch(() => {}));
+        await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 1500))]);
+      }
       listenRoom(code);
       paintInvite(code);
       roomHostUid=user.uid; roomVisibility=visibility==='public'?'public':'private'; roomPlayersCache={[user.uid]:playerNode()}; renderLobby(roomPlayersCache);
@@ -796,7 +848,7 @@
       }
       throw e;
     }
-    ref.child(`players/${user.uid}`).onDisconnect().remove();
+    armPresence(code);
     listenRoom(code);
     paintInvite(code);
     if (window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby();
@@ -931,6 +983,7 @@
 
   async function randomWorldInner() {
     if (!requireUser()) return;
+    detachMatchmaking();
     toast('جارٍ البحث عن غرفة عامة…');
     const queueRef = db.ref('matchmaking');
     const snap = await roomOp(() => queueRef.once('value'), 'matchmaking read');
@@ -948,6 +1001,7 @@
     for (const [, v] of waiting.slice(0, 5)) {
       const ok = await joinRoom(v.roomCode, { quiet: true });
       if (ok) {
+        detachMatchmaking();
         if (window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby();
         toast('لقيت خصم وانضممت لغرفته — بانتظار صاحب الغرفة يبدأ');
         return;
@@ -976,7 +1030,7 @@
       mergingWorld = true;
       try {
         const ok = await joinRoom(cands[0][1].roomCode, { quiet: true });
-        if (ok) toast('لقيت خصم وانضممت لغرفته — بانتظار صاحب الغرفة يبدأ');
+        if (ok) { detachMatchmaking(); toast('لقيت خصم وانضممت لغرفته — بانتظار صاحب الغرفة يبدأ'); }
       } finally { mergingWorld = false; }
     });
     if (window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby();
@@ -1018,6 +1072,13 @@
       else toast('بانتظار صاحب الغرفة يرجعكم للوبي للريماتش');
       return;
     }
+    if (roomStatus === 'playing') {
+      const ps = Object.values(roomPlayersCache || {}).filter((pl) => pl && pl.online !== false);
+      const allDone = ps.length > 0 && ps.every((pl) => pl.done);
+      const expired = roomStartedAt > 0 && Date.now() >= roomStartedAt + roomTimerSecs * 1000;
+      if (!allDone && !expired) { toast('الريماتش بس من تخلص الجولة أو الكل يخلص'); return; }
+    }
+    if (window.SullamDialog && !(await window.SullamDialog.confirm('ترجعون كلكم للوبي وتبدون جولة جديدة؟', { title: 'ريماتش', confirmText: 'رجوع للوبي' }))) return;
     // Rematch returns everyone to the lobby first (host presses Start
     // there) instead of auto-starting a new round under the results.
     try { await db.ref(`rooms/${roomCode}/status`).set('lobby'); } catch (e) {
@@ -1038,6 +1099,7 @@
     if (window.SullamRetention && window.SullamRetention.reset) window.SullamRetention.reset();
     if (window.SullamGame && window.SullamGame.resetUserLocalState) window.SullamGame.resetUserLocalState();
     if (roomRef) { try { roomRef.off(); } catch (e) {} roomRef = null; }
+    detachMatchmaking();
     stopQueueHeartbeat();
     roomCode = null; isHost = false; roomHostUid = ''; roomStatus = 'lobby'; roomStartedAt = 0; roomPlayersCache = {}; prevPlayerUids = new Set(); lastEmotes = {}; emotesSeeded = false; startedQuestionId = null;
     clearInviteUi();
@@ -1063,6 +1125,8 @@
           if (okInvite) {
             try { history.replaceState(null, '', location.pathname); } catch (e) {}
             toast('انضممت لغرفة الدعوة');
+          } else {
+            toast('تعذر دخول غرفة الدعوة — يمكن الغرفة انحذفت أو بدأت الجولة. اطلب كود جديد من صديقك');
           }
         }
         const saved = roomCode ? null : sessionStorage.getItem('sullam_room');
@@ -1074,10 +1138,18 @@
           const room = snap.val();
           if (!user || user.uid !== uid0 || roomCode) {
             // Signed out / switched / joined elsewhere while loading: do not resurrect.
-          } else if (room && room.players && room.players[uid0]) {
-            db.ref(`rooms/${saved}/players/${uid0}`).onDisconnect().remove();
+          } else if (room && (room.players && room.players[uid0] || room.hostUid === uid0 || (room.roster && room.roster[uid0]) || room.status === 'lobby' || room.status === 'finished')) {
+            const existing = room.players && room.players[uid0];
+            try {
+              await db.ref(`rooms/${saved}/players/${uid0}`).update(existing
+                ? { online: true, lastSeen: firebase.database.ServerValue.TIMESTAMP }
+                : playerNode());
+            } catch (e) {}
+            if (!user || user.uid !== uid0 || roomCode) return;
+            armPresence(saved);
             listenRoom(saved);
             paintInvite(saved);
+            if (room.status !== 'playing' && window.SullamGame && window.SullamGame.showLobby) window.SullamGame.showLobby();
           } else {
             sessionStorage.removeItem('sullam_room');
             clearInviteUi();
@@ -1104,6 +1176,7 @@
     if (!u) clearUserLocalState();
     paintAccountAvatar();
     renderGoldenLeaderboard();
+    if (window.SullamGame && window.SullamGame.updateDailyCard) window.SullamGame.updateDailyCard();
     if (u) {
       const uidA = u.uid;
       db.ref(`players/${uidA}/avatar`).once('value').then((snap) => {
@@ -1598,6 +1671,8 @@
       : lbTab === 'challenge' ? `leaderboardChallenge/${challengeWindowId()}`
       : 'leaderboardGolden';
     const tabAtStart = lbTab;
+    const guestNote = $('lb-guest-note');
+    if (guestNote) guestNote.classList.toggle('hidden', isRegisteredUser(user));
     const seq = ++lbSeq;
     document.querySelectorAll('[data-lb]').forEach((b) => {
       b.className = `sketch-btn ${b.dataset.lb === lbTab ? 'btn-blue' : 'btn-paper'} flex-1 py-1.5 text-xs`;
@@ -1629,7 +1704,30 @@
       });
   }
 
-  document.addEventListener('DOMContentLoaded', () => {});
+  // Wire leaderboard tabs immediately (before auth resolves) so the home
+  // board is never dead while sign-in is still loading.
+  renderGoldenLeaderboard();
+  const shareHomeBtn = $('btn-share-home');
+  if (shareHomeBtn) shareHomeBtn.addEventListener('click', () => shareGame());
+  const installHomeBtn = $('btn-install-home');
+  function syncInstallBtn() {
+    if (!installHomeBtn) return;
+    const installed = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+    installHomeBtn.classList.toggle('hidden', Boolean(installed));
+    installHomeBtn.textContent = deferredInstall ? 'تثبيت اللعبة كتطبيق' : 'تثبيت اللعبة (من قائمة المتصفح)';
+  }
+  window.addEventListener('beforeinstallprompt', () => setTimeout(syncInstallBtn, 0));
+  window.addEventListener('appinstalled', () => { deferredInstall = null; syncInstallBtn(); });
+  syncInstallBtn();
+  if (installHomeBtn) installHomeBtn.addEventListener('click', async () => {
+    if (deferredInstall) {
+      deferredInstall.prompt();
+      try { await deferredInstall.userChoice; } catch (e) {}
+      deferredInstall = null; syncInstallBtn();
+    } else {
+      toast('من قائمة المتصفح اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»');
+    }
+  });
   let leavingRoom=false;
   document.addEventListener('click', async (e) => {
     const b=e.target.closest && e.target.closest('#btn-leave-room,#btn-leave-room-play');
@@ -1654,6 +1752,7 @@
 
   window.SullamMultiplayer = { getRoomCode: () => roomCode, refreshLobby: () => renderLobby(roomPlayersCache), createRoom, joinRoom, startRoom, randomWorld, syncScore, sendEmote, rematch, recordResult, shareGame, renderGoldenLeaderboard, leaveRoom, submitChallengeResult, fetchChallengeLeaderboard, claimDailyAttempt,
     isGuest: () => !user || user.isAnonymous,
+    authState: () => !user ? 'none' : user.isAnonymous ? 'guest' : isRegisteredUser(user) ? 'registered' : 'unverified',
     isRegistered: () => isRegisteredUser(user),
     refreshRegistered,
     getIdToken: async () => {

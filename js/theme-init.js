@@ -15,8 +15,13 @@
     var reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', function () {
       if (!hadController || reloading) return;
-      reloading = true;
-      window.location.reload();
+      // Defer reload mid-game: never yank a live round for an update.
+      var tryReload = function () {
+        if (window.__sullamInGame) { setTimeout(tryReload, 5000); return; }
+        reloading = true;
+        window.location.reload();
+      };
+      tryReload();
     });
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('./sw.js').then(function (reg) {
