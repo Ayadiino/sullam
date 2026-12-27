@@ -497,5 +497,8 @@ export function canReveal(state, playerKey, now, onlineKeys) {
   if (!p) return false;
   if (state.mode === 'room') return canRevealRoom(state, playerKey, now, onlineKeys);
   if (state.mode === 'speed') return now >= state.expiresAt || state.finished;
+  // Daily surrender reveals (owner decision v94): attempt is consumed
+  // for the day, so the player sees answers and cannot replay.
+  if (state.mode === 'daily') return true;
   return p.attempts <= 0 || p.found.length >= state.question.items.length;
 }
