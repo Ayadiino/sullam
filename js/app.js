@@ -1060,7 +1060,7 @@
       if (gen !== state.sessionGen) return false;
       const code = e && e.code;
       if (code === 'already_played') showDailyAlreadyPlayed();
-      else if (code === 'registered_only') toast('لازم تسجيل دخول بحساب Google أو إيميل مؤكد حتى تلعب تحدي اليوم');
+      else if (code === 'registered_only') toast('لازم تسجيل دخول بإيميل مؤكد حتى تلعب تحدي اليوم');
       else if (code === 'ban_check_failed' || code === 'banned') toast('حسابك موقوف حالياً — ما تقدر تبدي جولة');
       else if (code === 'rate_limited') toast('محاولات هواية بسرعة — انتظر دقيقة وحاول مرة ثانية');
       else if (code === 'no_questions') toast(mode === 'daily' ? 'لا يوجد سؤال لتحدي اليوم بهاي اللغة حالياً' : 'لا توجد أسئلة بهذا القسم حالياً');
@@ -1627,7 +1627,7 @@
 
   function setupCreateLobby() {
     // Real rooms only: no ghost players. Room is created in Firebase
-    // by js/multiplayer.js after Google sign-in.
+    // by js/multiplayer.js after sign-in.
     if (state.roomCode || (window.SullamMultiplayer && window.SullamMultiplayer.getRoomCode && window.SullamMultiplayer.getRoomCode())) { if(window.SullamMultiplayer&&window.SullamMultiplayer.refreshLobby) window.SullamMultiplayer.refreshLobby(); return; }
     state.rivals = [];
     state.roomPlayers = {};
@@ -1635,7 +1635,7 @@
     const qr = $('qr-image');
     if (qr) { qr.removeAttribute('src'); qr.style.display = 'none'; }
     $('lobby-count').textContent = '0';
-    $('lobby-players').innerHTML = '<span class="text-xs text-[var(--ink-muted)]">سجل دخولك بـ Google واضغط «ابدأ الجولة الآن» لإنشاء غرفة حقيقية</span>';
+    $('lobby-players').innerHTML = '<span class="text-xs text-[var(--ink-muted)]">سجل دخولك واضغط «ابدأ الجولة الآن» لإنشاء غرفة حقيقية</span>';
   }
 
   function renderRoomBoard() {
@@ -2236,7 +2236,7 @@
 
   on('go-daily', 'click', async () => {
     if (!window.SullamMultiplayer || !window.SullamMultiplayer.isRegistered()) {
-      toast('لازم تسجيل دخول بحساب Google أو إيميل مؤكد حتى تلعب تحدي اليوم');
+      toast('لازم تسجيل دخول بإيميل مؤكد حتى تلعب تحدي اليوم');
       return;
     }
     

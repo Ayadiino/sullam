@@ -1,4 +1,4 @@
-/* Sullam real multiplayer: Google sign-in + Firebase RTDB rooms.
+/* Sullam real multiplayer: email/guest sign-in + Firebase RTDB rooms.
    No ghost players: every player in a room is a signed-in person. */
 (function () {
   'use strict';
@@ -55,8 +55,7 @@
   let queueLastWrite = 0;
   let emotesSeeded = false;
 
-  const hasGoogleProvider = (u) => Boolean(u && Array.isArray(u.providerData) && u.providerData.some((pr) => pr && pr.providerId === 'google.com'));
-  const isRegisteredUser = (u) => Boolean(u && !u.isAnonymous && !(u.email && u.email.endsWith('@sullam-guest.local')) && (hasGoogleProvider(u) || u.emailVerified === true));
+  const isRegisteredUser = (u) => Boolean(u && !u.isAnonymous && !(u.email && u.email.endsWith('@sullam-guest.local')) && u.emailVerified === true);
   const toast = (msg) => {
     if (window.SullamGame && window.SullamGame.toast) window.SullamGame.toast(msg);
   };
@@ -180,7 +179,6 @@
     card.innerHTML = `
       <h2 class="font-hand text-2xl font-bold mb-1">تسجيل الدخول للعب الجماعي</h2>
       <p class="text-xs text-[var(--ink-muted)] mb-4">اختر طريقة الدخول حتى تنشئ غرفة أو تنضم لأصدقائك.</p>
-      <button id="btn-google-signin" class="sketch-btn btn-blue w-full py-2.5 text-sm mb-3">الدخول عبر Google</button>
       <form id="auth-email-form"><div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
         <input id="auth-email" type="email" dir="ltr" placeholder="email@example.com" class="w-full min-w-0 bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm focus:outline-none" />
         <input id="auth-password" type="password" dir="ltr" placeholder="كلمة المرور" class="w-full min-w-0 bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm focus:outline-none" />
@@ -199,9 +197,8 @@
         <button id="btn-guest-back" class="text-xs font-bold underline mt-2">رجوع لطرق الدخول</button>
       </div>`;
     bar.appendChild(card);
-    $('btn-google-signin').addEventListener('click', signIn);
     $('btn-guest-signin').addEventListener('click', () => {
-      ['btn-google-signin','auth-email','auth-password','btn-email-signin','btn-email-register','btn-forgot-password','btn-guest-signin'].forEach((id) => { const el = $(id); if (el) el.classList.add('hidden'); });
+      ['auth-email','auth-password','btn-email-signin','btn-email-register','btn-forgot-password','btn-guest-signin'].forEach((id) => { const el = $(id); if (el) el.classList.add('hidden'); });
       const grid = card.querySelector('.grid'); if (grid) grid.classList.add('hidden');
       const flex = card.querySelector('.flex.gap-2'); if (flex) flex.classList.add('hidden');
       $('guest-name-step').classList.remove('hidden');
@@ -232,8 +229,10 @@
     if (code.includes('popup')) return 'انحظر نافذة الدخول — جرب الدخول كضيف أو بالإيميل';
     if (code.includes('user-not-found')) return 'هذا الإيميل غير مسجل — اضغط حساب جديد بالإيميل';
     if (code.includes('too-many-requests')) return 'محاولات كثيرة — انتظر دقائق وحاول مجدداً';
+    if (code.includes('timeout')) return 'طال الاتصال — تحقق من النت وحاول مرة ثانية';
+    if (code.includes('PERMISSION_DENIED') || code.includes('permission-denied')) return 'انرفض تسجيل الاسم — جرّب username ثاني';
     if (code.includes('network-request-failed')) return 'تعذر الاتصال — تحقق من النت وحاول مجدداً';
-    if (code.includes('account-exists-with-different-credential')) return 'هذا الإيميل مسجل بطريقة دخول ثانية — جرب Google أو الإيميل';
+    if (code.includes('account-exists-with-different-credential')) return 'هذا الإيميل مسجل بطريقة دخول ثانية — جرب الدخول بالإيميل';
     if (code.includes('operation-not-allowed')) return 'طريقة الدخول هذه غير مفعلة حالياً';
     if (code.includes('wrong-password') || code.includes('invalid-credential')) return 'الإيميل أو كلمة المرور غير صحيحة';
     if (code.includes('email-already-in-use')) return 'هذا الإيميل مسجل — اضغط دخول بالإيميل';
@@ -241,6 +240,10 @@
     if (code.includes('invalid-email')) return 'اكتب إيميل صحيح';
     if (code.includes('api-key')) return 'مشكلة بمفتاح الدخول على هذا الرابط — جرب الدخول كضيف';
     return code ? `تعذر تسجيل الدخول (${code}) — حاول مرة ثانية` : 'تعذر تسجيل الدخول، حاول مرة ثانية';
+  }
+
+  function withTimeout(promise, ms, label) {
+    return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error(label), { code: 'auth/timeout' })), ms))]);
   }
 
   function usernameKey(name) {
@@ -275,18 +278,21 @@
   }
 
   async function signInGuest() {
-    if (authBusy || !authKnown) return;
+    if (authBusy) { toast('جاري تسجيل الدخول… انتظر لحظة'); return; }
+    if (!authKnown) { toast('جاري تجهيز تسجيل الدخول… حاول بعد ثواني'); return; }
     if (auth.currentUser) { toast('أنت مسجل دخول أصلاً'); return; }
     authBusy = true;
+    const confirmBtn = $('btn-guest-confirm');
+    if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.textContent = 'جاري الدخول…'; }
     const name = cleanName((($('guest-name') || {}).value || ''), 18);
     const key = usernameKey(name);
-    if (key.length < 2 || !/[\p{L}\p{N}]/u.test(key)) { toast('اكتب username صحيح — حرفين على الأقل، بدون مسافات'); authBusy = false; return; }
-    if (RESERVED_NAMES.has(key)) { toast('هذا الاسم محجوز — اختر اسم ثاني'); authBusy = false; return; }
+    if (key.length < 2 || !/[\p{L}\p{N}]/u.test(key)) { toast('اكتب username صحيح — حرفين على الأقل، بدون مسافات'); authBusy = false; if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'ابدأ اللعب بهذا الـ username'; } return; }
+    if (RESERVED_NAMES.has(key)) { toast('هذا الاسم محجوز — اختر اسم ثاني'); authBusy = false; if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'ابدأ اللعب بهذا الـ username'; } return; }
     try {
-      const existing = await db.ref(`usernames/${key}`).once('value');
+      const existing = await withTimeout(db.ref(`usernames/${key}`).once('value'), 10000, 'username check');
       if (existing.exists()) { toast('هذا الـ username مأخوذ — اختر واحد ثاني'); return; }
-      const cred = await auth.signInAnonymously();
-      const claimed = await claimUsername(key, cred.user.uid);
+      const cred = await withTimeout(auth.signInAnonymously(), 15000, 'guest sign-in');
+      const claimed = await withTimeout(claimUsername(key, cred.user.uid), 10000, 'username claim');
       if (!claimed) {
         await auth.signOut();
         toast('هذا الـ username مأخوذ — اختر واحد ثاني');
@@ -304,7 +310,7 @@
       toast(`أهلاً ${name}`);
     } catch (e) {
       toast(authErrorText(e));
-    } finally { authBusy = false; }
+    } finally { authBusy = false; const b = $('btn-guest-confirm'); if (b) { b.disabled = false; b.textContent = 'ابدأ اللعب بهذا الـ username'; } }
   }
 
   async function emailAuth(register) {
@@ -324,22 +330,6 @@
     } catch (e) { toast(authErrorText(e)); } finally { authBusy = false; }
   }
 
-  async function signIn() {
-    if (authBusy || !authKnown) return;
-    authBusy = true;
-    const provider = new firebase.auth.GoogleAuthProvider();
-    try {
-      await auth.signInWithPopup(provider);
-    } catch (e) {
-      const code = (e && e.code) || '';
-      if (['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/web-storage-unsupported','auth/internal-error'].includes(code)) {
-        try { await auth.signInWithRedirect(provider); return; }
-        catch (e2) { toast(authErrorText(e2)); }
-      } else {
-        toast(authErrorText(e));
-      }
-    } finally { authBusy = false; }
-  }
 
   function requireUser() {
     if (user) return true;
@@ -1071,7 +1061,6 @@
       }).catch(() => {});
     }
   });
-  auth.getRedirectResult().catch((e) => { if (e && e.code) toast(authErrorText(e)); });
 
 
   /* ---------- Profile, stats, golden leaderboard, share, install ---------- */
