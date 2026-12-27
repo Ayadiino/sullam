@@ -326,7 +326,7 @@
       await auth.signInWithPopup(provider);
     } catch (e) {
       const code = (e && e.code) || '';
-      if (['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/web-storage-unsupported'].includes(code)) {
+      if (['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/web-storage-unsupported','auth/internal-error'].includes(code)) {
         try { await auth.signInWithRedirect(provider); return; }
         catch (e2) { toast(authErrorText(e2)); }
       } else {
@@ -675,6 +675,22 @@
     return true;
   }
 
+
+  // Live rules were tightened at rooms/$code (create/delete only), so a
+  // multi-field update() at the room node depends on every child having
+  // its own host .write in the LIVE rules; one missing child rule denies
+  // the whole atomic update and guests never see status='playing'.
+  // Write fields one by one, status LAST, and name the denied field.
+  async function writeRoomStart(fields) {
+    const order = ['questionId', 'timerSecs', 'startedAt', 'roundId'];
+    for (const field of order) {
+      try { await db.ref(`rooms/${roomCode}/${field}`).set(fields[field]); }
+      catch (e) { e.message = `PERMISSION_DENIED (${field})`; throw e; }
+    }
+    try { await db.ref(`rooms/${roomCode}/status`).set('playing'); }
+    catch (e) { e.message = 'PERMISSION_DENIED (status)'; throw e; }
+  }
+
   let startingRoom = false;
   async function startRoom() {
     if (startingRoom) return;
@@ -730,8 +746,7 @@
           roomCode, timerSecs, visibility: roomVisibility,
         });
         startedQuestionId = null;
-        await db.ref(`rooms/${roomCode}`).update({
-          status: 'playing',
+        await writeRoomStart({
           questionId: resp.question.id,
           timerSecs,
           startedAt: Number(resp.startedAt) || firebase.database.ServerValue.TIMESTAMP,
@@ -748,12 +763,11 @@
       }
       startedQuestionId = null;
       const sel = $('room-timer-select');
-      await db.ref(`rooms/${roomCode}`).update({
-        status: 'playing',
+      await writeRoomStart({
         questionId: qid,
         timerSecs: sel ? Number(sel.value) || 90 : 90,
         startedAt: firebase.database.ServerValue.TIMESTAMP,
-      roundId: Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+        roundId: Date.now() + '-' + Math.random().toString(36).slice(2, 8),
       });
       db.ref(`matchmaking/${user.uid}`).remove().catch(() => {});
       toast('بدأت الجولة!');
