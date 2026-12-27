@@ -9,7 +9,7 @@ import {
   MAX_GUESSES_PER_ROUND, MODES, applyGuess, applyHint, advanceSpeedQuestion,
   baghdadDailyWindow, claimDecision, createRoundState, joinRoundState,
   parseJsonBody, pickSpeedQuestion, publicQuestion, resultPayload,
-  canReveal, canRevealRoom, revealItems, roomJoinError, roundNotFound, roundView, selectStartQuestion, signResult,
+  canReveal, canRevealRoom, isRoomMember, revealItems, roomJoinError, roundNotFound, roundView, selectStartQuestion, signResult,
   speedTotals, verifyResult,
 } from './core.js';
 import { getBankHealth, getDbAuthToken, loadBank } from './bank.js';
@@ -69,8 +69,11 @@ async function readBody(request) {
 
 const banCache = new Map();
 async function dbGet(env, path, dbAuth) {
-  const res = await fetch(`${String(env.FIREBASE_DB_URL).replace(/\/$/, '')}/${path}.json`, {
-    headers: { Authorization: 'Bearer ' + dbAuth }, signal: AbortSignal.timeout(8000),
+  // RTDB REST: Firebase ID tokens go in ?auth= (Authorization: Bearer is
+  // for Google OAuth2 access tokens and is rejected for ID tokens, which
+  // fail-closed every room start/join + daily ban check in v79).
+  const res = await fetch(`${String(env.FIREBASE_DB_URL).replace(/\/$/, '')}/${path}.json?auth=${encodeURIComponent(dbAuth)}`, {
+    signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) throw Object.assign(new Error('db_check_failed'), { http: 503 });
   return res.json();
@@ -409,7 +412,7 @@ async function handleRoundAction(request, env, path, now) {
         member = await dbGet(env, `rooms/${encodeURIComponent(code)}/players/${encodeURIComponent(identity.uid)}`, dbAuth);
         if (!member) roster = await dbGet(env, `rooms/${encodeURIComponent(code)}/roster/${encodeURIComponent(identity.uid)}`, dbAuth);
       } catch { return json(request, { error: 'room_check_failed' }, 503); }
-      if (!member && !roster) return json(request, { error: 'not_room_member' }, 403);
+      if (!isRoomMember(member, roster)) return json(request, { error: 'not_room_member' }, 403);
     }
   }
   const out = await doCall(env, `round:${roundId}`, path, {

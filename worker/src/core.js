@@ -452,6 +452,12 @@ export function parseJsonBody(text) {
 }
 
 export const ROOM_JOIN_CAP = 12;
+// Room membership proof for worker join: RTDB players node OR host-written
+// roster. Either alone suffices — a denied/failed roster write must not
+// lock out lobby members (and vice versa after disconnect removal).
+export function isRoomMember(memberNode, rosterNode) {
+  return Boolean(memberNode) || rosterNode === true;
+}
 // Room join gate (pure): existing players always rejoin/resume; new
 // players only before expiry and under the cap.
 export function roomJoinError(state, playerKey, now) {
