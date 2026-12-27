@@ -269,12 +269,24 @@
   // nothing to write (create-only RTDB rules would reject a same-value
   // rewrite); if someone else owns it, fail without a transaction.
   async function claimUsername(key, uid) {
+    // Transaction only — no pre-read. On slow networks the extra RTDB
+    // round-trip was where guest sign-in hung; the transaction itself
+    // decides taken/free atomically (returning undefined aborts = taken).
     const ref = db.ref(`usernames/${key}`);
-    const snap = await ref.once('value');
-    if (snap.val() === uid) return true;
-    if (snap.exists()) return false;
     const claim = await ref.transaction((cur) => (cur === null || cur === uid ? uid : undefined));
     return claim.committed;
+  }
+
+  // One retry on timeout/network failure: mobile connections stall a
+  // single request often enough that failing the whole sign-in on the
+  // first stall reads as "the button is broken".
+  async function withRetry(fn, ms, label) {
+    try { return await withTimeout(fn(), ms, label); }
+    catch (e) {
+      const code = (e && e.code) || '';
+      if (!code.includes('timeout') && !code.includes('network')) throw e;
+      return withTimeout(fn(), ms, label);
+    }
   }
 
   async function signInGuest() {
@@ -288,19 +300,24 @@
     const key = usernameKey(name);
     if (key.length < 2 || !/[\p{L}\p{N}]/u.test(key)) { toast('اكتب username صحيح — حرفين على الأقل، بدون مسافات'); authBusy = false; if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'ابدأ اللعب بهذا الـ username'; } return; }
     if (RESERVED_NAMES.has(key)) { toast('هذا الاسم محجوز — اختر اسم ثاني'); authBusy = false; if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'ابدأ اللعب بهذا الـ username'; } return; }
+    const progress = (t) => { const b = $('btn-guest-confirm'); if (b) b.textContent = t; };
     try {
-      const existing = await withTimeout(db.ref(`usernames/${key}`).once('value'), 10000, 'username check');
-      if (existing.exists()) { toast('هذا الـ username مأخوذ — اختر واحد ثاني'); return; }
-      const cred = await withTimeout(auth.signInAnonymously(), 15000, 'guest sign-in');
-      const claimed = await withTimeout(claimUsername(key, cred.user.uid), 10000, 'username claim');
+      // Anonymous auth first, then claim via transaction. No username
+      // pre-check read — it hung on slow mobile networks and the claim
+      // transaction makes it redundant anyway.
+      progress('جاري الدخول… (١/٣)');
+      const cred = await withRetry(() => auth.signInAnonymously(), 25000, 'guest sign-in');
+      progress('جاري حجز الاسم… (٢/٣)');
+      const claimed = await withRetry(() => claimUsername(key, cred.user.uid), 25000, 'username claim');
       if (!claimed) {
         await auth.signOut();
         toast('هذا الـ username مأخوذ — اختر واحد ثاني');
         return;
       }
+      progress('جاري تجهيز حسابك… (٣/٣)');
       try {
-        await cred.user.updateProfile({ displayName: name });
-        await db.ref(`players/${cred.user.uid}`).update({ name, username: name, usernameKey: key, provider: 'guest' });
+        await withRetry(() => cred.user.updateProfile({ displayName: name }), 25000, 'profile');
+        await withRetry(() => db.ref(`players/${cred.user.uid}`).update({ name, username: name, usernameKey: key, provider: 'guest' }), 25000, 'profile write');
       } catch (e2) {
         // Roll the claim back so a failed profile write cannot squat the name.
         try { await releaseUsernameClaim(key, cred.user.uid); } catch (e3) {}
