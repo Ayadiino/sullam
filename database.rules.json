@@ -3,14 +3,14 @@
     ".read": false,
     ".write": false,
     "questions": {
-      ".read": true,
+      ".read": "auth != null && (auth.uid === '__ADMIN_UID__' || auth.token.email === 'verifier@sullam-c9522.local')",
       "$id": {
         ".write": "auth != null && auth.uid === '__ADMIN_UID__'",
         ".validate": "!newData.exists() || (newData.hasChildren(['title','items']) && newData.child('title').isString() && newData.child('title').val().length <= 200)"
       }
     },
     "daily": {
-      ".read": true,
+      ".read": "auth != null && (auth.uid === '__ADMIN_UID__' || auth.token.email === 'verifier@sullam-c9522.local')",
       "$id": {
         ".write": "auth != null && auth.uid === '__ADMIN_UID__'",
         ".validate": "!newData.exists() || (newData.hasChildren(['title','items']) && newData.child('title').isString() && newData.child('title').val().length <= 200)"
@@ -366,7 +366,7 @@
     "matchmaking": {
       ".read": "auth != null",
       "$uid": {
-        ".write": "auth != null && auth.uid === $uid && root.child('players').child(auth.uid).child('banned').val() !== true",
+        ".write": "(auth != null && auth.uid === '__ADMIN_UID__' && !newData.exists()) || (auth != null && auth.uid === $uid && root.child('players').child(auth.uid).child('banned').val() !== true)",
         ".validate": "!newData.exists() || (newData.hasChildren(['roomCode','lang','at']) && root.child('rooms').child(newData.child('roomCode').val()).child('hostUid').val() === auth.uid && root.child('rooms').child(newData.child('roomCode').val()).child('visibility').val() === 'public' && root.child('rooms').child(newData.child('roomCode').val()).child('status').val() === 'lobby')",
         "roomCode": {
           ".validate": "newData.isString() && newData.val().matches(/^SL[A-Z0-9]{6,8}$/)"
@@ -411,8 +411,8 @@
           "score"
         ],
         "$uid": {
-          ".write": "auth != null && auth.uid === $uid && auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!auth.token.email || !auth.token.email.endsWith('@sullam-guest.local')) && root.child('players').child(auth.uid).child('banned').val() !== true && $day.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.email_verified === true)",
-          ".validate": "newData.hasChildren(['name','score','games','at'])",
+          ".write": "(auth != null && auth.uid === '__ADMIN_UID__' && !newData.exists()) || (auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous' && (!auth.token.email || !auth.token.email.endsWith('@sullam-guest.local')) && root.child('players').child(auth.uid).child('banned').val() !== true && $day.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.email_verified === true))",
+          ".validate": "!newData.exists() || newData.hasChildren(['name','score','games','at'])",
           "name": {
             ".validate": "!newData.exists() || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 40)"
           },
@@ -438,8 +438,8 @@
           "score"
         ],
         "$uid": {
-          ".write": "auth != null && auth.uid === $uid && auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!auth.token.email || !auth.token.email.endsWith('@sullam-guest.local')) && root.child('players').child(auth.uid).child('banned').val() !== true && $week.matches(/^[0-9]{4}-W[0-9]{2}$/) && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.email_verified === true)",
-          ".validate": "newData.hasChildren(['name','score','games','at'])",
+          ".write": "(auth != null && auth.uid === '__ADMIN_UID__' && !newData.exists()) || (auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous' && (!auth.token.email || !auth.token.email.endsWith('@sullam-guest.local')) && root.child('players').child(auth.uid).child('banned').val() !== true && $week.matches(/^[0-9]{4}-W[0-9]{2}$/) && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.email_verified === true))",
+          ".validate": "!newData.exists() || newData.hasChildren(['name','score','games','at'])",
           "name": {
             ".validate": "!newData.exists() || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 40)"
           },
@@ -465,8 +465,8 @@
           "score"
         ],
         "$uid": {
-          ".write": "auth != null && auth.uid === $uid && auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!auth.token.email || !auth.token.email.endsWith('@sullam-guest.local')) && root.child('players').child(auth.uid).child('banned').val() !== true && !data.exists() && newData.exists() && $window.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-2]$/) && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.email_verified === true)",
-          ".validate": "newData.hasChildren(['name','score','found','total','streak','submittedAt'])",
+          ".write": "(auth != null && auth.uid === '__ADMIN_UID__' && !newData.exists()) || (auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous' && (!auth.token.email || !auth.token.email.endsWith('@sullam-guest.local')) && root.child('players').child(auth.uid).child('banned').val() !== true && !data.exists() && newData.exists() && $window.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-2]$/) && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.email_verified === true))",
+          ".validate": "!newData.exists() || newData.hasChildren(['name','score','found','total','streak','submittedAt'])",
           "name": {
             ".validate": "!newData.exists() || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 40)"
           },

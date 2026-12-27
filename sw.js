@@ -1,6 +1,6 @@
-/* Sullam service worker v80: precache full shell, network-first w/ timeout. */
-const CACHE = 'sullam-v80';
-const V = '?v=80';
+/* Sullam service worker v81: precache full shell, network-first w/ timeout. */
+const CACHE = 'sullam-v81';
+const V = '?v=81';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png',
   './css/tailwind.css' + V, './css/styles.css' + V, './css/retention.css' + V,
   './js/theme-init.js' + V, './js/config.js' + V, './js/sound.js' + V, './js/validation.js' + V,
@@ -8,7 +8,9 @@ const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-19
   './js/vendor/firebase-database-compat.js' + V, './js/verifier-config.js' + V, './js/verifier.js' + V,
   './js/app.js' + V, './js/vendor/qrcode.js' + V, './js/multiplayer.js' + V, './js/i18n.js' + V];
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache:'reload' so precache never bakes in a stale mixed-version shell.
+  const requests = SHELL.map((url) => new Request(url, { cache: 'reload' }));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(requests)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
@@ -23,9 +25,12 @@ self.addEventListener('fetch', (event) => {
     return res;
   });
   if (event.request.mode === 'navigate') {
-    // Never serve a stale index.html on a slow connection: old HTML + new
-    // JS/CSS (or vice versa) caused clipped toasts and broken rooms.
-    event.respondWith(network.catch(() => caches.match(event.request).then((r) => r || caches.match('./index.html'))));
+    // Network-first, but a hanging connection must not blank-hang the
+    // cold start: after 2.5s fall back to the precached shell (assets
+    // are versioned ?v=NN, so shell+assets stay consistent).
+    const fallback = () => caches.match(event.request).then((r) => r || caches.match('./index.html'));
+    const timeout = new Promise((resolve) => setTimeout(() => resolve(fallback()), 2500));
+    event.respondWith(Promise.race([network, timeout]).then((res) => res || network).catch(fallback));
     return;
   }
   const timeout = new Promise((resolve) => setTimeout(() => resolve(caches.match(event.request)), 2500));

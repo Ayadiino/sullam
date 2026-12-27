@@ -26,11 +26,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <!-- Tailwind CSS (self-hosted compiled build, see tailwind.config.js) -->
-  <link rel="stylesheet" href="./css/tailwind.css?v=80" />
+  <link rel="stylesheet" href="./css/tailwind.css?v=81" />
 
   <!-- Custom Sketchbook Theme -->
-  <link rel="stylesheet" href="./css/styles.css?v=80" />
-  <link rel="stylesheet" href="./css/retention.css?v=80" />
+  <link rel="stylesheet" href="./css/styles.css?v=81" />
+  <link rel="stylesheet" href="./css/retention.css?v=81" />
 
   <!-- Sync theme immediately to prevent white flash -->
   <style>/* critical toast/emote: inline so stale cached CSS cannot clip messages */
@@ -38,7 +38,7 @@
 #toast{bottom:calc(20px + env(safe-area-inset-bottom))!important}
 #emote-pop{top:80px!important;bottom:auto!important}
   </style>
-  <script src="./js/theme-init.js?v=80"></script>
+  <script src="./js/theme-init.js?v=81"></script>
 </head>
 <body class="gate-open">
 
@@ -460,6 +460,7 @@
         <button id="btn-share-result" class="sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">مشاركة النتيجة</button>
         <button data-close="modal-end" class="sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">مراجعة السُلَّم</button>
         <button id="btn-end-reveal" class="hidden sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">كشف الإجابات</button>
+        <button id="btn-end-discard" class="hidden sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">تجاهل النتيجة</button>
         <button id="btn-end-retry" class="hidden sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">إعادة إنهاء الجولة</button>
         <button id="btn-end-home" class="sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">الرئيسية</button>
       </div>
@@ -486,18 +487,18 @@
   </div>
 
   <!-- Scripts (in dependency order) -->
-  <script src="./js/config.js?v=80"></script>
-  <script src="./js/sound.js?v=80"></script>
-  <script src="./js/validation.js?v=80"></script>
-  <script src="./js/retention.js?v=80"></script>
-  <script src="./js/vendor/firebase-app-compat.js?v=80"></script>
-  <script src="./js/vendor/firebase-auth-compat.js?v=80"></script>
-  <script src="./js/vendor/firebase-database-compat.js?v=80"></script>
-  <script src="./js/verifier-config.js?v=80"></script>
-  <script src="./js/verifier.js?v=80"></script>
-  <script src="./js/app.js?v=80"></script>
-  <script src="./js/vendor/qrcode.js?v=80"></script>
-  <script src="./js/multiplayer.js?v=80"></script>
-  <script src="./js/i18n.js?v=80"></script>
+  <script src="./js/config.js?v=81"></script>
+  <script src="./js/sound.js?v=81"></script>
+  <script src="./js/validation.js?v=81"></script>
+  <script src="./js/retention.js?v=81"></script>
+  <script src="./js/vendor/firebase-app-compat.js?v=81"></script>
+  <script src="./js/vendor/firebase-auth-compat.js?v=81"></script>
+  <script src="./js/vendor/firebase-database-compat.js?v=81"></script>
+  <script src="./js/verifier-config.js?v=81"></script>
+  <script src="./js/verifier.js?v=81"></script>
+  <script src="./js/app.js?v=81"></script>
+  <script src="./js/vendor/qrcode.js?v=81"></script>
+  <script src="./js/multiplayer.js?v=81"></script>
+  <script src="./js/i18n.js?v=81"></script>
 </body>
 </html>
