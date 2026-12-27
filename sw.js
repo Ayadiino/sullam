@@ -1,9 +1,9 @@
 /* Sullam service worker v85: precache full shell, network-first w/ timeout. */
-const CACHE = 'sullam-v93';
-const V = '?v=93';
+const CACHE = 'sullam-v95';
+const V = '?v=95';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png',
   './css/tailwind.css' + V, './css/styles.css' + V, './css/retention.css' + V,
-  './js/theme-init.js' + V, './js/config.js' + V, './js/sound.js' + V, './js/validation.js' + V,
+  './js/theme-init.js' + V, './js/dialog.js' + V, './js/config.js' + V, './js/sound.js' + V, './js/validation.js' + V,
   './js/retention.js' + V, './js/vendor/firebase-app-compat.js' + V, './js/vendor/firebase-auth-compat.js' + V,
   './js/vendor/firebase-database-compat.js' + V, './js/verifier-config.js' + V, './js/verifier.js' + V,
   './js/app.js' + V, './js/vendor/qrcode.js' + V, './js/multiplayer.js' + V, './js/i18n.js' + V];
