@@ -47,6 +47,8 @@
   let hostAbsentSince = 0;
   let finishedWrittenFor = '';
 
+  const hasGoogleProvider = (u) => Boolean(u && Array.isArray(u.providerData) && u.providerData.some((pr) => pr && pr.providerId === 'google.com'));
+  const isRegisteredUser = (u) => Boolean(u && !u.isAnonymous && !(u.email && u.email.endsWith('@sullam-guest.local')) && (hasGoogleProvider(u) || u.emailVerified === true));
   const toast = (msg) => {
     if (window.SullamGame && window.SullamGame.toast) window.SullamGame.toast(msg);
   };
@@ -636,7 +638,7 @@
     const room = snap.val();
     const existing = room.players && room.players[user.uid];
     const capJoin = room.visibility === 'public' ? 6 : 12;
-    if (Object.keys(room.players || {}).length >= capJoin && !existing) {
+    if (Object.values(room.players || {}).filter((pl) => pl && pl.online !== false).length >= capJoin && !existing) {
       if (!opts.quiet) toast(room.visibility === 'public' ? 'الغرفة العامة مليانة (6 لاعبين) — ابحث مرة ثانية' : 'الغرفة الخاصة مليانة (12 لاعب)');
       return false;
     }
@@ -708,7 +710,7 @@
       const timerSecs = [60, 90, 120].includes(sel0 ? Number(sel0.value) : 90) ? Number(sel0.value) : 90;
       // Roster + timer must be in RTDB before verifier start: worker reads
       // timer from the room and join checks membership against roster.
-      const roster = {}; Object.keys(roomPlayersCache || {}).forEach((k) => { roster[k] = true; });
+      const roster = {}; Object.entries(roomPlayersCache || {}).forEach(([k, pl]) => { if (pl && pl.online !== false) roster[k] = true; });
       // Separate writes: one denied child must not sink the other, and a
       // failed roster write is not fatal (worker also accepts the players
       // node as membership proof).
@@ -786,7 +788,7 @@
       .filter(([uid, v]) => uid !== user.uid && v && /^SL[A-Z0-9]{6}$/.test(String(v.roomCode || ''))
         && (v.lang || 'ar') === myLang
         && Number(v.at) > 0 && now - Number(v.at) <= 10 * 60 * 1000)
-      .sort((a, b) => Number(a[1].at) - Number(b[1].at));
+      .sort((a, b) => (Number(a[1].at) - Number(b[1].at)) || (a[0] < b[0] ? -1 : 1));
     // Try several candidates: the first may be full, playing, or deleted.
     for (const [, v] of waiting.slice(0, 5)) {
       const ok = await joinRoom(v.roomCode, { quiet: true });
@@ -811,10 +813,15 @@
     matchmakingRef.on('value', async (snap2) => {
       if (mergingWorld || !user || roomStatus !== 'lobby' || !roomCode) return;
       const now2 = Date.now();
-      const cands = Object.entries(snap2.val() || {})
+      const all = snap2.val() || {};
+      const mine = all[user.uid];
+      if (!mine || !(Number(mine.at) > 0)) return; // only merge from a queued host
+      const myAt = Number(mine.at);
+      const cands = Object.entries(all)
         .filter(([uid2, v]) => uid2 !== user.uid && v && /^SL[A-Z0-9]{6}$/.test(String(v.roomCode || '')) && v.roomCode !== roomCode
-          && (v.lang || 'ar') === myLang && Number(v.at) > 0 && now2 - Number(v.at) <= 10 * 60 * 1000)
-        .sort((a, b) => Number(a[1].at) - Number(b[1].at));
+          && (v.lang || 'ar') === myLang && Number(v.at) > 0 && now2 - Number(v.at) <= 10 * 60 * 1000
+          && (Number(v.at) < myAt || (Number(v.at) === myAt && uid2 < user.uid)))
+        .sort((a, b) => (Number(a[1].at) - Number(b[1].at)) || (a[0] < b[0] ? -1 : 1));
       if (!cands.length) return;
       mergingWorld = true;
       try {
@@ -1018,9 +1025,7 @@
     score = Math.min(scoreCap, Math.max(0, Math.round(score) || 0));
     found = Math.min(mode === 'speed' ? 60 : 10, Math.max(0, Math.round(found) || 0));
     const uid0 = user.uid;
-    const provider = (user.providerData[0] || {}).providerId || '';
-    const registered = !user.isAnonymous && !(user.email && user.email.endsWith('@sullam-guest.local'))
-      && (provider === 'google.com' || user.emailVerified === true);
+    const registered = isRegisteredUser(user);
     let profName = '';
     try { const ps = await db.ref(`players/${uid0}`).once('value'); const prof = ps.val() || {}; profName = prof.username || prof.name || ''; } catch (e) {}
     const dispName = cleanName(profName || user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]), 40) || 'لاعب';
@@ -1276,7 +1281,7 @@
      warning instead of breaking Daily. Only a definitive already-claimed
      result (the node exists) blocks play. */
   async function claimDailyAttempt(info) {
-    if (!user || user.isAnonymous || (((user.providerData[0] || {}).providerId !== 'google.com') && !user.emailVerified)) return { ok: false, reason: 'guest' };
+    if (!isRegisteredUser(user)) return { ok: false, reason: 'guest' };
     const wid = String((info && info.windowId) || '');
     if (!/^\d{4}-\d{2}-\d{2}-[0-2]$/.test(wid)) return { ok: false, reason: 'window' };
     const uid0 = user.uid;
@@ -1307,7 +1312,7 @@
      One create-only entry per registered player per 8-hour window, keyed
      by uid, name taken from the profile — no free-text impersonation. */
   async function submitChallengeResult(done) {
-    if (!user || user.isAnonymous || (user.email && user.email.endsWith('@sullam-guest.local')) || (((user.providerData[0] || {}).providerId !== 'google.com') && !user.emailVerified)) {
+    if (!isRegisteredUser(user)) {
       return { ok: false, reason: 'guest' };
     }
     if (!done || !/^\d{4}-\d{2}-\d{2}-[0-2]$/.test(String(done.windowId || ''))) {
@@ -1433,9 +1438,7 @@
 
   window.SullamMultiplayer = { createRoom, joinRoom, startRoom, randomWorld, syncScore, sendEmote, rematch, signIn, recordResult, shareGame, renderGoldenLeaderboard, leaveRoom, submitChallengeResult, fetchChallengeLeaderboard, claimDailyAttempt,
     isGuest: () => !user || user.isAnonymous,
-    isRegistered: () => Boolean(user && !user.isAnonymous
-      && !(user.email && user.email.endsWith('@sullam-guest.local'))
-      && (((user.providerData[0] || {}).providerId === 'google.com') || user.emailVerified === true)),
+    isRegistered: () => isRegisteredUser(user),
     getIdToken: async () => {
       const uid0 = user && user.uid;
       if (!user) return '';
