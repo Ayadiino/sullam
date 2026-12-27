@@ -264,14 +264,17 @@ export class RoundDO {
     // Room reveal gate: a player who finishes early must NOT receive the
     // answers while others still play (they could relay them). Items are
     // returned only when everyone is done or the timer expired.
-    const canReveal = body.reveal ? canReveal(round, body.playerKey, now) : false;
-    if (round.mode === 'room' && body.reveal && !p.done && !canReveal) {
+    // revealAllowed, not canReveal: a same-name const shadows the imported
+    // canReveal() in its own initializer (TDZ ReferenceError -> every
+    // finish 500s, answers never reveal). v84 fix.
+    const revealAllowed = body.reveal ? canReveal(round, body.playerKey, now) : false;
+    if (round.mode === 'room' && body.reveal && !p.done && !revealAllowed) {
       return Response.json({ error: 'reveal_locked' }, { status: 403 });
     }
     if (p.resultToken) {
       return Response.json({
-        roundId: round.roundId, items: canReveal ? revealItems(round) : [],
-        revealed: canReveal,
+        roundId: round.roundId, items: revealAllowed ? revealItems(round) : [],
+        revealed: revealAllowed,
         resultToken: p.resultToken, result: p.resultPayload,
         ...(round.mode === 'speed' ? speedTotals(round) : { score: p.score, found: p.found.length }),
       });
@@ -288,8 +291,8 @@ export class RoundDO {
     await this.save(round);
     return Response.json({
       roundId: round.roundId,
-      items: canReveal ? revealItems(round) : [],
-      revealed: canReveal,
+      items: revealAllowed ? revealItems(round) : [],
+      revealed: revealAllowed,
       resultToken: p.resultToken,
       result: payload,
       ...(round.mode === 'speed' ? speedTotals(round) : { score: p.score, found: p.found.length }),
