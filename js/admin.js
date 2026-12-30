@@ -381,6 +381,17 @@
           state.questions = normalizeMap(qs, true);
           state.daily = normalizeMap(daily, true);
 
+          // v127 stats: players node is already admin-readable (Players
+          // tab uses it) — no rules change. Failure only blanks stats.
+          try {
+            const players = await dbRequest('players', 'GET');
+            if (gen !== sessionGen || !state.session) return;
+            playerEntries = Object.entries(players && typeof players === 'object' ? players : {});
+          } catch (e) {
+            if (gen !== sessionGen || !state.session) return;
+            playerEntries = [];
+          }
+
           try {
             const sugg = await dbRequest('suggestions', 'GET');
             if (gen !== sessionGen || !state.session) return;
@@ -424,8 +435,12 @@
         document.querySelectorAll('#view-dash input, #view-dash textarea, #view-dash select, .modal input, .modal textarea, .modal select, .modal-backdrop input, .modal-backdrop textarea, .modal-backdrop select')
           .forEach((el) => { el.value = ''; });
         ['mq-items-container','mq-sugg-banner','db-alert-text','filter-cat','mq-cat','mc-cat'].forEach((id) => { const el = $(id); if (el) el.innerHTML = ''; });
-        ['stat-cats','stat-qs','stat-daily','stat-sugg','tab-sugg-badge','sugg-cnt-new','sugg-cnt-approved','sugg-cnt-rejected','sugg-cnt-all']
+        ['stat-cats','stat-qs','stat-daily','stat-sugg','tab-sugg-badge','sugg-cnt-new','sugg-cnt-approved','sugg-cnt-rejected','sugg-cnt-all',
+         'stat-players','stat-guests','stat-registered','stat-banned','stat-best-golden','stat-games','stat-score','stat-qs-ar','stat-qs-en']
           .forEach((id) => { const el = $(id); if (el) el.textContent = '0'; });
+        ['stat-players-sub','stat-best-golden-name','stat-daily-coverage-sub']
+          .forEach((id) => { const el = $(id); if (el) el.textContent = ''; });
+        const cov = $('stat-daily-coverage'); if (cov) cov.textContent = '0/7';
         ['info-email','info-uid','header-user-email'].forEach((id) => { const el = $(id); if (el) el.textContent = ''; });
         playerEntries = [];
         const pw = $('login-password'); if (pw) pw.value = '';
@@ -549,6 +564,64 @@
         $('sugg-cnt-rejected').textContent = String(rejCount);
         $('sugg-cnt-all').textContent = String(allSuggs.length);
         $('btn-purge-rejected').classList.toggle('hidden', rejCount === 0);
+        renderPlayerStats();
+      }
+
+      // v127: easy stats from existing data only (players/questions/
+      // daily already loaded for the dashboard) — no new tracking,
+      // no rules change. Numbers are sanitised; names via textContent.
+      function statNum(v) { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; }
+      function isGuestPlayer(pl) {
+        const email = String(pl.email || '');
+        return pl.provider === 'guest' || pl.provider === 'guest-pin' ||
+          !email || email.endsWith('@sullam-guest.local');
+      }
+      function questionLang(q) {
+        if (q.lang === 'en' || q.lang === 'ar') return q.lang;
+        return /[\u0600-\u06FF]/.test(String(q.title || '')) ? 'ar' : 'en';
+      }
+      function renderPlayerStats() {
+        let guests = 0, banned = 0, games = 0, score = 0, bestGolden = 0, bestName = '';
+        playerEntries.forEach(([, rawPl]) => {
+          const pl = rawPl && typeof rawPl === 'object' ? rawPl : {};
+          const st = pl.stats && typeof pl.stats === 'object' ? pl.stats : {};
+          if (isGuestPlayer(pl)) guests += 1;
+          if (pl.banned) banned += 1;
+          games += statNum(st.games);
+          score += statNum(st.totalScore);
+          const bg = statNum(st.bestGolden);
+          if (bg > bestGolden) { bestGolden = bg; bestName = String(pl.name || pl.username || ''); }
+        });
+        const total = playerEntries.length;
+        const fmt = (n) => Math.round(n).toLocaleString('en-US');
+        $('stat-players').textContent = fmt(total);
+        $('stat-players-sub').textContent = total ? `${fmt(guests)} ضيف · ${fmt(total - guests)} مسجل` : 'لا يوجد لاعبون بعد';
+        $('stat-guests').textContent = fmt(guests);
+        $('stat-registered').textContent = fmt(total - guests);
+        $('stat-banned').textContent = fmt(banned);
+        $('stat-games').textContent = fmt(games);
+        $('stat-score').textContent = fmt(score);
+        $('stat-best-golden').textContent = fmt(bestGolden);
+        $('stat-best-golden-name').textContent = bestGolden && bestName ? bestName : '';
+
+        const allQs = [...Object.values(state.questions), ...Object.values(state.daily)];
+        $('stat-qs-ar').textContent = fmt(allQs.filter((q) => questionLang(q) === 'ar').length);
+        $('stat-qs-en').textContent = fmt(allQs.filter((q) => questionLang(q) === 'en').length);
+
+        // Daily coverage: distinct dated questions in the next 7
+        // Baghdad days (today included) + undated rotation pool.
+        const today = getBaghdadDate();
+        const dated = new Set();
+        let rotation = 0;
+        Object.values(state.daily).forEach((q) => {
+          if (!q.date) { rotation += 1; return; }
+          const diff = Math.round((Date.parse(q.date + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000);
+          if (diff >= 0 && diff < 7) dated.add(q.date);
+        });
+        $('stat-daily-coverage').textContent = `${dated.size}/7`;
+        $('stat-daily-coverage-sub').textContent =
+          `أيام مجدولة من اليوم لأسبوع · ${rotation} سؤال دوران تلقائي` +
+          (dated.size < 7 && !rotation ? ' · أكو أيام بدون سؤال!' : '');
       }
 
       function renderQuestionsList() {
@@ -1444,6 +1517,7 @@
           const players = await dbRequest('players') || {};
           if (gen !== sessionGen || !state.session) { box.innerHTML = ''; playerEntries = []; return; }
           playerEntries = Object.entries(players && typeof players==='object' ? players : {});
+          renderPlayerStats(); // v127: ban/delete reload keeps stats fresh
           renderPlayers(gen);
         } catch (e) {
           if (gen !== sessionGen || !state.session) { box.innerHTML = ''; playerEntries = []; return; }
