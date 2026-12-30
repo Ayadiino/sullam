@@ -240,6 +240,7 @@
       const orig = btn ? btn.textContent : '';
       if (btn) { btn.disabled = true; btn.textContent = 'جاري إرسال الرابط…'; }
       try {
+        applyAuthLanguage();
         await withTimeout(auth.sendPasswordResetEmail(email), 10000, 'password reset');
         toast('انرسل رابط تغيير الرمز لإيميلك');
       } catch (e) { toast(authErrorText(e)); }
