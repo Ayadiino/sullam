@@ -1,7 +1,7 @@
-/* Sullam service worker v133: precache full shell, network-first w/ timeout.
-   CACHE and asset ?v= must match index/admin asset versions (v133). */
-const CACHE = 'sullam-v133';
-const V = '?v=133';
+/* Sullam service worker v134: precache full shell, network-first w/ timeout.
+   CACHE and asset ?v= must match index/admin asset versions (v134). */
+const CACHE = 'sullam-v134';
+const V = '?v=134';
 const SHELL = ['./', './index.html', './auth-action.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png',
   './css/tailwind.css' + V, './css/styles.css' + V, './css/retention.css' + V,
   './js/theme-init.js' + V, './js/auth-action.js' + V, './js/dialog.js' + V, './js/config.js' + V, './js/sound.js' + V, './js/validation.js' + V,
