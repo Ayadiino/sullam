@@ -1,8 +1,11 @@
-/* Sullam service worker v134: precache full shell, network-first w/ timeout.
-   CACHE and asset ?v= must match index/admin asset versions (v134). */
-const CACHE = 'sullam-v134';
-const V = '?v=134';
-const SHELL = ['./', './index.html', './auth-action.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png',
+/* Sullam service worker v140: precache full shell, network-first w/ timeout.
+   CACHE and asset ?v= must match index/admin asset versions (v140). */
+const CACHE = 'sullam-v140';
+const V = '?v=140';
+const SHELL = ['./', './index.html', './auth-action.html', './manifest.webmanifest', './assets/icon-180.png', './assets/icon-192.png', './assets/icon-512.png', './assets/favicon.svg',
+  './data/categories.json',
+  './assets/avatars/hero-01-baby.webp', './assets/avatars/hero-02-student.webp', './assets/avatars/hero-03-idea.webp', './assets/avatars/hero-04-explorer.webp',
+  './assets/avatars/hero-05-champion.webp', './assets/avatars/hero-06-knight.webp', './assets/avatars/hero-07-wizard.webp', './assets/avatars/hero-08-king.webp',
   './css/tailwind.css' + V, './css/styles.css' + V, './css/retention.css' + V,
   './js/theme-init.js' + V, './js/auth-action.js' + V, './js/dialog.js' + V, './js/config.js' + V, './js/sound.js' + V, './js/validation.js' + V,
   './js/retention.js' + V, './js/vendor/firebase-app-compat.js' + V, './js/vendor/firebase-auth-compat.js' + V,

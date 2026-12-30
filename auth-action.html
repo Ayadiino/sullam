@@ -12,11 +12,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/tailwind.css?v=134" />
-  <link rel="stylesheet" href="./css/styles.css?v=134" />
+  <link rel="stylesheet" href="./css/tailwind.css?v=140" />
+  <link rel="stylesheet" href="./css/styles.css?v=140" />
   <!-- Sets theme + language/dir before first paint; main logic runs on
        DOMContentLoaded after the Firebase scripts below. -->
-  <script src="./js/auth-action.js?v=134"></script>
+  <script src="./js/auth-action.js?v=140"></script>
 </head>
 <body>
   <main class="min-h-full flex flex-col items-center justify-center px-4 py-10">
@@ -30,7 +30,7 @@
 
       <button id="auth-confirm" type="button" class="sketch-btn hidden w-full min-h-[48px] mt-4 px-4 text-base font-bold bg-[var(--accent-2)] text-white"></button>
 
-      <form id="auth-reset-form" class="hidden mt-4" novalidate>
+      <form id="auth-reset-form" method="post" class="hidden mt-4" novalidate>
         <label id="auth-new-label" for="auth-new-password" class="block text-sm font-bold mb-1"></label>
         <input id="auth-new-password" type="password" autocomplete="new-password" minlength="6"
                class="w-full min-h-[48px] px-3 rounded-xl border-2 border-[var(--border)] bg-[var(--bg-card)] text-[var(--ink)]" />
@@ -45,8 +45,8 @@
     </section>
   </main>
 
-  <script src="./js/config.js?v=134"></script>
-  <script src="./js/vendor/firebase-app-compat.js?v=134"></script>
-  <script src="./js/vendor/firebase-auth-compat.js?v=134"></script>
+  <script src="./js/config.js?v=140"></script>
+  <script src="./js/vendor/firebase-app-compat.js?v=140"></script>
+  <script src="./js/vendor/firebase-auth-compat.js?v=140"></script>
 </body>
 </html>
