@@ -15,6 +15,40 @@
     return out.trim();
   };
   const RESERVED_NAMES = new Set(['admin','administrator','sullam','ayadiino','support','moderator','mod','owner','system','official','guest','player','ادمن','المشرف','الدعم','سلم','ضيف','لاعب']);
+  // Offensive username filter (v130): profanity/insults AR+EN and insults
+  // to God/Islam. Normal religious names (Abdullah, Mohammed, Ahmed,
+  // عبدالله، محمد، نور الإسلام) must pass: religion words alone are fine,
+  // only religion + hostility/insult combinations are blocked. Short or
+  // ambiguous words (ass, sex, كس، زب) match whole segments only, so
+  // Hassan/Essex/زبير pass; unambiguous words match as substrings.
+  const OFFENSIVE_SUBSTRINGS = ['fuck','bitch','bastard','whore','slut','cunt','pussy','asshole','bullshit','shithole','motherfuck','faggot','nigger','nigga','porn','pedophile','paedophile','terrorist','rapist','sharmout','sharmuta','qahba','kahba','manyouk','manyuk','khaneeth','ibnalkalb','شرموط','قحبه','عاهره','منيوك','خنيث','لواطي','طيز','كسامك','كساختك','ابنالكلب','ابنالحمار','ياكلب','ياحمار','ينيك'];
+  const OFFENSIVE_SEGMENTS = new Set(['ass','sex','cum','tit','tits','dick','cock','shit','piss','fck','btch','rape','nazi','hitler','kalb','himar','teez','tiz','كس','زب','عير','نيك','كلب','حمار','غبي','احمق','وسخ','قذر','حقير','سافل','منحط','تافه','خنزير','قرد','زباله','خره','خرا','قحبه','شرموطه','عاهره']);
+  const NAME_ALLOW_SEGMENTS = new Set(['scunthorpe','essex','sexton','cumberland','hassan','kassem','qassem','assassin','mashita','dickens','cockburn','titus','analysis','grape','shiitake','زبير','نيكولاس','كساب']);
+  const RELIGION_TERMS = ['allah','islam','muhammad','mohammed','muslim','quran','prophet','الله','الاسلام','اسلام','النبي','محمد','القران','الرسول','مسلم'];
+  const HOSTILE_TERMS = ['fuck','hate','kill','anti','stupid','shit','bitch','dog','pig','death','burn','bomb','terror','ضد','عدو','يكره','كاره','اهانه','اساءه','قتل','حرق','كلب','حمار','غبي','وسخ','قذر','حقير','تافه','خنزير'];
+  function isOffensiveName(raw) {
+    const norm = String(raw || '').normalize('NFKC').toLowerCase()
+      .replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+      .replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+      .replace(/[ً-ٰٟـ]/g, '')
+      .replace(/[@4]/g, 'a').replace(/0/g, 'o').replace(/[1!|]/g, 'i')
+      .replace(/3/g, 'e').replace(/5/g, 's').replace(/7/g, 't').replace(/\$/g, 's');
+    const segments = norm.replace(/[^a-z0-9؀-ۿ]+/g, ' ').split(' ')
+      .filter(Boolean).map((s) => s.replace(/(.)\1{2,}/g, '$1'));
+    if (!segments.length) return false;
+    if (segments.some((s) => OFFENSIVE_SEGMENTS.has(s))) return true;
+    const joined = segments.filter((s) => !NAME_ALLOW_SEGMENTS.has(s)).join('');
+    if (OFFENSIVE_SUBSTRINGS.some((w) => joined.includes(w))) return true;
+    // Insult to God/Islam: explicit phrases (سب الله، لعن النبي...) or a
+    // religion term combined with hostility. سبحان الله must pass, so
+    // bare سب/لعن are not hostile terms on their own.
+    const RELIGION_INSULT_PHRASES = ['سبالله','سبالنبي','شتمالله','لعنالله','لعنالنبي','كفربالله','ضدالاسلام','عدوالاسلام','يكرهالاسلام','اهانهالاسلام','اساءهالاسلام','ضدالنبي','عدوالنبي','fuckallah','fuckislam','fuckmuhammad','fuckmuslim','antiislam','antimuslim','hateislam','killmuslim'];
+    if (RELIGION_INSULT_PHRASES.some((w) => joined.includes(w))) return true;
+    if (RELIGION_TERMS.some((w) => joined.includes(w)) &&
+        HOSTILE_TERMS.some((w) => joined.includes(w))) return true;
+    return false;
+  }
+  // END offensive username filter
   const avatarNeed = (src) => { const a = AVATARS.find(([x]) => x === src); return a ? a[1] : null; };
   const Config = window.SullamConfig || {};
   const setGate = (open) => { const g = $('login-gate'); if (g) g.style.display = open ? '' : 'none'; document.body.classList.toggle('gate-open', !!open); };
@@ -265,7 +299,7 @@
     if (!u) return 'لاعب';
     const raw = cleanName(u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0]), max);
     const key = usernameKey(raw);
-    if (!raw || key.length < 2 || RESERVED_NAMES.has(key)) return 'لاعب';
+    if (!raw || key.length < 2 || RESERVED_NAMES.has(key) || isOffensiveName(raw)) return 'لاعب';
     return raw;
   }
 
@@ -325,6 +359,7 @@
     const key = usernameKey(name);
     if (key.length < 2 || !/[\p{L}\p{N}]/u.test(key)) { toast('اكتب username صحيح — حرفين على الأقل، بدون مسافات'); authBusy = false; if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'ابدأ اللعب بهذا الـ username'; } return; }
     if (RESERVED_NAMES.has(key)) { toast('هذا الاسم محجوز — اختر اسم ثاني'); authBusy = false; if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'ابدأ اللعب بهذا الـ username'; } return; }
+    if (isOffensiveName(name)) { toast('هذا الاسم غير مقبول — اختر اسم ثاني'); authBusy = false; if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'ابدأ اللعب بهذا الـ username'; } return; }
     const progress = (t) => { const b = $('btn-guest-confirm'); if (b) b.textContent = t; };
     try {
       // Anonymous auth first, then claim via transaction. No username
@@ -799,6 +834,7 @@
       if (key.length < 2 || !/[\p{L}\p{N}]/u.test(key)) { toast('الاسم قصير أو غير صالح — اختر اسم ثاني'); return; }
       const derived0 = safeDisplayName(user, 18);
       if (RESERVED_NAMES.has(key) && key !== oldKey && newName !== derived0) { toast('هذا الاسم محجوز — اختر اسم ثاني'); return; }
+      if (isOffensiveName(newName) && key !== oldKey) { toast('هذا الاسم غير مقبول — اختر اسم ثاني'); return; }
       let claimedNew = false;
       try {
         if (newAvatar && newAvatar !== currentAvatar) {
