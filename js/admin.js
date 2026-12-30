@@ -7,6 +7,8 @@
       const DB_URL = String(fb.databaseURL || '').replace(/\/+$/, '');
       const SESSION_KEY = 'sullam_admin_session';
       const IDLE_MS = 30 * 60 * 1000; // admin idle expiry (v119)
+      const RENDER_CAP = 100; // v123: suggestions/players render cap (search/filter narrows)
+      let playerEntries = []; // cached players for capped re-render on search (v123)
       let idleTimer = null;
       let lastActivityAt = 0;
       let lastIdlePersistAt = 0; // throttle sessionStorage writes separately (v120)
@@ -350,8 +352,12 @@
         console.error(err);
         if (err && err.message === 'PERMISSION_DENIED') {
           const uid = state.session ? escapeHtml(state.session.uid) : '';
-          showDbAlert(`Firebase رفض الوصول! تأكد إنك حطيت الـ UID هذا بالضبط داخل تبويب <strong>Rules</strong> وضغطت <strong>Publish</strong>:<br><code class="font-mono font-bold bg-[var(--bg-soft)] px-2 py-0.5 rounded inline-block mt-1">${uid}</code>`);
-          toast('مرفوض من قواعد الأمان (تحقق من الـ UID)');
+          // v123: any Firebase account can sign in here; only the admin
+          // UID in the rules can read/write. Say that plainly first —
+          // a player account is not an admin account — then keep the
+          // UID for the owner setting up / republishing rules.
+          showDbAlert(`هذا الحساب ما عنده صلاحية أدمن، فما يقدر يشوف أو يعدّل شي هنا. سجّل دخول بحساب الأدمن نفسه.<br>إذا هذا هو حساب الأدمن فعلاً، تأكد إن الـ UID هذا موجود بالضبط داخل تبويب <strong>Rules</strong> وإنك ضغطت <strong>Publish</strong>:<br><code class="font-mono font-bold bg-[var(--bg-soft)] px-2 py-0.5 rounded inline-block mt-1">${uid}</code>`);
+          toast('هذا الحساب مو حساب أدمن — مرفوض من قواعد الأمان');
         } else {
           toast(`خطأ: ${err.message || 'تعذر الاتصال'}`);
         }
@@ -421,6 +427,7 @@
         ['stat-cats','stat-qs','stat-daily','stat-sugg','tab-sugg-badge','sugg-cnt-new','sugg-cnt-approved','sugg-cnt-rejected','sugg-cnt-all']
           .forEach((id) => { const el = $(id); if (el) el.textContent = '0'; });
         ['info-email','info-uid','header-user-email'].forEach((id) => { const el = $(id); if (el) el.textContent = ''; });
+        playerEntries = [];
         const pw = $('login-password'); if (pw) pw.value = '';
         const alertBox = $('db-alert'); if (alertBox) alertBox.classList.add('hidden');
       }
@@ -682,7 +689,11 @@
           return;
         }
 
-        container.innerHTML = list.map((s) => {
+        const shownSuggs = list.slice(0, RENDER_CAP);
+        const capNotice = list.length > shownSuggs.length
+          ? `<div class="sketch-soft p-3 text-center text-xs text-[var(--ink-muted)]">دا أعرض أول ${shownSuggs.length} من ${list.length} اقتراح حتى ما تثقل الصفحة — ابحث أو صفّي حتى توصل للباقي.</div>`
+          : '';
+        container.innerHTML = capNotice + shownSuggs.map((s) => {
           const st = getSuggStatus(s);
           const statusStyle = {
             new: 'background:var(--accent-2);color:#FAF5EB;border-color:var(--border);',
@@ -753,6 +764,27 @@
       $('filter-cat').addEventListener('change', renderQuestionsList);
       $('filter-search').addEventListener('input', renderQuestionsList);
       $('sugg-search').addEventListener('input', renderSuggestionsList);
+
+      // Duplicate-title warning (v123): normalised comparison so
+      // diacritics/tatweel/ة-ه/ى-ي/punctuation variants still match.
+      function normalizeTitle(t) {
+        return String(t || '').toLowerCase()
+          .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+          .replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+          .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+      }
+      function findDuplicateQuestions(title, target, id) {
+        const norm = normalizeTitle(title);
+        if (!norm) return [];
+        const dupes = [];
+        [['questions', 'الفردي'], ['daily', 'تحدي اليوم']].forEach(([pool, label]) => {
+          Object.values(state[pool] || {}).forEach((q) => {
+            if (pool === target && q.id === id) return; // editing itself
+            if (normalizeTitle(q.title) === norm) dupes.push(`${label} «${q.id}»: ${q.title || ''}`);
+          });
+        });
+        return dupes;
+      }
 
       /* -------------------------------------------------------------------
          QUESTION MODAL
@@ -909,6 +941,11 @@
         }
         if (!state.editingQuestion && state[target] && state[target][id]) {
           if (!(await window.SullamDialog.confirm(`يوجد سؤال بنفس المعرّف «${id}»: ${state[target][id].title || ''}. الحفظ راح يستبدله. متأكد؟`))) { unlockBtn(btn); return; }
+        }
+        const dupes = findDuplicateQuestions(title, target, id);
+        if (dupes.length) {
+          const shown = dupes.slice(0, 3).join('؛ ') + (dupes.length > 3 ? ` (+${dupes.length - 3})` : '');
+          if (!(await window.SullamDialog.confirm(`تنبيه: أكو سؤال بنفس العنوان تقريباً: ${shown}. متأكد تريد تحفظ هذا كسؤال ثاني؟`))) { unlockBtn(btn); return; }
         }
         if (!genOk(gen)) { unlockBtn(btn); return; }
         btn.textContent = 'جارٍ الحفظ...';
@@ -1362,8 +1399,8 @@
         const week = `${isoYear}-W${String(1 + Math.round((date - jan4) / (7 * 86400000))).padStart(2, '0')}`;
         return { day, week, windowId: `${day}-${slot}` };
       }
-      // Delete a player's board rows (current periods + golden) and queue
-      // entry. Returns labels that rules DENIED so the UI never lies.
+      // Delete a player's board rows (current periods + golden).
+      // Returns labels that rules DENIED so the UI never lies.
       async function cleanupPlayerBoards(uid) {
         const k = baghdadKeys();
         const targets = [
@@ -1371,7 +1408,6 @@
           [`leaderboardDaily/${k.day}/${uid}`, 'اليومية'],
           [`leaderboardWeekly/${k.week}/${uid}`, 'الأسبوعية'],
           [`leaderboardChallenge/${k.windowId}/${uid}`, 'تحدي اليوم'],
-          [`matchmaking/${uid}`, 'طابور المطابقة'],
         ];
         const denied = [];
         for (const [path, label] of targets) {
@@ -1379,10 +1415,26 @@
         }
         return denied;
       }
+      // Returns 'none' | 'deleted' | 'not-owner' | 'failed' so delete
+      // reporting never claims a claim was freed when it wasn't (v123).
       async function deleteUsernameClaim(pl, uid) {
         const key = pl.usernameKey || '';
-        if (!key) return;
-        try { const owner = await dbRequest(`usernames/${encodeURIComponent(key)}`); const ownerUid = owner && typeof owner === 'object' ? (owner.uid || owner.value) : owner; if (ownerUid === uid) await dbRequest(`usernames/${encodeURIComponent(key)}`, 'DELETE'); } catch (e) {}
+        if (!key) return 'none';
+        try {
+          const owner = await dbRequest(`usernames/${encodeURIComponent(key)}`);
+          const ownerUid = owner && typeof owner === 'object' ? (owner.uid || owner.value) : owner;
+          if (ownerUid !== uid) return 'not-owner';
+          await dbRequest(`usernames/${encodeURIComponent(key)}`, 'DELETE');
+          return 'deleted';
+        } catch (e) { return 'failed'; }
+      }
+      function claimFailureNote(status) {
+        if (status === 'failed') return 'حجز الاسم ما انحذف';
+        if (status === 'not-owner') return 'حجز الاسم مو باسم هذا اللاعب فما انمس';
+        return '';
+      }
+      function playerSearchText(uid, pl) {
+        return [pl.name, pl.username, pl.username ? '@' + pl.username : '', pl.usernameKey, pl.email, pl.provider, uid, pl.email ? '' : 'حساب ضيف guest', pl.banned ? 'محظور banned' : ''].filter(Boolean).join(' ').toLowerCase();
       }
       async function loadPlayers() {
         const gen = sessionGen;
@@ -1390,14 +1442,34 @@
         box.innerHTML = '<p class="text-sm">جارٍ التحميل…</p>';
         try {
           const players = await dbRequest('players') || {};
-          if (gen !== sessionGen || !state.session) { box.innerHTML = ''; return; }
-          const entries = Object.entries(players && typeof players==='object' ? players : {});
-          if (!entries.length) {
-            box.innerHTML = '<p class="text-sm text-[var(--ink-muted)]">لا يوجد لاعبون مسجلون بعد.</p>';
-            return;
-          }
-          box.innerHTML = '';
-          entries.forEach(([uid, rawPl]) => {
+          if (gen !== sessionGen || !state.session) { box.innerHTML = ''; playerEntries = []; return; }
+          playerEntries = Object.entries(players && typeof players==='object' ? players : {});
+          renderPlayers(gen);
+        } catch (e) {
+          if (gen !== sessionGen || !state.session) { box.innerHTML = ''; playerEntries = []; return; }
+          box.innerHTML = '<p class="text-sm text-[var(--accent)]">تعذر تحميل اللاعبين — تحقق من قواعد قاعدة البيانات.</p>';
+          handleDbError(e);
+        }
+      }
+      function renderPlayers(gen = sessionGen) {
+        const box = $('list-players');
+        if (!playerEntries.length) {
+          box.innerHTML = '<p class="text-sm text-[var(--ink-muted)]">لا يوجد لاعبون مسجلون بعد.</p>';
+          return;
+        }
+        const q = (($('players-search') && $('players-search').value) || '').trim().toLowerCase();
+        const matched = playerEntries.filter(([uid, rawPl]) =>
+          !q || playerSearchText(uid, rawPl && typeof rawPl === 'object' ? rawPl : {}).includes(q));
+        const empty = $('players-search-empty');
+        if (empty) empty.classList.toggle('hidden', matched.length > 0 || !q);
+        box.innerHTML = '';
+        if (matched.length > RENDER_CAP) {
+          const note = document.createElement('p');
+          note.className = 'text-xs text-[var(--ink-muted)]';
+          note.textContent = `دا أعرض أول ${RENDER_CAP} من ${matched.length} لاعب حتى ما تثقل الصفحة — ابحث بالاسم أو الإيميل حتى توصل للباقي.`;
+          box.appendChild(note);
+        }
+        matched.slice(0, RENDER_CAP).forEach(([uid, rawPl]) => {
             const pl = rawPl && typeof rawPl==='object' ? rawPl : {};
             const st = pl.stats && typeof pl.stats==='object' ? pl.stats : {};
             const card = document.createElement('div');
@@ -1420,12 +1492,14 @@
               </div>`;
             card.querySelector('[data-act="ban"]').addEventListener('click', async (ev) => {
               const btn = ev.currentTarget; if (!lockBtn(btn)) return;
-              if (!(await window.SullamDialog.confirm(pl.banned ? 'رفع الحظر عن هذا الحساب؟' : 'حظر هذا الحساب؟'))) { unlockBtn(btn); return; }
+              if (!(await window.SullamDialog.confirm(pl.banned ? 'رفع الحظر عن هذا الحساب؟ نقاطه القديمة باللوحات ما ترجع.' : 'حظر هذا الحساب؟ راح تنحذف نقاطه من لوحات المتصدرين الحالية هم.'))) { unlockBtn(btn); return; }
               if (!genOk(gen)) { unlockBtn(btn); return; }
               try { const cur = await dbRequest(`players/${uid}/banned`); if (!genOk(gen)) { unlockBtn(btn); return; } await dbRequest(`players/${uid}/banned`, 'PUT', !cur); if (!genOk(gen)) return;
-                let note = '';
-                if (!cur) { try { await dbRequest(`matchmaking/${uid}`, 'DELETE'); } catch (e) { note = ' — بس ما انحذف من طابور المطابقة (قواعد الأمان بعدها ما تحدثت)'; } }
-                toast((cur ? 'انرفع الحظر' : 'انحظر الحساب') + note); loadPlayers(); }
+                // Ban also cleans current board rows (v123) so a banned
+                // cheater does not keep ranking; denied boards are named.
+                const deniedBan = cur ? [] : await cleanupPlayerBoards(uid);
+                if (!genOk(gen)) return;
+                toast(cur ? 'انرفع الحظر' : 'انحظر الحساب وانمسحت نقاطه من اللوحات' + (deniedBan.length ? ` — ما انحذف من: ${deniedBan.join('، ')} (قواعد الأمان بعدها ما تحدثت)` : '')); loadPlayers(); }
               catch (e) { btn.disabled = false; handleDbError(e); }
             });
             const resetBtn = card.querySelector('[data-act="reset"]');
@@ -1448,10 +1522,11 @@
               if (!(await window.SullamDialog.confirm(`تصفير PIN للاعب ${pl.name || ''}؟ راح يتحرر الـ username ويقدر يسوي حساب جديد بنفس الاسم وPIN جديد، ونقاطه القديمة تنحذف.`))) { unlockBtn(pinResetBtn); return; }
               if (!genOk(gen)) { unlockBtn(pinResetBtn); return; }
               try {
-                await deleteUsernameClaim(pl, uid);
+                const claimPin = await deleteUsernameClaim(pl, uid);
                 await dbRequest(`players/${uid}`, 'DELETE');
                 const deniedPin = await cleanupPlayerBoards(uid);
-                toast('انصفّر الـ PIN — يقدر يسوي حساب جديد بنفس الاسم' + (deniedPin.length ? ` — ما انحذف من: ${deniedPin.join('، ')} (قواعد الأمان بعدها ما تحدثت)` : ''));
+                const pinNotes = [deniedPin.length ? `ما انحذف من: ${deniedPin.join('، ')} (قواعد الأمان بعدها ما تحدثت)` : '', claimFailureNote(claimPin)].filter(Boolean);
+                toast((pinNotes.length ? 'انصفّر الـ PIN جزئياً' : 'انصفّر الـ PIN — يقدر يسوي حساب جديد بنفس الاسم') + (pinNotes.length ? ` — ${pinNotes.join('؛ ')}` : ''));
                 loadPlayers();
               } catch (e) { handleDbError(e); } finally { unlockBtn(pinResetBtn); }
             });
@@ -1463,33 +1538,18 @@
               try {
                 await dbRequest(`players/${uid}`, 'DELETE');
                 const denied = await cleanupPlayerBoards(uid);
-                await deleteUsernameClaim(pl, uid);
-                toast('انحذفت بيانات اللاعب' + (denied.length ? ` — ما انحذف من: ${denied.join('، ')} (قواعد الأمان بعدها ما تحدثت)` : ''));
+                const claimStatus = await deleteUsernameClaim(pl, uid);
+                const delNotes = [denied.length ? `ما انحذف من: ${denied.join('، ')} (قواعد الأمان بعدها ما تحدثت)` : '', claimFailureNote(claimStatus)].filter(Boolean);
+                toast((delNotes.length ? 'انحذفت بيانات اللاعب جزئياً' : 'انحذفت بيانات اللاعب') + (delNotes.length ? ` — ${delNotes.join('؛ ')}` : ''));
                 loadPlayers();
               } catch (e) { handleDbError(e); } finally { unlockBtn(delBtn); }
             });
             box.appendChild(card);
-          });
-          const ps = $('players-search'); if (ps && ps.value) ps.dispatchEvent(new Event('input'));
-        } catch (e) {
-          if (gen !== sessionGen || !state.session) { box.innerHTML = ''; return; }
-          box.innerHTML = '<p class="text-sm text-[var(--accent)]">تعذر تحميل اللاعبين — تحقق من قواعد قاعدة البيانات.</p>';
-          handleDbError(e);
-        }
+        });
       }
       const loadPlayersBtn = $('btn-load-players');
       if (loadPlayersBtn) loadPlayersBtn.addEventListener('click', loadPlayers);
       const playersSearch = $('players-search');
-      if (playersSearch) playersSearch.addEventListener('input', () => {
-        const q = playersSearch.value.trim().toLowerCase();
-        let visible = 0;
-        document.querySelectorAll('#list-players > div').forEach((card) => {
-          const show = !q || (card.dataset.search || '').includes(q);
-          card.classList.toggle('hidden', !show);
-          if (show) visible++;
-        });
-        const empty = $('players-search-empty');
-        if (empty) empty.classList.toggle('hidden', visible > 0 || !q);
-      });
+      if (playersSearch) playersSearch.addEventListener('input', () => renderPlayers());
       document.querySelectorAll('[data-tab="players"]').forEach((b) => b.addEventListener('click', loadPlayers));
     })();

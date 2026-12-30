@@ -2,7 +2,7 @@
   'use strict';
   // Client for the server answer verifier (worker/). Disabled unless
   // window.SULLAM_VERIFIER_URL is set in js/verifier-config.js.
-  // When enabled, solo/daily/golden/room guesses are checked server-side
+  // When enabled, solo/daily/golden guesses are checked server-side
   // and this browser never receives answers/aliases/facts before reveal.
   const base = () => String(window.SULLAM_VERIFIER_URL || '').replace(/\/$/, '');
   const TIMEOUT_MS = 8000;
@@ -56,7 +56,6 @@
     enabled: () => Boolean(base()),
     titles: () => call('/api/bank/titles', {}),
     start: (payload) => call('/api/round/start', payload),
-    join: (roundId) => call('/api/round/join', { roundId }),
     guess: (roundId, guess) => call('/api/round/guess', { roundId, guess }),
     hint: (roundId, questionId) => call('/api/round/hint', { roundId, questionId: questionId || '' }),
     next: (roundId, fromQuestionId) => call('/api/round/next', { roundId, fromQuestionId: fromQuestionId || '' }),

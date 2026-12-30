@@ -22,10 +22,8 @@
         // on the play screen): not in-game any more, but an update
         // reload still yanks what the player is reading (v117).
         if (window.__sullamResultReview) return true;
-        // Lobby waiting on friends, open modal/drawer, or a form being
-        // typed in: an update reload must not yank that state (v110).
-        var friends = document.getElementById('screen-friends');
-        if (friends && !friends.classList.contains('hidden') && friends.offsetParent !== null) return true;
+        // Open modal/drawer or a form being typed in: an update
+        // reload must not yank that state (v110).
         var drawer = document.getElementById('profile-drawer');
         if (drawer && !drawer.classList.contains('hidden')) return true;
         var modals = document.querySelectorAll('[id^="modal-"]');

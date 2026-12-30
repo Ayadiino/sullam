@@ -39,7 +39,7 @@
     el._t = setTimeout(() => { el.style.opacity = '0'; el.style.visibility = 'hidden'; }, hold);
   }
 
-  function hintCap() { return state.mode === 'room' ? 1 : 3; }
+  function hintCap() { return 3; }
   function updateHintLabel() {
     const lab = $('hint-label'); const btn = $('btn-hint');
     if (!lab || !btn) return;
@@ -168,7 +168,7 @@
      STATE
      ------------------------------------------------------------------- */
   const state = {
-    mode: 'home', // 'solo' | 'daily' | 'speed' | 'room'
+    mode: 'home', // 'solo' | 'daily' | 'speed'
     category: 'gen',
     playerName: (() => { try { return localStorage.getItem('sullam_name') || 'لاعب'; } catch (e) { return 'لاعب'; } })(),
     seen: safeParseSet('sullam_seen'),
@@ -178,9 +178,6 @@
     attempts: 5,
     score: 0,
     active: false,
-    roomCode: null,
-    rivals: [],
-    rivalTimer: null,
     speedTimer: null,
     speedEndAt: 0,
     speedTimeLeft: 60,
@@ -189,11 +186,6 @@
     speedRun: null, // { usedIds:Set, questionsDone, correctItems, level }
     combo: 0,
     hintsUsed: 0,
-    roomEndsAt: 0,
-    roomDuration: 90,
-    roomVisibility: 'private',
-    roomTimer: null,
-    roomPlayers: {},
     myUid: '',
     dailyWindowId: '',
     dailyDate: '',
@@ -668,9 +660,6 @@
     const totalQuestions = run.questionsDone + 1;
     state.active = false;
     stopSpeedTimer();
-    clearInterval(state.rivalTimer);
-    clearInterval(state.roomTimer);
-    if (state.mode === 'room' && window.SullamMultiplayer) window.SullamMultiplayer.syncScore(state.score, state.found.size, state.attempts, true);
     renderLadder(true);
     const { best, isNewBest } = saveSpeedBest({
       score: state.score,
@@ -709,12 +698,11 @@
     currentScreen = id;
     if (id !== 'screen-play') { window.__sullamInGame = false; window.__sullamResultReview = false; }
     if (window.__sullamScreenReady) { if (id === 'screen-home') Sound.exit(); else Sound.enter(); }
-    clearInterval(state.rivalTimer);
     // Keep the Golden Minute clock running while advancing between questions.
     if (!(id === 'screen-play' && state.mode === 'speed' && state.speedRun && state.speedEndAt > Date.now())) {
       stopSpeedTimer();
     }
-    ['screen-home', 'screen-categories', 'screen-friends', 'screen-play'].forEach((s) => {
+    ['screen-home', 'screen-categories', 'screen-play'].forEach((s) => {
       $(s).classList.toggle('active', s === id);
     });
     if (id === 'screen-home') {
@@ -769,7 +757,6 @@
         dataLoaded = true;
         populateSuggestCategories();
         if (banner) banner.classList.add('hidden');
-        handleInviteLinkFromUrl();
       } catch (e) {
         if (banner) banner.classList.remove('hidden');
         toast('تعذر تحميل الأسئلة حالياً — تأكد من الاتصال بالإنترنت');
@@ -841,7 +828,6 @@
     if (usingFirebase) {
       if ($('fb-dot')) $('fb-dot').className = 'w-2 h-2 rounded-full bg-[var(--sage)]';
     }
-    handleInviteLinkFromUrl();
   }
 
   let dataLoadPromise = null;
@@ -865,7 +851,7 @@
     const grid = $('category-grid');
     grid.textContent = '';
     // Session language (v119), not stored pref: counts must follow the
-    // toggle / room language actually on screen.
+    // toggle language actually on screen.
     const lang = (window.SullamI18n && window.SullamI18n.getLang)
       ? window.SullamI18n.getLang()
       : (localStorage.getItem('sullam_lang') || 'ar');
@@ -963,7 +949,6 @@
   function loadQuestion(q, mode, opts = {}) {
     window.__sullamResultReview = false; // a live round replaces any result review (v117)
     if (!opts.keepTimer) stopSpeedTimer();
-    clearInterval(state.rivalTimer);
     state.mode = mode;
     state.finishedRoundId = '';
     state.finishFailed = false;
@@ -1005,7 +990,7 @@
 
     const cat = CATEGORIES.find((c) => c.id === q.category);
     const total = q.items.length;
-    $('play-mode-pill').textContent = mode === 'daily' ? 'تحدي اليوم' : mode === 'speed' ? 'الدقيقة الذهبية' : mode === 'room' ? 'غرفة جماعية' : 'اللعب الفردي';
+    $('play-mode-pill').textContent = mode === 'daily' ? 'تحدي اليوم' : mode === 'speed' ? 'الدقيقة الذهبية' : 'اللعب الفردي';
     $('play-back-label').textContent = mode === 'solo' ? 'تغيير القسم' : 'الرئيسية';
     $('q-badge').textContent = mode === 'daily' ? 'اليومي' : (cat ? cat.name : 'عام');
     $('q-title').textContent = q.title;
@@ -1025,10 +1010,9 @@
     // Golden Minute: no reveal button — revealing must not farm new questions.
     // A question only ends by completing it or exhausting attempts.
     if ($('btn-reveal')) { $('btn-reveal').classList.toggle('hidden', mode === 'speed');
-      $('btn-reveal').textContent = mode === 'daily' ? 'استسلام وكشف الإجابات' : mode === 'room' ? 'إنهاء جولتي' : 'استسلام'; }
+      $('btn-reveal').textContent = mode === 'daily' ? 'استسلام وكشف الإجابات' : 'استسلام'; }
     window.__sullamInGame = true;
-    $('room-live-board').classList.toggle('hidden', mode !== 'room');
-    if ($('speed-timer-wrap')) $('speed-timer-wrap').classList.toggle('hidden', mode !== 'speed' && mode !== 'room');
+    if ($('speed-timer-wrap')) $('speed-timer-wrap').classList.toggle('hidden', mode !== 'speed');
     if ($('daily-leaderboard-card')) $('daily-leaderboard-card').innerHTML = '';
 
     renderDots();
@@ -1036,47 +1020,10 @@
     $('modal-end').classList.add('hidden');
     showScreen('screen-play');
 
-    if (mode === 'room') {
-      $('active-room-code').textContent = String(state.roomCode).replace(/^(SL)(.+)$/, '$1-$2');
-      $('btn-new-q').textContent = 'ريماتش';
-      renderRoomBoard();
-      startRivals();
-      state.roomDuration = Number(opts.timerSecs) || 90;
-      startRoomTimer(opts.startedAt);
-    } else {
-      $('btn-new-q').textContent = 'سؤال غيره';
-      clearInterval(state.roomTimer);
-      if (mode === 'speed' && !opts.keepTimer) startSpeedTimer();
-    }
+    $('btn-new-q').textContent = 'سؤال غيره';
+    if (mode === 'speed' && !opts.keepTimer) startSpeedTimer();
   }
-
-  function startRoomTimer(startedAt) {
-    clearInterval(state.roomTimer);
-    const start = Number(startedAt) > 0 ? Number(startedAt) : Date.now();
-    state.roomEndsAt = start + state.roomDuration * 1000;
-    const tick = () => {
-      const leftMs = Math.max(0, state.roomEndsAt - Date.now());
-      const left = Math.ceil(leftMs / 1000);
-      const en = localStorage.getItem('sullam_lang') === 'en';
-      const el = $('room-timer');
-      if (el) el.textContent = en ? left + 's' : left + ' ث';
-      const txt = $('speed-time-text');
-      const fill = $('speed-bar-fill');
-      const wrap = $('speed-timer-wrap');
-      if (txt) txt.textContent = en ? left + 's' : left + ' ث';
-      if (fill) fill.style.width = Math.min(100, (leftMs / (state.roomDuration * 1000)) * 100) + '%';
-      if (wrap) wrap.classList.toggle('urgent', left <= 10);
-      if (left <= 0 && state.active && state.mode === 'room') {
-        clearInterval(state.roomTimer);
-        toast('انتهى وقت الجولة');
-        if (state.verifierRoundId) finishServerRound(false);
-        else finishRound(false);
-      }
-    };
-    tick();
-    state.roomTimer = setInterval(tick, 500);
-  }
-
+ 
 
   /* -------------------------------------------------------------------
      SERVER VERIFIER (optional; js/verifier-config.js flag, off by default)
@@ -1119,19 +1066,12 @@
     }
     if (resp.serverNow) state.serverClockOffset = Number(resp.serverNow) - Date.now();
     if (mode === 'speed' && resp.expiresAt) state.speedEndAt = resp.expiresAt - state.serverClockOffset;
-    if (mode === 'room') syncRoomFromServer(resp.done);
     return q;
-  }
-  function syncRoomFromServer(done) {
-    if (state.mode === 'room' && window.SullamMultiplayer) {
-      window.SullamMultiplayer.syncScore(state.score, state.found.size, state.attempts, Boolean(done));
-      renderRoomBoard();
-    }
   }
   // Completed Daily must not leave live-looking dead controls behind
   // (guess/hint/surrender do nothing once state.active=false).
   function hideDailyControls() {
-    ['guess-form','btn-hint','btn-new-q','btn-reveal','btn-leave-room-play','room-live-board','speed-timer-wrap']
+    ['guess-form','btn-hint','btn-new-q','btn-reveal','speed-timer-wrap']
       .forEach((id) => { const el = $(id); if (el) el.classList.add('hidden'); });
     window.__sullamInGame = false;
   }
@@ -1256,8 +1196,8 @@
       const alreadyRecorded = isRoundRecorded(roundId);
       if (alreadyRecorded) opts = { ...opts, noRecord: true };
       const revealed = resp.revealed !== false && Boolean(resp.items && resp.items.length);
-      const keepHidden = state.mode === 'room' && !revealed;
-      const noReveal = !revealed && state.mode !== 'room';
+      const keepHidden = false;
+      const noReveal = !revealed;
       setFinishFailedUI(false);
       if (noReveal && opts.revealed) toast('انتهت الجولة بدون كشف الإجابات — نقاط اللي لقيتها بس تنحسب');
       if (!state.active && keepHidden) { renderLadder(false); const b = $('btn-end-reveal'); if (b) b.classList.remove('hidden'); return; }
@@ -1429,9 +1369,6 @@
       state.speedTimeLeft = remainingSecs;
     }
     stopSpeedTimer();
-    clearInterval(state.rivalTimer);
-    clearInterval(state.roomTimer);
-    if (state.mode === 'room' && window.SullamMultiplayer) window.SullamMultiplayer.syncScore(state.score, state.found.size, state.attempts, true);
 
     renderLadder(!(opts.keepHidden || opts.noReveal));
     if (won) Sound.win();
@@ -1524,7 +1461,7 @@
         ? 'عرض الترتيب'
         : isSpeed
           ? 'جولة سرعة جديدة'
-          : state.mode === 'room' ? 'ريماتش — رجوع للوبي' : 'سؤال ثاني';
+          : 'سؤال ثاني';
     }
 
     if (isSpeed) {
@@ -1540,7 +1477,7 @@
     }
     $('end-score').textContent = String(state.score);
     $('end-found').textContent = `${state.found.size}/${state.question.items.length}`;
-    if (!opts.noRecord && !(opts.revealed && state.found.size === 0 && state.mode !== 'daily') && !(state.mode === 'room' && state.roomVisibility !== 'public')) recordAndMark(state.mode, state.score, state.found.size, opts.recordRoundId || '');
+    if (!opts.noRecord && !(opts.revealed && state.found.size === 0 && state.mode !== 'daily')) recordAndMark(state.mode, state.score, state.found.size, opts.recordRoundId || '');
     const endRevealBtn = $('btn-end-reveal');
     if (endRevealBtn) endRevealBtn.classList.toggle('hidden', !(opts.keepHidden && state.finishedRoundId));
     window.__sullamResultReview = true; // result review on the play screen is busy for SW update reload (v117)
@@ -1610,7 +1547,6 @@
       });
       $('q-progress-text').textContent = `${state.found.size} / ${state.question.items.length}`;
       renderLadder(false); renderDots();
-      syncRoomFromServer(resp.done);
       Sound.invalid();
       setFeedback('هذه الإجابة مكتشفة مسبقاً!', 'warn');
       if (state.found.size >= state.question.items.length || resp.done) {
@@ -1639,7 +1575,6 @@
       $('wrong-list').appendChild(chip);
     }
     renderDots();
-    syncRoomFromServer(resp.done || resp.questionDone);
     if (resp.questionDone) {
       const won = state.found.size >= state.question.items.length;
       if (state.mode === 'speed') {
@@ -1670,7 +1605,6 @@
       $('hint-box').classList.remove('hidden');
       if (resp.rank) state.hinted.add(resp.rank - 1);
       persistHint($('hint-box').textContent); updateHintLabel();
-      syncRoomFromServer(resp.done);
     } catch (err) {
       if (gen !== state.sessionGen || state.verifierRoundId !== hintRoundId) return; // stale round error
       if (err && err.code === 'stale_question') return; // hint tapped on previous Golden question: not charged
@@ -1679,7 +1613,7 @@
         if (state.speedEndAt > Date.now()) serverNextSpeed(); else finishServerSpeed();
       }
       else if (err && err.code === 'round_expired') { if (state.mode === 'speed') finishServerSpeed(); else finishServerRound(false); }
-      else if (err && err.code === 'hint_cap') toast(state.mode === 'room' ? 'بالأونلاين تلميح واحد بس بالجولة' : 'خلصت التلميحات بهذه الجولة');
+      else if (err && err.code === 'hint_cap') toast('خلصت التلميحات بهذه الجولة');
       else if (err && err.code === 'hint_needs_50') toast('تحتاج 50 نقطة حتى تستخدم التلميح');
       else toast('تعذر التلميح — تأكد من الإنترنت');
     } finally { state.hintBusy = false; updateHintLabel(); }
@@ -1689,7 +1623,6 @@
     e.preventDefault();
     if (!state.active || state.nextBusy) return;
     if (state.mode === 'speed' && state.speedEndAt && Date.now() >= state.speedEndAt) { finishSpeedRun(); return; }
-    if (state.mode === 'room' && state.roomEndsAt && Date.now() >= state.roomEndsAt) { if (state.verifierRoundId) finishServerRound(false); else finishRound(false); return; }
     const inp = $('guess-input');
     const raw = inp.value.trim();
     if (!raw) return;
@@ -1710,13 +1643,6 @@
       state.combo += 1;
       let pts = idx === 0 ? 30 : idx === 1 ? 20 : 10;
       let bonusNote = '';
-      if (state.mode === 'room') {
-        const comboBonus = Math.min(10, (state.combo - 1) * 2);
-        const secsLeft = Math.max(0, Math.ceil((state.roomEndsAt - Date.now()) / 1000));
-        const speedBonus = Math.min(5, Math.floor(secsLeft / 18));
-        pts += comboBonus + speedBonus;
-        if (comboBonus || speedBonus) bonusNote = ` (كومبو +${comboBonus} · سرعة +${speedBonus})`;
-      }
       state.score += pts;
       $('score-val').textContent = String(state.score);
       $('q-progress-text').textContent = `${state.found.size} / ${state.question.items.length}`;
@@ -1725,10 +1651,6 @@
       if (ret) ret.onCorrectAnswer(pts);
       renderLadder(false);
       setFeedback(`صح! الدرجة #${idx + 1}: ${state.question.items[idx].name} (+${pts})${bonusNote}`, 'ok');
-      if (state.mode === 'room') {
-        renderRoomBoard();
-        if (window.SullamMultiplayer) window.SullamMultiplayer.syncScore(state.score, state.found.size, state.attempts, false);
-      }
       if (state.found.size === state.question.items.length) finishRound(true);
       return;
     }
@@ -1743,7 +1665,6 @@
     // Tier 3: Real word, NOT in Top 10 — deduct 1 attempt
     state.attempts -= 1;
     state.combo = 0;
-    if (state.mode === 'room' && window.SullamMultiplayer) window.SullamMultiplayer.syncScore(state.score, state.found.size, state.attempts, state.attempts <= 0);
     Sound.wrong();
     const ret = getRetention();
     if (ret) ret.onWrongAnswer();
@@ -1763,10 +1684,8 @@
   on('btn-hint', 'click', () => {
     if (!state.active) return;
     if (state.verifierRoundId) { serverHint(); return; }
-    if (state.mode === 'room' && state.hintsUsed >= 1) { toast('بالأونلاين تلميح واحد بس بالجولة'); return; }
-    if (state.mode !== 'room' && state.hintsUsed >= 3) { toast('خلصت التلميحات بهذه الجولة'); return; }
+    if (state.hintsUsed >= 3) { toast('خلصت التلميحات بهذه الجولة'); return; }
     if (state.mode === 'speed' && state.speedEndAt && Date.now() >= state.speedEndAt) { finishSpeedRun(); return; }
-    if (state.mode === 'room' && state.roomEndsAt && Date.now() >= state.roomEndsAt) { if (state.verifierRoundId) finishServerRound(false); else finishRound(false); return; }
     const missing = state.question.items.map((it, i) => ({ it, i })).filter((x) => !state.found.has(x.i) && !state.hinted.has(x.i));
     if (!missing.length) return;
     if (state.score < 50) { toast('تحتاج 50 نقطة حتى تستخدم التلميح'); return; }
@@ -1775,7 +1694,6 @@
     state.hinted.add(pick.i);
     state.score -= 50;
     state.combo = 0;
-    if (state.mode === 'room' && window.SullamMultiplayer) window.SullamMultiplayer.syncScore(state.score, state.found.size, state.attempts, false);
     $('score-val').textContent = String(state.score);
     Sound.hint();
     const ch = pick.it.name.replace(/^ال/, '')[0];
@@ -1786,10 +1704,6 @@
   });
 
   on('btn-new-q', 'click', async (ev) => {
-    if (state.mode === 'room') {
-      if (window.SullamMultiplayer) window.SullamMultiplayer.rematch();
-      return;
-    }
     if (state.mode !== 'solo' || state.newQBusy) return;
     if (state.startBusy || state.verifierBusy || state.finishBusy || state.hintBusy || state.nextBusy) { toast('انتظر لحظة — جارٍ إرسال إجابتك'); return; }
     const hasProgress = state.active && (state.found.size > 0 || state.score > 0 || state.attempts < 5 || state.hintsUsed > 0);
@@ -1817,12 +1731,9 @@
     $('modal-end').classList.add('hidden');
     showScreen('screen-home');
   });
-  on('btn-end-home', 'click', async () => {
-    // End-modal Home is a lobby exit too (v121): confirm leaving a
-    // populated room before hiding the modal / leaving.
-    if (state.mode === 'room' && !(await leaveRoomIfNeeded())) return;
+  on('btn-end-home', 'click', () => {
     $('modal-end').classList.add('hidden');
-    clearInterval(state.roomTimer); state.active = false; showScreen('screen-home');
+    state.active = false; showScreen('screen-home');
   });
 
   on('btn-end-next', 'click', () => {
@@ -1834,175 +1745,8 @@
     else if (state.mode === 'daily') {
       const lb = $('daily-leaderboard-card');
       if (lb) lb.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    } else if (state.mode === 'room') {
-      if (window.SullamMultiplayer) window.SullamMultiplayer.rematch();
     }
   });
-
-  /* -------------------------------------------------------------------
-     MULTIPLAYER (Local demo until live room sync step)
-     ------------------------------------------------------------------- */
-  function genCode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let out = 'SL';
-    for (let i = 0; i < 3; i++) out += chars[Math.floor(Math.random() * chars.length)];
-    return out;
-  }
-
-  function getInviteUrl(code) {
-    return `${location.origin}${location.pathname}?room=${encodeURIComponent(code)}`;
-  }
-
-  function setupCreateLobby() {
-    // Real rooms only: no ghost players. Room is created in Firebase
-    // by js/multiplayer.js after sign-in.
-    if (state.roomCode || (window.SullamMultiplayer && window.SullamMultiplayer.getRoomCode && window.SullamMultiplayer.getRoomCode())) { if(window.SullamMultiplayer&&window.SullamMultiplayer.refreshLobby) window.SullamMultiplayer.refreshLobby(); return; }
-    state.rivals = [];
-    state.roomPlayers = {};
-    $('room-code-display').textContent = '------';
-    const qr = $('qr-image');
-    if (qr) { qr.removeAttribute('src'); qr.style.display = 'none'; }
-    $('lobby-count').textContent = '0';
-    $('lobby-players').innerHTML = '<span class="text-xs text-[var(--ink-muted)]">سجل دخولك واضغط «ابدأ الجولة الآن» لإنشاء غرفة حقيقية</span>';
-  }
-
-  function renderRoomBoard() {
-    const box = $('room-live-list');
-    if (!box) return;
-    box.textContent = '';
-    const total = state.question ? state.question.items.length : 10;
-    const real = Object.entries(state.roomPlayers || {}).map(([uid, rawP]) => { const p = rawP && typeof rawP === 'object' ? rawP : {}; return {
-      name: String(p.name || 'لاعب').slice(0, 40),
-      avatar: /^assets\/avatars\/[a-z0-9\-]+\.webp$/.test(String(p.avatar || '')) ? p.avatar : '',
-      score: uid === state.myUid ? state.score : (Number(p.score) || 0),
-      found: uid === state.myUid ? state.found.size : (Number(p.found) || 0),
-      done: uid === state.myUid ? !state.active : Boolean(p.done),
-      me: uid === state.myUid,
-    }; });
-    const all = (real.length ? real : [
-      { name: state.playerName, avatar: '', score: state.score, found: state.found.size, done: false, me: true },
-    ]).sort((a, b) => b.score - a.score);
-    all.forEach((p, i) => {
-      const pct = Math.min(100, (p.found / total) * 100);
-      const d = document.createElement('div');
-      d.className = `p-2 rounded-lg border border-[var(--border)] text-xs ${p.me ? 'bg-[var(--accent-2)]/10 font-bold' : 'bg-[var(--bg-soft)]'}`;
-      d.innerHTML = `<div class="flex items-center justify-between gap-2 mb-1">
-          <span class="flex items-center gap-1.5 min-w-0">${p.avatar ? `<img src="${escapeHtml(p.avatar)}" class="w-6 h-6 rounded-full object-cover" alt="" />` : ''}<span class="truncate">${i === 0 && p.score > 0 ? '👑 ' : ''}<span class="i18n-skip">${escapeHtml(p.name)}</span>${p.me ? ' (أنت)' : ''}${p.done ? ' ✓' : ''}</span></span>
-          <span class="text-[var(--accent-2)] font-bold shrink-0">${p.score} (${p.found}/${total})</span>
-        </div>
-        <div class="h-2 rounded-full bg-[var(--bg-paper)] border border-[var(--border)] overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%;background:var(--accent);transition:width .4s"></div></div>`;
-      box.appendChild(d);
-    });
-  }
-
-  function startRivals() {
-    // Real players only — scores arrive live from Firebase.
-    clearInterval(state.rivalTimer);
-    renderRoomBoard();
-  }
-
-  function copyText(txt, okMsg) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(txt).then(() => toast(okMsg)).catch(() => fallbackCopy(txt, okMsg));
-    } else {
-      fallbackCopy(txt, okMsg);
-    }
-  }
-
-  function fallbackCopy(txt, okMsg) {
-    const t = document.createElement('textarea');
-    t.value = txt;
-    document.body.appendChild(t);
-    t.select();
-    let copied = false;
-    try { copied = document.execCommand('copy'); } catch (e) { copied = false; }
-    t.remove();
-    toast(copied ? okMsg : 'تعذر النسخ — انسخ الكود يدوياً');
-  }
-
-  function switchFriendsTab(tab) {
-    const isCreate = tab === 'create';
-    $('tab-create').className = `sketch-btn ${isCreate ? 'btn-blue' : 'btn-paper'} flex-1 min-w-0 px-2 py-2.5 text-xs sm:text-sm`;
-    $('tab-join').className = `sketch-btn ${!isCreate ? 'btn-blue' : 'btn-paper'} flex-1 min-w-0 px-2 py-2.5 text-xs sm:text-sm`;
-    $('pane-create').classList.toggle('hidden', !isCreate);
-    $('pane-join').classList.toggle('hidden', isCreate);
-  }
-
-  on('tab-create', 'click', () => switchFriendsTab('create'));
-  on('tab-join', 'click', () => switchFriendsTab('join'));
-  on('btn-regen-code', 'click', async () => {
-    if (!window.SullamMultiplayer) return;
-    const others = Object.values(state.roomPlayers || {}).filter((pl) => pl && pl.online !== false).length - 1;
-    if (state.roomCode && !(await window.SullamDialog.confirm(others > 0 ? `كود جديد يعني غرفة جديدة، و${others} لاعب بالغرفة الحالية راح ينطردون والكود القديم يبطل. متأكد؟` : 'كود جديد يعني غرفة جديدة، والكود القديم يبطل. متأكد؟', { title: 'كود جديد', confirmText: 'كود جديد', danger: others > 0 }))) return;
-    window.SullamMultiplayer.createRoom(undefined, { createFirst: true });
-  });
-  function roomReady() {
-    if (!state.roomCode) { toast('أنشئ الغرفة أولاً بزر ابدأ الجولة'); return false; }
-    return true;
-  }
-  on('btn-copy-code', 'click', () => { if (roomReady()) copyText(state.roomCode, `تم نسخ الكود: ${state.roomCode}`); });
-  on('btn-copy-link', 'click', () => { if (roomReady()) copyText(getInviteUrl(state.roomCode), 'تم نسخ رابط الدعوة'); });
-  on('btn-share-room', 'click', async () => {
-    if (!roomReady()) return;
-    const url = getInviteUrl(state.roomCode);
-    const text = `تعال نلعب سُلَّم أونلاين! كود الغرفة: ${state.roomCode}`;
-    if (navigator.share) {
-      try { await navigator.share({ title: 'سُلَّم', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
-    }
-    copyText(`${text}\n${url}`, 'تم نسخ الدعوة');
-  });
-  on('btn-start-created-room', 'click', () => {
-    if (window.SullamMultiplayer) window.SullamMultiplayer.startRoom();
-  });
-
-  on('btn-join-room', 'click', () => {
-    const raw = $('input-join-code').value.trim().toUpperCase();
-    const m = raw.match(/ROOM=(SL-?[A-Z0-9]{6})/) || raw.match(/(SL-?[A-Z0-9]{6})/) || raw.match(/^([A-Z0-9]{6})$/);
-    let code = m ? m[1].replace(/[^A-Z0-9]/g, '') : '';
-    if (code && !code.startsWith('SL')) code = 'SL' + code;
-    if (!/^SL[A-Z0-9]{6}$/.test(code)) {
-      toast('اكتب كود غرفة صحيح (6 أحرف/أرقام بعد SL-)');
-      return;
-    }
-    $('input-join-code').value = code.slice(2);
-    if (window.SullamMultiplayer) window.SullamMultiplayer.joinRoom(code);
-  });
-
-  on('input-join-code', 'input', (e) => {
-    const v = e.target.value.toUpperCase();
-    if (!v.includes('ROOM=') && !v.includes('HTTP')) e.target.value = v.replace(/^SL-?/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6);
-  });
-  on('input-join-code', 'keydown', (e) => {
-    if (e.key === 'Enter') $('btn-join-room').click();
-  });
-
-  on('btn-random-world', 'click', () => {
-    if (window.SullamMultiplayer) window.SullamMultiplayer.randomWorld();
-  });
-
-  function handleInviteLinkFromUrl() {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const room = (params.get('room') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-      if (/^SL[A-Z0-9]{6}$/.test(room)) {
-        $('input-player-name').value = state.playerName;
-        $('input-join-code').value = room.replace(/^SL/, '');
-        showScreen('screen-friends');
-        switchFriendsTab('join');
-        toast(`تم تجهيز كود الغرفة: ${room.replace(/^(SL)(.+)$/, '$1-$2')}`);
-      }
-    } catch (e) {}
-  }
-
-
-  /* -------------------------------------------------------------------
-     FOLLOWERS SUGGESTIONS (Dual-Mode Modal + Anti-Spam + Firebase PUT)
-     Injected automatically — no edits required to index.html
-     ------------------------------------------------------------------- */
-  const SUGG_COOLDOWN_MS = 60 * 1000; // 60s between submissions per browser
-  const SUGG_DAILY_MAX = 5;           // Max 5 submissions per day per browser
-  const SUGG_RATE_KEY = 'sullam_sugg_rate';
-  let suggestMode = 'quick'; // 'quick' | 'top10'
 
   function getSuggestRate() {
     const today = getBaghdadDate();
@@ -2603,43 +2347,11 @@
     }
   });
 
-  on('go-friends', 'click', () => {
-    
-    $('input-player-name').value = state.playerName;
-    setupCreateLobby();
-    showScreen('screen-friends');
-  });
-
-  async function leaveRoomIfNeeded() {
-    const mp = window.SullamMultiplayer;
-    const mpCode = mp && mp.getRoomCode ? mp.getRoomCode() : null;
-    const searching = Boolean(mp && mp.isSearching && mp.isSearching());
-    // An in-flight search counts even before any room exists (v114):
-    // otherwise home/back during the initial search left it running and
-    // it yanked the player into a lobby after they had already left.
-    if (state.roomCode || mpCode || searching) {
-      if (state.active && !(await window.SullamDialog.confirm('تغادر الغرفة وتنهي جولتك؟', { title: 'مغادرة الغرفة', confirmText: 'مغادرة', danger: true }))) return false;
-      // Home/back/popstate from a populated lobby confirm too (v121),
-      // any role — previously only an active round or a search asked,
-      // so a guest/host waiting with friends left silently.
-      if (!state.active && mp && mp.roomOthersOnline && mp.roomOthersOnline() > 0
-        && !(await mp.confirmLeavePopulatedLobby())) return false;
-      // Back/home while waiting for opponents abandons the search —
-      // confirm instead of silently dropping out of the queue (v113).
-      if (!state.active && searching && !(mp && mp.roomOthersOnline && mp.roomOthersOnline() > 0)
-        && !(await window.SullamDialog.confirm('تترك البحث عن خصوم وتطلع من غرفة الانتظار؟', { title: 'ترك البحث', confirmText: 'اترك البحث', danger: true }))) return false;
-      clearInterval(state.roomTimer); state.active = false;
-      if (mp) await mp.leaveRoom(); // also cancels the in-flight search
-    }
-    return true;
-  }
   function roundInProgress() {
-    return state.active && (state.mode === 'daily' || state.mode === 'speed' || state.mode === 'room'
-      || state.found.size > 0 || state.score > 0 || state.attempts < 5 || state.hintsUsed > 0);
+    return state.active && (state.mode === 'daily' || state.mode === 'speed'      || state.found.size > 0 || state.score > 0 || state.attempts < 5 || state.hintsUsed > 0);
   }
   async function confirmAbandon() {
     if (!roundInProgress()) return true;
-    if (state.mode === 'room') return leaveRoomIfNeeded();
     const msg = state.mode === 'daily'
       ? 'تترك تحدي اليوم؟ محاولتك اليوم تنحسب عليك وما تقدر تعيدها.'
       : state.mode === 'speed'
@@ -2648,7 +2360,7 @@
     if (!(await window.SullamDialog.confirm(msg, { title: 'ترك الجولة', confirmText: 'اتركها', danger: true }))) return false;
     state.sessionGen += 1; // in-flight guess/finish/next must not resurrect abandoned round
     state.active = false; state.verifierRoundId = ''; window.__sullamResultReview = false; // abandoned (incl. Daily): Forward must not resurrect it (v112)
-    stopSpeedTimer(); clearInterval(state.roomTimer);
+    stopSpeedTimer();
     window.__sullamInGame = false;
     return true;
   }
@@ -2685,24 +2397,17 @@
       try { history.pushState({ sullamScreen: currentScreen }, '', location.pathname + location.search); } catch (err) {}
       return;
     }
-    if (currentScreen === 'screen-friends' && (state.roomCode || (window.SullamMultiplayer && ((window.SullamMultiplayer.getRoomCode && window.SullamMultiplayer.getRoomCode()) || (window.SullamMultiplayer.isSearching && window.SullamMultiplayer.isSearching())))) && !(await leaveRoomIfNeeded())) {
-      try { history.pushState({ sullamScreen: currentScreen }, '', location.pathname + location.search); } catch (err) {}
-      return;
-    }
     navFromPop = true;
     try { showScreen(target); } finally { navFromPop = false; }
   });
   on('btn-play-back', 'click', async () => {
     if (!(await confirmAbandon())) return;
     if (state.mode === 'solo') { renderCategoryGrid(); showScreen('screen-categories'); return; }
-    // Finished room round: Back is still a lobby exit (v121) — confirm
-    // + actually leave instead of showing home while still in the room.
-    if (state.mode === 'room' && !(await leaveRoomIfNeeded())) return;
     showScreen('screen-home');
   });
 
-  on('btn-home-logo', 'click', async () => { if (currentScreen === 'screen-play' && !(await confirmAbandon())) return; if (await leaveRoomIfNeeded()) showScreen('screen-home'); });
-  document.querySelectorAll('.btn-back-home').forEach((b) => b.addEventListener('click', async () => { if (currentScreen === 'screen-play' && !(await confirmAbandon())) return; if (await leaveRoomIfNeeded()) showScreen('screen-home'); }));
+  on('btn-home-logo', 'click', async () => { if (currentScreen === 'screen-play' && !(await confirmAbandon())) return; showScreen('screen-home'); });
+  document.querySelectorAll('.btn-back-home').forEach((b) => b.addEventListener('click', async () => { if (currentScreen === 'screen-play' && !(await confirmAbandon())) return; showScreen('screen-home'); }));
   on('btn-play-rules', 'click', () => { Sound.open(); $('modal-rules').classList.remove('hidden'); });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { Sound.close(); $(b.dataset.close).classList.add('hidden'); }));
 
@@ -2710,7 +2415,6 @@
   // language + mute state, called on every sound/music toggle and from
   // i18n apply() — header changes used to leave the gate labels stale
   // for the next sign-out. Session lang (getLang), not stored pref:
-  // a room-language session must label the gate in that language.
   function syncGateControls() {
     const en = window.SullamI18n && window.SullamI18n.getLang
       ? window.SullamI18n.getLang() === 'en'
@@ -2793,7 +2497,7 @@
   };
   new MutationObserver(syncOverlayLock).observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true });
 
-  // Hooks for js/multiplayer.js (real rooms, no ghost players)
+  // Hooks for js/multiplayer.js (auth/profile/leaderboards)
   window.SullamGame = {
     toast,
     syncGateControls,
@@ -2811,18 +2515,11 @@
       state.playerName = name;
       try { localStorage.setItem('sullam_name', name); } catch (e) {}
     },
-    setRoomCode(code) {
-      state.roomCode = code;
-      const arc = $('active-room-code');
-      if (arc) arc.textContent = code ? String(code).replace(/^(SL)(.+)$/, '$1-$2') : '-----';
-    },
     resetUserLocalState() {
       state.sessionGen += 1;
       // Sign-out / account switch must never resurrect the old game screen
-      // for the next session: stop every timer, drop round+room state,
+      // for the next session: stop timers, drop round state,
       // close overlays, and land on home menus.
-      clearInterval(state.roomTimer); state.roomTimer = null;
-      clearInterval(state.rivalTimer); state.rivalTimer = null;
       stopSpeedTimer();
       state.playerName = 'لاعب';
       state.seen = new Set();
@@ -2831,8 +2528,8 @@
       state.question = null;
       state.found = new Set(); state.hinted = new Set();
       state.attempts = 5; state.score = 0; state.combo = 0; state.hintsUsed = 0;
-      state.roomCode = null; state.roomPlayers = {}; state.myUid = '';
-      state.roomEndsAt = 0; state.speedRun = null; state.speedEndAt = 0;
+      state.myUid = '';
+      state.speedRun = null; state.speedEndAt = 0;
       state.verifierRoundId = ''; state.finishedRoundId = '';
       state.finishBusy = false; state.startBusy = false; state.hintBusy = false; state.finishFailed = false; state.serverClockOffset = 0;
       const nb = $('btn-end-next'); if (nb) nb.disabled = false;
@@ -2843,17 +2540,7 @@
       updateHomeSpeedBadge();
       showScreen('screen-home');
     },
-    setRoomVisibility(v) { state.roomVisibility = v === 'public' ? 'public' : 'private'; },
-    setRoomPlayers(players, myUid) {
-      state.roomPlayers = players || {};
-      state.myUid = myUid || '';
-      if (state.mode === 'room') renderRoomBoard();
-      if (state.finishedRoundId && !state.active && state.mode === 'room') {
-        const ps = Object.entries(state.roomPlayers);
-        const allDone = ps.length > 0 && ps.every(([uid, pl]) => uid === state.myUid || (pl && pl.done));
-        if (allDone || (state.roomEndsAt && Date.now() >= state.roomEndsAt)) tryRevealFinished();
-      }
-    },
+    showHome() { state.mode='home'; state.active=false; window.__sullamInGame=false; stopSpeedTimer(); showScreen('screen-home'); },
     async randomQuestionId() {
       if (!QUESTION_BANK.length) await ensureDataReady();
       if (!QUESTION_BANK.length) return null;
@@ -2861,50 +2548,7 @@
       if (!pool.length) return null;
       return pool[Math.floor(Math.random() * pool.length)].id;
     },
-    showLobby() { const m=$('modal-end'); if(m) m.classList.add('hidden'); state.active=false; clearInterval(state.roomTimer); showScreen('screen-friends'); switchFriendsTab('create'); },
-    showHome() { state.mode='home'; state.active=false; window.__sullamInGame=false; clearInterval(state.roomTimer); showScreen('screen-home'); },
-    showEmote(name, emoji) {
-      const pop = $('emote-pop');
-      if (!pop) { toast(`${emoji} ${name}`); return; }
-      pop.textContent = `${emoji} ${name}`;
-      pop.style.opacity = '1';
-      pop.style.visibility = 'visible';
-      clearTimeout(pop._hide);
-      pop._hide = setTimeout(() => { pop.style.opacity = '0'; pop.style.visibility = 'hidden'; }, 2500);
-    },
-    async loadRoomQuestion(questionId, code, startedAt, timerSecs, roundId) {
-      state.roomCode = code;
-      if (verifierOn()) {
-        if (!/^[a-f0-9]{32}$/.test(String(roundId || ''))) {
-          toast('صاحب الغرفة على نسخة قديمة — حدّثوا الصفحة وابدوا جولة جديدة');
-          return false;
-        }
-        try {
-          const resp = await window.SullamVerifier.join(roundId);
-          const dur = Number(timerSecs) || 90;
-          if (resp.serverNow) state.serverClockOffset = Number(resp.serverNow) - Date.now();
-          const alignedStart = resp.expiresAt ? resp.expiresAt - state.serverClockOffset - dur * 1000 : startedAt;
-          applyServerView(resp, 'room', { startedAt: alignedStart, timerSecs: dur });
-          if (resp.done) finishServerRound(state.found.size >= state.question.items.length);
-          return true;
-        } catch (e) {
-          toast(e && e.code === 'round_expired' ? 'انتهت جولة الغرفة' : `تعذر دخول جولة الغرفة (${(e && e.code) || 'network'}) — اضغط «ادخل الجولة» للمحاولة`);
-          return false;
-        }
-      }
-      if (!QUESTION_BANK.length) await ensureDataReady();
-      const q = QUESTION_BANK.find((item) => item.id === questionId);
-      if (!q) { toast('تعذر تحميل سؤال الغرفة — حدّث الصفحة'); return false; }
-      loadQuestion(q, 'room', { startedAt, timerSecs });
-      if (window.SullamMultiplayer) window.SullamMultiplayer.syncScore(0, 0, 5, false);
-      return true;
-    },
   };
-
-  document.querySelectorAll('[data-emote]').forEach((b) => b.addEventListener('click', () => {
-    if (window.SullamGame) window.SullamGame.showEmote(state.playerName || 'أنت', b.dataset.emote);
-    if (window.SullamMultiplayer) window.SullamMultiplayer.sendEmote(b.dataset.emote);
-  }));
 
   const shareBtn = document.getElementById('btn-share-result');
   if (shareBtn) {

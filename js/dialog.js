@@ -43,33 +43,18 @@
     'سؤال غيره': 'Another question',
     'تترك هاي الجولة وتروح لسؤال غيره؟ تقدمك بيها راح يضيع.': 'Leave this round for another question? Your progress here will be lost.',
     'تجاهل نتيجة هاي الجولة نهائياً؟ ما راح تنحسب.': "Discard this round's result for good? It will not count.",
-    'كود جديد': 'New code',
-    'كود جديد يعني غرفة جديدة، والكود القديم يبطل. متأكد؟': 'A new code means a new room, and the old code stops working. Are you sure?',
-    'مغادرة الغرفة': 'Leave room', 'مغادرة': 'Leave',
-    'تغادر الغرفة وتنهي جولتك؟': 'Leave the room and end your round?',
     'ترك الجولة': 'Leave round', 'اتركها': 'Leave it',
     'تسجيل خروج الضيف': 'Guest sign-out', 'تسجيل خروج': 'Sign out',
     'أنت داخل كضيف — تسجيل الخروج ينهي حساب الضيف ونقاطه، واسمك ممكن ينأخذ. متأكد؟': 'You are signed in as a guest — signing out ends the guest account and its points, and your name may be taken. Are you sure?',
-    'ريماتش': 'Rematch', 'رجوع للوبي': 'Back to lobby',
-    'ترجعون كلكم للوبي وتبدون جولة جديدة؟': 'Send everyone back to the lobby and start a new round?',
-    'أنت صاحب الغرفة — مغادرتك تنقل الصاحبية للاعب ثاني. متأكد؟': 'You are the room host — leaving passes host to another player. Are you sure?',
-    'أنت داخل كضيف وبالغرفة لاعبين ثانيين — تسجيل الخروج يترك الغرفة وينهي حساب الضيف ونقاطه، واسمك ممكن ينأخذ. متأكد؟': 'You are signed in as a guest and there are other players in the room — signing out leaves the room and ends the guest account and its points, and your name may be taken. Are you sure?',
     'تترك تحدي اليوم؟ محاولتك اليوم تنحسب عليك وما تقدر تعيدها.': "Leave today's Daily? Today's attempt counts and cannot be replayed.",
     'تترك الدقيقة الذهبية؟ نتيجتك الحالية ما راح تنحفظ.': 'Leave the Golden Minute? Your current score will not be saved.',
     'تترك هاي الجولة؟ تقدمك بيها راح يضيع.': 'Leave this round? Your progress here will be lost.',
     'استسلام وكشف الإجابات': 'Surrender & reveal answers',
-    'إنهاء جولتي': 'End my round',
-    'ترك البحث': 'Leave search', 'تترك البحث عن خصوم وتطلع من غرفة الانتظار؟': 'Leave the opponent search and exit the waiting room?', 'اترك البحث': 'Leave search',
     'مشاركة النتيجة': 'Share result', 'انسخ النتيجة وشاركها:': 'Copy your result and share it:', 'تم': 'Done'
   };
   function tr(text, en) {
     if (!en || !text) return text;
-    if (EN_TEXT[text]) return EN_TEXT[text];
-    var m = String(text).match(/^كود جديد يعني غرفة جديدة، و(\d+) لاعب بالغرفة الحالية راح ينطردون والكود القديم يبطل\. متأكد؟$/);
-    if (m) return 'A new code means a new room, and ' + m[1] + ' player(s) in the current room will be kicked out and the old code stops working. Are you sure?';
-    m = String(text).match(/^الغرفة بيها (\d+) لاعب غيرك — متأكد تتركهم وتطلع؟$/);
-    if (m) return 'There are ' + m[1] + ' other player(s) in this room — leave them and exit?';
-    return text;
+    return EN_TEXT[text] || text;
   }
 
   function ensureStyles() {
