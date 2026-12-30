@@ -6,7 +6,7 @@
 //   hints: max 3, -20 points, requires score >= 20
 //   Golden Minute: 60s continuous run, next question on finish/exhaust,
 //   difficulty level rises every 10 correct, wrong answers cost no time.
-import { buildUniverse, isRealWord, matchesAnswer, normalize } from './validation.js';
+import { buildUniverse, canonical, isRealWord, matchesAnswer } from './validation.js';
 
 export const MODES = ['solo', 'daily', 'speed'];
 export const ATTEMPTS_PER_QUESTION = 5;
@@ -14,8 +14,97 @@ export const HINT_COST = 20;
 export const SPEED_RUN_MS = 60_000;
 export const MAX_GUESSES_PER_ROUND = 60; // oracle cap: unrecognized/wrong count; Golden correct guesses excluded (v113)
 export const MAX_GUESS_CHARS = 120;
-export const MAX_BODY_BYTES = 2048;
+export const MAX_BODY_BYTES = 8192; // v136: 100 excludeIds alone exceeded 2KB and 413'd solo start
 export const RESULT_TOKEN_TTL_MS = 30 * 60_000; // replay is consume-guarded; 30m lets a pending record retry server-side
+
+// --- v137 claimed-username identity ---
+// Canonical username key: the ONLY identity a board name may come from.
+// NFKC + Latin accent fold, strip tatweel/diacritics/invisibles, Arabic
+// letter folds, lowercase, strip every non letter/digit. A letter from
+// any script other than Latin/Arabic rejects the whole name ('') so
+// lookalike-script impersonation (Cyrillic аdmin) cannot claim a key
+// that merely looks like someone else's. Mirrored in js/multiplayer.js
+// usernameKey(); keep the two in sync.
+const NAME_KEY_CHARSET = /^[a-z0-9\u0621-\u064A\u066E-\u06D3\u06FA-\u06FC\u06FF]+$/;
+export function canonicalNameKey(raw) {
+  let s = String(raw || '').normalize('NFKC').normalize('NFD')
+    .replace(/[\u0300-\u036F\u0640\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
+    .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
+    .normalize('NFC')
+    .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+    .replace(/گ/g, 'ك').replace(/چ/g, 'ج').replace(/پ/g, 'ب').replace(/ڤ/g, 'ف')
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6F0))
+    .toLowerCase();
+  // Reject non-Latin/Arabic/digit scripts outright (before stripping,
+  // so a foreign letter cannot hide inside an otherwise clean key).
+  for (const ch of s) {
+    if (/\p{L}/u.test(ch) && !NAME_KEY_CHARSET.test(ch)) return '';
+  }
+  return s.replace(/[^a-z0-9\u0621-\u064A\u066E-\u06D3\u06FA-\u06FC\u06FF]/g, '');
+}
+const RESERVED_NAME_KEYS = new Set(['admin','administrator','sullam','ayadiino','support','moderator','mod','owner','system','official','guest','player','ادمن','المشرف','الدعم','سلم','ضيف','لاعب']);
+// v139: reserved as a SUBSTRING too (xadminx, sullamking) for words long
+// enough not to false-positive ('mod' stays exact-only: modern/mohammed).
+const RESERVED_CONTAINS = [...RESERVED_NAME_KEYS].filter((w) => w.length >= 4);
+// v139 offensive board-name filter, mirrored from js/multiplayer.js
+// isOffensiveName: unambiguous substrings + whole-segment short words +
+// religion+hostility. Board names come only from claimed usernames, but
+// a claim made before a filter existed (or via direct RTDB writes under
+// older rules) must still never board.
+const OFFENSIVE_SUBSTRINGS = ['fuck','bitch','bastard','whore','slut','cunt','pussy','asshole','bullshit','shithole','motherfuck','faggot','nigger','nigga','porn','pedophile','paedophile','terrorist','rapist','sharmout','sharmuta','qahba','kahba','manyouk','manyuk','khaneeth','ibnalkalb','شرموط','قحبه','عاهره','منيوك','خنيث','لواطي','طيز','كسامك','كساختك','ابنالكلب','ابنالحمار','ياكلب','ياحمار','ينيك'];
+const OFFENSIVE_SEGMENTS = new Set(['ass','sex','cum','tit','tits','dick','cock','shit','piss','fck','btch','rape','nazi','hitler','kalb','himar','teez','tiz','كس','زب','عير','نيك','كلب','حمار','غبي','احمق','وسخ','قذر','حقير','سافل','منحط','تافه','خنزير','قرد','زباله','خره','خرا','قحبه','شرموطه','عاهره']);
+const NAME_ALLOW_SEGMENTS = new Set(['scunthorpe','essex','sexton','cumberland','hassan','kassem','qassem','assassin','mashita','dickens','cockburn','titus','analysis','grape','shiitake','زبير','نيكولاس','كساب']);
+const RELIGION_TERMS = ['allah','islam','muhammad','mohammed','muslim','quran','prophet','الله','الاسلام','اسلام','النبي','محمد','القران','الرسول','مسلم'];
+const HOSTILE_TERMS = ['fuck','hate','kill','anti','stupid','shit','bitch','dog','pig','death','burn','bomb','terror','ضد','عدو','يكره','كاره','اهانه','اساءه','قتل','حرق','كلب','حمار','غبي','وسخ','قذر','حقير','تافه','خنزير'];
+const RELIGION_INSULT_PHRASES = ['سبالله','سبالنبي','شتمالله','لعنالله','لعنالنبي','كفربالله','ضدالاسلام','عدوالاسلام','يكرهالاسلام','اهانهالاسلام','اساءهالاسلام','ضدالنبي','عدوالنبي','fuckallah','fuckislam','fuckmuhammad','fuckmuslim','antiislam','antimuslim','hateislam','killmuslim'];
+export function isOffensiveName(raw) {
+  const norm = String(raw || '').normalize('NFKC').toLowerCase()
+    .replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+    .replace(/[ً-ٰٟـ]/g, '')
+    .replace(/[@4]/g, 'a').replace(/0/g, 'o').replace(/[1!|]/g, 'i')
+    .replace(/3/g, 'e').replace(/5/g, 's').replace(/7/g, 't').replace(/\$/g, 's');
+  const segments = norm.replace(/[^a-z0-9؀-ۿ]+/g, ' ').split(' ')
+    .filter(Boolean).map((x) => x.replace(/(.)\1{2,}/g, '$1'));
+  if (!segments.length) return false;
+  if (segments.some((x) => OFFENSIVE_SEGMENTS.has(x))) return true;
+  const joined = segments.filter((x) => !NAME_ALLOW_SEGMENTS.has(x)).join('');
+  if (OFFENSIVE_SUBSTRINGS.some((w) => joined.includes(w))) return true;
+  if (RELIGION_INSULT_PHRASES.some((w) => joined.includes(w))) return true;
+  return RELIGION_TERMS.some((w) => joined.includes(w))
+    && HOSTILE_TERMS.some((w) => joined.includes(w));
+}
+const leetDecode = (k) => k.replace(/0/g,'o').replace(/[1!|]/g,'i').replace(/3/g,'e').replace(/4/g,'a').replace(/5/g,'s').replace(/7/g,'t').replace(/8/g,'b');
+// Reserved even with leet substitutions and/or trailing digits:
+// admin, adm1n, 4dmin, admin123, ادمن٩٩ all count as reserved.
+export function isReservedNameKey(key) {
+  const k = String(key || '');
+  if (!k) return true;
+  const noTrail = k.replace(/\d+$/, '');
+  const leetL = (v) => leetDecode(v.replace(/1/g, 'l')); // su11am -> sullam
+  const variants = [k, noTrail, leetDecode(k), leetDecode(noTrail), leetL(k), leetL(noTrail)];
+  return variants.some((c) => RESERVED_NAME_KEYS.has(c))
+    || variants.some((c) => RESERVED_CONTAINS.some((w) => c.includes(w))); // v139 contains
+}
+// Board display name (v137): ONLY the claimed username, and only when
+// canonical(username) === stored usernameKey AND usernames/<key> is
+// owned by this uid. Never prof.name, never an email prefix: both are
+// unclaimed free text and were the impersonation hole. Anything else
+// boards as لاعب.
+export function boardNameFromProfile(prof, ownerUid, uid) {
+  if (!prof || typeof prof.username !== 'string' || !uid) return 'لاعب';
+  const key = canonicalNameKey(prof.username);
+  if (key.length < 2 || key.length > 40 || isReservedNameKey(key) || isOffensiveName(prof.username)) return 'لاعب'; // v139 offensive/reserved-contains never boards
+  if (prof.usernameKey !== key) return 'لاعب';
+  if (ownerUid !== uid) return 'لاعب';
+  const display = prof.username.normalize('NFKC')
+    .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
+    .replace(/\s+/g, ' ').trim().slice(0, 40).trim();
+  return display || 'لاعب';
+}
+export const SPEED_SKIP_CAP = 5; // v137 Golden skips per run
 
 export function toList(raw) {
   if (!raw) return [];
@@ -111,8 +200,26 @@ export function pickDailyQuestion(dailyPool, win, lang) {
   }
   const unscheduled = pool0.filter((q) => !q.date);
   const pool = unscheduled.length ? unscheduled : pool0;
-  const seed = parseInt(win.date.replace(/-/g, ''), 10) * 3 + win.slot;
-  return pool[seed % pool.length];
+  return pool[dailyPickHash(win.date, lang, win.slot) % pool.length];
+}
+
+// v136 FNV-1a hash of date+lang+slot — identical to js/app.js
+// pickTodayDailyQuestion(). Old YYYYMMDD*3 seed collapsed to index 0
+// whenever the pool size was divisible by 3 (slot is 0).
+export function dailyPickHash(date, lang, slot) {
+  const s = `${date}:${lang || 'ar'}:${slot || 0}`;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h >>> 0;
+}
+
+// v139 titles endpoint: ONLY today's Daily picks (ar+en) leave the
+// server — the full daily pool titles were a future-question scrape.
+export function todayDailyTitles(bank, now = Date.now()) {
+  const win = baghdadDailyWindow(now);
+  const picks = ['ar', 'en'].map((lang) => pickDailyQuestion(bank.daily, win, lang)).filter(Boolean);
+  const seen = new Set();
+  return picks.filter((q) => !seen.has(q.id) && seen.add(q.id)).map(publicQuestion);
 }
 
 export function speedDifficulty(q) {
@@ -130,7 +237,7 @@ export function pickSpeedQuestion(pool, usedIds, level, lastId, rand = Math.rand
   }
   if (!candidates.length) return null;
   const sorted = [...candidates].sort((a, b) => speedDifficulty(a) - speedDifficulty(b));
-  const third = Math.max(1, Math.floor(sorted.length / 3));
+  const third = Math.max(1, Math.ceil(sorted.length / 3)); // v139 ceil: floor stranded the hardest tail out of every window
   const start = Math.min(sorted.length - third, level * third);
   const windowQs = sorted.slice(start, start + third);
   return windowQs[Math.floor(rand() * windowQs.length)];
@@ -139,7 +246,7 @@ export function pickSpeedQuestion(pool, usedIds, level, lastId, rand = Math.rand
 function freshPlayer() {
   return {
     score: 0, combo: 0, attempts: ATTEMPTS_PER_QUESTION,
-    found: [], hinted: [], wrongGuesses: [], hintsUsed: 0, done: false,
+    found: [], hinted: [], wrongGuesses: [], seenGuesses: [], hintsUsed: 0, done: false,
     guessCount: 0, lastGuessAt: 0,
   };
 }
@@ -162,7 +269,7 @@ export function createRoundState({ roundId, mode, lang, category, question, play
     players: { [playerKey]: { ...freshPlayer(), uid: uid || '', guest: Boolean(guest) } },
     // Golden Minute run totals (mode 'speed' only)
     usedIds: [question.id], lastQuestionId: question.id,
-    questionsDone: 0, correctItems: 0, level: 0, runHintsUsed: 0,
+    questionsDone: 0, correctItems: 0, level: 0, runHintsUsed: 0, skipsUsed: 0, lastHint: null,
     finished: false, finishedAt: 0, resultToken: '',
   };
 }
@@ -221,27 +328,40 @@ export function applyGuess(state, playerKey, rawGuess, universe, now) {
   const raw = String(rawGuess || '').trim();
   if (!raw) return { error: 'empty_guess', http: 400 };
   if (raw.length > MAX_GUESS_CHARS) return { error: 'guess_too_long', http: 400 };
-  if (p.guessCount >= MAX_GUESSES_PER_ROUND) return { error: 'guess_cap', http: 429 };
   p.lastGuessAt = now;
 
   const items = state.question.items;
   let idx = items.findIndex((it) => matchesAnswer(raw, it, true));
   if (idx === -1) idx = items.findIndex((it) => matchesAnswer(raw, it));
+  // v139: repeats never burn the oracle cap — already-found, already-
+  // wrong and repeat-unrecognized are recognised BEFORE the cap check
+  // and cap increment, so re-sending a guess (lost response, double
+  // tap) cannot truncate a legitimate round at 60.
+  const wrongKey = canonical(raw); // v137 canonical dedupe: الملح/ملح/بركر variants count once
+  if (!Array.isArray(p.wrongGuesses)) p.wrongGuesses = [];
+  if (!Array.isArray(p.seenGuesses)) p.seenGuesses = [];
+  if (idx !== -1 && p.found.includes(idx)) {
+    // Include name/fact + full foundItems so a client that lost the
+    // original 'correct' response can resync its ladder (v104).
+    // No leak: these are answers this player already found.
+    return { result: 'already_found', rank: items[idx].rank, name: items[idx].name, fact: items[idx].fact || '', scoreDelta: 0,
+      foundItems: p.found.map((i) => ({ rank: items[i].rank, name: items[i].name, fact: items[i].fact || '' })),
+      ...playerView(state, p) };
+  }
+  if (idx === -1 && p.wrongGuesses.includes(wrongKey)) {
+    return { result: 'already_wrong', scoreDelta: 0, ...playerView(state, p) }; // v126 repeat wrong: no attempt deducted
+  }
+  if (idx === -1 && p.seenGuesses.includes(wrongKey)) {
+    return { result: 'unrecognized', scoreDelta: 0, ...playerView(state, p) }; // repeat gibberish: free
+  }
+  if (p.guessCount >= MAX_GUESSES_PER_ROUND) return { error: 'guess_cap', http: 429 };
+  if (wrongKey) p.seenGuesses.push(wrongKey);
 
   if (idx !== -1) {
     // Golden (speed): a new correct guess does not consume the oracle
     // cap — a fast legitimate run must not truncate at 60 total guesses
-    // with time left (v113). Repeats still count (spam/oracle), and
-    // solo/daily keep counting every guess (harvesting guard).
-    if (state.mode !== 'speed' || p.found.includes(idx)) p.guessCount += 1;
-    if (p.found.includes(idx)) {
-      // Include name/fact + full foundItems so a client that lost the
-      // original 'correct' response can resync its ladder (v104).
-      // No leak: these are answers this player already found.
-      return { result: 'already_found', rank: items[idx].rank, name: items[idx].name, fact: items[idx].fact || '', scoreDelta: 0,
-        foundItems: p.found.map((i) => ({ rank: items[i].rank, name: items[i].name, fact: items[i].fact || '' })),
-        ...playerView(state, p) };
-    }
+    // with time left (v113). Solo/daily keep counting every new guess.
+    if (state.mode !== 'speed') p.guessCount += 1;
     p.found.push(idx);
     p.combo += 1;
     let pts = idx === 0 ? 30 : idx === 1 ? 20 : 10;
@@ -256,12 +376,7 @@ export function applyGuess(state, playerKey, rawGuess, universe, now) {
     };
   }
 
-  p.guessCount += 1; // unrecognized + real-wrong both feed the oracle cap
-  const wrongKey = normalize(raw);
-  if (!Array.isArray(p.wrongGuesses)) p.wrongGuesses = [];
-  if (p.wrongGuesses.includes(wrongKey)) {
-    return { result: 'already_wrong', scoreDelta: 0, ...playerView(state, p) }; // v126 repeat wrong: no attempt deducted
-  }
+  p.guessCount += 1; // new unrecognized + real-wrong both feed the oracle cap
   if (!isRealWord(raw, state.question, universe)) {
     return { result: 'unrecognized', scoreDelta: 0, ...playerView(state, p) };
   }
@@ -277,9 +392,17 @@ export function applyGuess(state, playerKey, rawGuess, universe, now) {
   };
 }
 
-export function applyHint(state, playerKey, now, rand = Math.random, questionId = '') {
+export function applyHint(state, playerKey, now, rand = Math.random, questionId = '', hintRequestId = '') {
   const p = state.players[playerKey];
   if (!p) return { error: 'not_joined', http: 403 };
+  // v137 hint idempotency: a retry carrying the same hintRequestId
+  // (lost response) replays the stored hint instead of charging -20
+  // and burning another hint. Only the latest hint is kept.
+  const reqId = String(hintRequestId || '').slice(0, 80);
+  if (reqId && state.lastHint && state.lastHint.requestId === reqId
+      && state.lastHint.playerKey === playerKey) {
+    return { ...state.lastHint.response, replayed: true };
+  }
   // Golden hint must name the question it was tapped on: a hint sent for
   // question A that lands after /next advanced to B must not charge -20
   // and burn a hint on a question the player has not seen yet (v107).
@@ -308,10 +431,12 @@ export function applyHint(state, playerKey, now, rand = Math.random, questionId 
   p.score -= HINT_COST;
   p.combo = 0;
   const firstLetter = pick.it.name.replace(/^ال/, '')[0] || '';
-  return {
-    rank: pick.it.rank, firstLetter, fact: pick.it.fact || '', questionId: state.questionId,
+  const response = {
+    rank: pick.it.rank, firstLetter, questionId: state.questionId, // v135 fact withheld from hints (often names answer)
     scoreDelta: -HINT_COST, ...playerView(state, p),
   };
+  if (reqId) state.lastHint = { requestId: reqId, playerKey, response };
+  return response;
 }
 
 // Golden Minute: fold current question into run totals and load the next.
@@ -395,8 +520,9 @@ const recNum = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.ma
 
 export function baghdadDateKey(nowMs) { return baghdadDailyWindow(nowMs).date; }
 
-export function baghdadWeekKey(nowMs) {
-  const [y, m, d] = baghdadDateKey(nowMs).split('-').map(Number);
+export function baghdadWeekKey(nowMs) { return baghdadWeekKeyForDate(baghdadDateKey(nowMs)); }
+export function baghdadWeekKeyForDate(dateKey) {
+  const [y, m, d] = String(dateKey).split('-').map(Number);
   const date = new Date(Date.UTC(y, m - 1, d));
   const dow = (date.getUTCDay() + 6) % 7; // Mon=0
   date.setUTCDate(date.getUTCDate() - dow + 3); // Thursday of this week
@@ -406,6 +532,48 @@ export function baghdadWeekKey(nowMs) {
   jan4.setUTCDate(jan4.getUTCDate() - janDow + 3);
   const week = 1 + Math.round((date - jan4) / (7 * 86400000));
   return `${isoYear}-W${String(week).padStart(2, '0')}`;
+}
+
+// v137: a Daily result boards/streaks on its WINDOW date, not the
+// finish/record date — finishing or retrying after Baghdad midnight
+// must not move it onto tomorrow's boards or streak day.
+export function recordDayWeek(payload, now) {
+  const win = String((payload && payload.dailyWindowId) || '');
+  if (payload && payload.mode === 'daily' && /^\d{4}-\d{2}-\d{2}-[0-2]$/.test(win)) {
+    const day = win.slice(0, 10);
+    if (!Number.isNaN(Date.parse(`${day}T00:00:00Z`))) return { day, week: baghdadWeekKeyForDate(day) };
+  }
+  const at = Number(payload && payload.finishedAt) || now;
+  return { day: baghdadDateKey(at), week: baghdadWeekKey(at) };
+}
+
+// v137 server-side Daily streak, replicating js/retention.js
+// onDailyComplete: consecutive day +1; one missed day burns a freeze
+// shield and still +1; longer gap resets to 1; every 7th streak day
+// or a perfect Daily earns a freeze (cap 3). Same/earlier date is a
+// no-op (already credited / out-of-order retry), never moves back.
+export function nextDailyStreak(prev, dateKey, perfect = false) {
+  const st = prev && typeof prev === 'object' ? prev : {};
+  let streak = Math.min(3650, recNum(st.dailyStreak));
+  let best = Math.max(streak, Math.min(3650, recNum(st.dailyBestStreak)));
+  let freezes = st.dailyFreezes == null ? 1 : Math.min(3, recNum(st.dailyFreezes));
+  const last = typeof st.lastDailyDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(st.lastDailyDate)
+    ? st.lastDailyDate : '';
+  const date = typeof dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateKey) ? dateKey : '';
+  if (!date || (last && date <= last)) {
+    return { dailyStreak: streak, dailyBestStreak: best, dailyFreezes: freezes, lastDailyDate: last };
+  }
+  if (!last) streak = 1;
+  else {
+    const diff = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${last}T00:00:00Z`)) / 86400000);
+    if (diff === 1) streak += 1;
+    else if (diff === 2 && freezes > 0) { freezes -= 1; streak += 1; }
+    else streak = 1;
+  }
+  streak = Math.min(3650, streak);
+  if (streak % 7 === 0 || perfect) freezes = Math.min(3, freezes + 1);
+  best = Math.max(best, streak);
+  return { dailyStreak: streak, dailyBestStreak: best, dailyFreezes: freezes, lastDailyDate: date };
 }
 
 // Mirrors the client's old recordResult gating exactly, so switching to
@@ -429,7 +597,17 @@ export function recordPlan(payload, registered) {
   return { skip: '', steps, mode, score, found };
 }
 
-export function nextStats(prev, { mode, score, found, day, now }) {
+// v139 applied-jti marker: each recorded node carries the result jti
+// that last applied to it, so a transform replayed after a lost
+// response / lease expiry is a no-op instead of a double count. The
+// rules draft allows appliedJti on every recorded node; index.js
+// falls back to a marker-less write if live rules still deny it.
+export function alreadyApplied(prev, jti) {
+  return Boolean(jti && prev && typeof prev === 'object' && prev.appliedJti === jti);
+}
+const withMarker = (value, jti) => (jti ? { ...value, appliedJti: String(jti).slice(0, 160) } : value);
+
+export function nextStats(prev, { mode, score, found, day, now, perfect = false, jti = '' }) {
   const st = prev && typeof prev === 'object' ? prev : {};
   const days = {};
   const rawDays = st.days && typeof st.days === 'object' ? st.days : {};
@@ -440,30 +618,39 @@ export function nextStats(prev, { mode, score, found, day, now }) {
   });
   const d = days[day] || { games: 0, score: 0 };
   d.games = recNum(d.games) + 1; d.score = recNum(d.score) + score; days[day] = d;
+  // v137 streak lives in stats: Daily advances it (date = window
+  // date via recordDayWeek), every other mode preserves it untouched.
+  const streakFields = mode === 'daily'
+    ? nextDailyStreak(st, day, perfect)
+    : nextDailyStreak(st, '', false);
   const out = {
     games: recNum(st.games) + 1,
     totalScore: recNum(st.totalScore) + score,
     totalFound: recNum(st.totalFound) + found,
     days, lastPlayed: now,
+    ...streakFields,
   };
   const best = Math.min(600, Math.max(recNum(st.bestGolden), mode === 'speed' ? score : 0));
   if (best > 0 || mode === 'speed') out.bestGolden = best;
-  return { value: out, prevFound: recNum(st.totalFound), newFound: out.totalFound };
+  return { value: withMarker(out, jti), prevFound: recNum(st.totalFound), newFound: out.totalFound, streak: out.dailyStreak, dailyBestStreak: out.dailyBestStreak, dailyFreezes: out.dailyFreezes, lastDailyDate: out.lastDailyDate };
 }
 
-export function nextGoldenRow(prev, { name, score, now }) {
+export function nextGoldenRow(prev, { name, score, now, jti = '' }) {
   const prevScore = Math.min(600, recNum(prev && prev.score));
-  if (!prev || score > prevScore) return { name, score, at: now };
-  return { name: String(prev.name || name).slice(0, 40) || name, score: prevScore, at: recNum(prev.at) || now };
+  if (!prev || score > prevScore) return withMarker({ name, score, at: now }, jti);
+  // v137: keep the best score/date but refresh the name to the current
+  // claimed username — a stale (possibly impersonated) name must not
+  // persist on the board just because the score was not beaten.
+  return withMarker({ name, score: prevScore, at: recNum(prev.at) || now }, jti);
 }
 
-export function nextPeriodRow(prev, { name, score, now }) {
-  return {
+export function nextPeriodRow(prev, { name, score, now, jti = '' }) {
+  return withMarker({
     name,
     score: recNum(prev && prev.score) + score,
     games: recNum(prev && prev.games) + 1,
     at: now,
-  };
+  }, jti);
 }
 
 const enc = new TextEncoder();
@@ -514,17 +701,39 @@ export async function verifyResult(token, secret, now = Date.now()) {
 export function selectStartQuestion(bank, { mode, lang, category, excludeIds, win, rand = Math.random }) {
   if (mode === 'daily') return pickDailyQuestion(bank.daily, win, lang);
   if (mode === 'speed') {
-    return pickSpeedQuestion(bank.questions.filter((q) => (q.lang || 'ar') === lang), [], 0, '', rand);
+    // v139 Golden seed excludes recently-seen questions (client sends
+    // its seen list with every start), so a new run does not open on
+    // the question the player just finished. Anti-targeting floor
+    // mirrors solo: at least a quarter (min 5) stays in play.
+    const pool0 = bank.questions.filter((q) => (q.lang || 'ar') === lang);
+    const exclude = new Set((Array.isArray(excludeIds) ? excludeIds : []).slice(-100).map(String).filter((id) => id && id.length <= 80));
+    const fresh = pool0.filter((q) => !exclude.has(q.id));
+    const pool = fresh.length >= Math.max(5, Math.ceil(pool0.length / 4)) ? fresh : pool0;
+    return pickSpeedQuestion(pool, [], 0, '', rand);
   }
   let pool = bank.questions.filter((q) => (q.lang || 'ar') === lang);
   if (mode === 'solo') {
     pool = pool.filter((q) => q.category === (category || 'gen'));
-    // Cap + anti-targeting: honouring a long exclude list lets a harvester
-    // exclude the whole category except one question and force it. Only
-    // narrow the pool when at least half of it stays in play.
-    const exclude = new Set((Array.isArray(excludeIds) ? excludeIds : []).slice(-20).map(String));
-    const fresh = pool.filter((q) => !exclude.has(q.id));
-    if (fresh.length >= Math.ceil(pool.length / 2)) pool = fresh;
+    // v135: honour up to 100 seen ids (was 20, so solo repeats returned
+    // after half the category). Anti-targeting floor: at least a quarter
+    // of the pool (min 5) must stay in play, so a harvester cannot force
+    // one specific question.
+    const excludeList = (Array.isArray(excludeIds) ? excludeIds : []).slice(-100).map(String).filter((id) => id && id.length <= 80); // v136, oldest -> newest
+    const floor = Math.max(5, Math.ceil(pool.length / 4));
+    const fresh = pool.filter((q) => !excludeList.includes(q.id));
+    if (fresh.length >= floor) pool = fresh;
+    else if (pool.length > floor) {
+      // v139 recent fallback: below the floor, drop the OLDEST
+      // exclusions first and keep excluding the most recent ones, so
+      // a long seen list still prevents immediate repeats instead of
+      // falling back to the whole pool (which repeated at once).
+      for (let keep = excludeList.length; keep > 0; keep--) {
+        const recent = new Set(excludeList.slice(-keep));
+        const cand = pool.filter((q) => !recent.has(q.id));
+        if (cand.length >= floor) { pool = cand; break; }
+      }
+    }
+    // Pool at/below the floor stays whole: exclusion cannot force a target.
   }
   return pool.length ? pool[Math.floor(rand() * pool.length)] : null;
 }

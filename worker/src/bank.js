@@ -21,7 +21,7 @@ let cache = { at: 0, bank: null };
 // Health surface (no secrets): where the bank actually came from and
 // whether the dedicated verifier-user sign-in worked. Silent fallback to
 // static files must be visible on /api/health, not hidden.
-let health = { bankSource: 'none', verifierAuth: false, questions: 0, daily: 0 };
+let health = { bankSource: 'none', verifierAuth: false, questions: 0, daily: 0, categories: 0 };
 export function getBankHealth() { return { ...health }; }
 const CACHE_MS = 60_000;
 
@@ -51,12 +51,16 @@ export async function loadBank(env, now = Date.now()) {
   const dbUrl = String(env.FIREBASE_DB_URL || '').replace(/\/$/, '');
   const secret = await getDbAuthToken(env, now);
 
-  let rtQuestions = null, rtDaily = null;
+  let rtQuestions = null, rtDaily = null, rtCategories = null;
   if (dbUrl && secret) {
     const auth = `?auth=${encodeURIComponent(secret)}`;
-    [rtQuestions, rtDaily] = await Promise.all([
+    [rtQuestions, rtDaily, rtCategories] = await Promise.all([
       fetchJson(`${dbUrl}/questions.json${auth}`).catch(() => null),
       fetchJson(`${dbUrl}/daily.json${auth}`).catch(() => null),
+      // v139 categories from RTDB (admin edits) in the verifier path;
+      // the client falls back to static data/categories.json only
+      // when this is empty. Categories are public-read in rules.
+      fetchJson(`${dbUrl}/categories.json${auth}`).catch(() => null),
     ]);
   }
   // Static fallback removed at answer-lock cutover: redacted data/*.json
@@ -64,6 +68,7 @@ export async function loadBank(env, now = Date.now()) {
   const questions = rtQuestions || [];
   const daily = rtDaily || [];
   const bank = normalizeBank({ questions, daily });
+  bank.categories = normalizeCategories(rtCategories);
   if (!bank.questions.length && !bank.daily.length) {
     health = { ...health, bankSource: 'none', questions: 0, daily: 0 };
     throw new Error('bank_empty');
@@ -73,9 +78,32 @@ export async function loadBank(env, now = Date.now()) {
     bankSource: (rtQuestions || rtDaily) ? 'rtdb' : 'none',
     questions: bank.questions.length,
     daily: bank.daily.length,
+    categories: bank.categories.length,
   };
   cache = { at: now, bank };
   return bank;
+}
+
+// Sanitised category list for the titles response: id/name/colour/
+// icon/order only, same allowlists the client applies.
+export function normalizeCategories(raw) {
+  const list = Array.isArray(raw) ? raw
+    : raw && typeof raw === 'object'
+      ? Object.entries(raw).map(([k, v]) => (v && typeof v === 'object' ? { ...v, _key: k } : v))
+      : [];
+  return list
+    .filter((c) => c && typeof c === 'object' && String(c.name || '').trim())
+    .map((c) => ({
+      id: String(c.id || c._key || '').trim().slice(0, 40),
+      name: String(c.name).trim().slice(0, 80),
+      color: ['var(--accent)', 'var(--accent-2)', 'var(--brass)', 'var(--sage)'].includes(String(c.color || '').trim())
+        ? String(c.color).trim() : 'var(--accent-2)',
+      icon: String(c.icon || '').slice(0, 600),
+      order: Number.isFinite(Number(c.order)) ? Number(c.order) : 999,
+    }))
+    .filter((c) => /^[A-Za-z0-9_-]{1,40}$/.test(c.id))
+    .sort((a, b) => a.order - b.order)
+    .slice(0, 100);
 }
 
 export function _resetBankCacheForTests() { cache = { at: 0, bank: null }; }
