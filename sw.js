@@ -1,13 +1,13 @@
-/* Sullam service worker v121: precache full shell, network-first w/ timeout.
-   CACHE and asset ?v= must match index/admin asset versions (v121). */
-const CACHE = 'sullam-v121';
-const V = '?v=121';
+/* Sullam service worker v122: precache full shell, network-first w/ timeout.
+   CACHE and asset ?v= must match index/admin asset versions (v122). */
+const CACHE = 'sullam-v122';
+const V = '?v=122';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png',
   './css/tailwind.css' + V, './css/styles.css' + V, './css/retention.css' + V,
   './js/theme-init.js' + V, './js/dialog.js' + V, './js/config.js' + V, './js/sound.js' + V, './js/validation.js' + V,
   './js/retention.js' + V, './js/vendor/firebase-app-compat.js' + V, './js/vendor/firebase-auth-compat.js' + V,
   './js/vendor/firebase-database-compat.js' + V, './js/verifier-config.js' + V, './js/verifier.js' + V,
-  './js/app.js' + V, './js/vendor/qrcode.js' + V, './js/multiplayer.js' + V, './js/i18n.js' + V];
+  './js/app.js' + V, './js/multiplayer.js' + V, './js/i18n.js' + V];
 self.addEventListener('install', (event) => {
   // cache:'reload' so precache never bakes in a stale mixed-version shell.
   const requests = SHELL.map((url) => new Request(url, { cache: 'reload' }));
@@ -20,12 +20,8 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
   if (reqUrl.pathname.includes('admin')) return;
-  // Invite links (?room=CODE) are the main friend-entry path: they must
-  // get the precached shell offline/slow too (v110), not bypass the SW.
-  // The invite response itself is never cached under its ?room= URL.
-  const isInvite = [...reqUrl.searchParams.keys()].some((k) => k.toLowerCase() === 'room');
   const network = fetch(event.request).then((res) => {
-    if (res.ok && reqUrl.origin === self.location.origin && !isInvite) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(event.request, copy)).catch(() => {}); }
+    if (res.ok && reqUrl.origin === self.location.origin) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(event.request, copy)).catch(() => {}); }
     return res;
   });
   if (event.request.mode === 'navigate') {
