@@ -65,6 +65,9 @@
   // Verification email language follows site language (v131): Firebase
   // sends its localized template for auth.languageCode (ar/en).
   const applyAuthLanguage = () => { try { auth.languageCode = localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar'; } catch (e) {} };
+  // Firebase template action URL is blocked (v134): after the default
+  // Firebase verify/reset page, continue back to the game home.
+  const authActionSettings = () => ({ url: location.origin + '/index.html', handleCodeInApp: false });
   const db = firebase.database();
   let user = null;
   let authKnown = false;
@@ -241,7 +244,7 @@
       if (btn) { btn.disabled = true; btn.textContent = 'جاري إرسال الرابط…'; }
       try {
         applyAuthLanguage();
-        await withTimeout(auth.sendPasswordResetEmail(email), 10000, 'password reset');
+        await withTimeout(auth.sendPasswordResetEmail(email, authActionSettings()), 10000, 'password reset');
         toast('انرسل رابط تغيير الرمز لإيميلك');
       } catch (e) { toast(authErrorText(e)); }
       finally {
@@ -422,7 +425,7 @@
         // registration — the profile banner offers resend.
         try {
           applyAuthLanguage();
-          await withTimeout(cred.user.sendEmailVerification(), 10000, 'verification email');
+          await withTimeout(cred.user.sendEmailVerification(authActionSettings()), 10000, 'verification email');
           toast('انشئ حسابك وانرسل رابط التأكيد لإيميلك — أكد إيميلك من الرسالة اللي وصلتك حتى تلعب تحدي اليوم، وشيّك السبام إذا ما وصلك');
         } catch (e) {
           toast('انشئ حسابك — أكد إيميلك حتى تلعب تحدي اليوم، ورابط التأكيد تكدر تعيد إرساله من بروفايلك');
@@ -821,7 +824,7 @@
       <a href="https://youtube.com/@ayadiino" target="_blank" rel="noopener" class="sketch-btn btn-yt w-full py-2.5 text-sm mb-2 flex items-center justify-center">قناة Ayadiino على يوتيوب</a>
       <button id="btn-profile-logout" class="sketch-btn btn-red w-full py-2.5 text-sm">تسجيل خروج</button>`;
     const resendBtn = $('btn-resend-verify');
-    if (resendBtn) resendBtn.addEventListener('click', async () => { resendBtn.disabled = true; try { applyAuthLanguage(); await withTimeout(user.sendEmailVerification(), 10000, 'verification email'); toast('انرسل رابط التأكيد لإيميلك — شيّك السبام إذا ما وصلك'); } catch (e) { toast(authErrorText(e)); } finally { resendBtn.disabled = false; } });
+    if (resendBtn) resendBtn.addEventListener('click', async () => { resendBtn.disabled = true; try { applyAuthLanguage(); await withTimeout(user.sendEmailVerification(authActionSettings()), 10000, 'verification email'); toast('انرسل رابط التأكيد لإيميلك — شيّك السبام إذا ما وصلك'); } catch (e) { toast(authErrorText(e)); } finally { resendBtn.disabled = false; } });
     $('btn-save-profile').addEventListener('click', async (ev) => {
       const saveBtn = ev.currentTarget;
       if (saveBtn.disabled) return;
