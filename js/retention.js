@@ -201,6 +201,9 @@
     // Credit the Daily window's own Baghdad date, not finish time:
     // finishing after midnight must not steal tomorrow's streak day.
     const today = /^\d{4}-\d{2}-\d{2}$/.test(dateKey) ? dateKey : getTodayKey();
+    // v139 stale guard: an out-of-order/older Daily completion must
+    // never move lastDailyDate backwards or re-credit freezes/XP.
+    if (state.lastDailyDate && today < state.lastDailyDate) return;
     if (state.lastDailyDate !== today) {
       if (!state.lastDailyDate) {
         state.streak = 1;
@@ -342,7 +345,31 @@
     state = loadState(); comboCount = 0; renderStatusBar();
   }
 
+  // v137: the server computes the Daily streak in stats and returns
+  // it from /api/result/record; adopt it verbatim (XP stays local).
+  function syncServerStreak(resp) {
+    if (!resp || typeof resp !== 'object' || !Number.isFinite(Number(resp.streak))) return;
+    // v139 stale guard: an older server snapshot (retry of a previous
+    // day) must not rewind a newer local streak.
+    if (state.lastDailyDate && typeof resp.lastDailyDate === 'string'
+        && /^\d{4}-\d{2}-\d{2}$/.test(resp.lastDailyDate)
+        && resp.lastDailyDate < state.lastDailyDate) return;
+    state.streak = clampInt(resp.streak, 0, 3650);
+    if (Number.isFinite(Number(resp.dailyBestStreak))) {
+      state.bestStreak = Math.max(state.streak, clampInt(resp.dailyBestStreak, 0, 3650));
+    } else {
+      state.bestStreak = Math.max(state.bestStreak, state.streak);
+    }
+    if (Number.isFinite(Number(resp.dailyFreezes))) state.freezes = clampInt(resp.dailyFreezes, 0, 3);
+    if (typeof resp.lastDailyDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(resp.lastDailyDate)) {
+      state.lastDailyDate = resp.lastDailyDate;
+    }
+    saveState();
+    renderStatusBar();
+  }
+
   global.SullamRetention = {
+    syncServerStreak,
     renderStatusBar,
     reset,
     setUser,

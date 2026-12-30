@@ -14,7 +14,7 @@
       if (!ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return null;
-        ctx = new AC();
+        ctx = new AC({ latencyHint: 'interactive' });
       }
       if (ctx.state === 'suspended' && !document.hidden) ctx.resume().catch(() => {});
       return ctx;
@@ -28,7 +28,7 @@
       o.type = type;
       o.frequency.setValueAtTime(freq, c.currentTime + delay);
       g.gain.setValueAtTime(0.0001, c.currentTime + delay);
-      g.gain.exponentialRampToValueAtTime(gain, c.currentTime + delay + 0.015);
+      g.gain.exponentialRampToValueAtTime(gain, c.currentTime + delay + 0.003);
       g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + delay + dur);
       o.connect(g);
       g.connect(dest || c.destination);
@@ -137,6 +137,11 @@
     }
 
     return {
+      unlockAudio() {
+        const c = ensure();
+        if (!c) return;
+        try { const b = c.createBuffer(1, 1, 22050); const src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(0); } catch (e) {}
+      },
       toggle() {
         sfxMuted = !sfxMuted;
         store.set('sullam_sfx_muted', sfxMuted ? '1' : '0');
@@ -214,7 +219,7 @@
   window.SullamSound = Sound;
 
   // Music starts on the first interaction (browser autoplay rule), if not muted.
-  document.addEventListener('pointerdown', () => Sound.startMusic(), { once: true });
+  document.addEventListener('pointerdown', () => { Sound.unlockAudio(); Sound.startMusic(); }, { capture: true });
 
   // Pause music while the tab is hidden; resume only if it was playing.
   document.addEventListener('visibilitychange', () => {

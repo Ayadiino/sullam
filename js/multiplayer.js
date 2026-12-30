@@ -189,9 +189,9 @@
     card.innerHTML = `
       <h2 class="font-hand text-2xl font-bold mb-1">تسجيل الدخول للعب</h2>
       <p class="text-xs text-[var(--ink-muted)] mb-4">اختر طريقة الدخول حتى تلعب.</p>
-      <form id="auth-email-form"><div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
-        <input id="auth-email" type="email" dir="ltr" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="email@example.com" class="w-full min-w-0 bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm focus:outline-none" />
-        <input id="auth-password" type="password" dir="ltr" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="كلمة المرور" class="w-full min-w-0 bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm focus:outline-none" />
+      <form id="auth-email-form" method="post"><div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
+        <input id="auth-email" type="email" aria-label="البريد الإلكتروني" dir="ltr" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="email@example.com" class="w-full min-w-0 bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm focus:outline-none" />
+        <input id="auth-password" type="password" aria-label="كلمة المرور" dir="ltr" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="كلمة المرور" class="w-full min-w-0 bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm focus:outline-none" />
       </div>
       <div class="flex gap-2 mb-3">
         <button id="btn-email-signin" type="submit" class="sketch-btn btn-paper flex-1 py-2 text-xs">دخول بالإيميل</button>
@@ -201,7 +201,7 @@
       <button id="btn-guest-signin" class="sketch-btn btn-red w-full py-2.5 text-sm">الدخول كضيف</button>
       <div id="guest-name-step" class="hidden mt-3">
         <p class="text-xs text-[var(--ink-muted)] mb-2">اختر username خاص بيك — ما يقدر شخص ثاني ياخذه.</p>
-        <input id="guest-name" type="text" maxlength="18" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="اكتب الـ username مالتك..." class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none mb-1" />
+        <input id="guest-name" type="text" aria-label="اسم المستخدم" maxlength="18" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="اكتب الـ username مالتك..." class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none mb-1" />
         <p class="text-[11px] text-[var(--ink-muted)] mb-2">حرفين على الأقل، بدون مسافات</p>
         <button id="btn-guest-confirm" class="sketch-btn btn-red w-full py-2.5 text-sm">ابدأ اللعب بهذا الـ username</button>
         <button id="btn-guest-back" class="text-xs font-bold underline mt-2">رجوع لطرق الدخول</button>
@@ -297,16 +297,52 @@
     return user === u && isRegisteredUser(u);
   }
 
+  // v137 canonical username key — mirror of worker canonicalNameKey():
+  // NFKC + Latin accent fold, strip tatweel/diacritics/invisibles,
+  // Arabic folds, lowercase, strip non letter/digit; any letter from
+  // a script other than Latin/Arabic rejects the name ('').
+  const NAME_KEY_CHARSET = /^[a-z0-9\u0621-\u064A\u066E-\u06D3\u06FA-\u06FC\u06FF]+$/;
   function usernameKey(name) {
-    return cleanName(name, 40).toLowerCase().replace(/[.#$[\]/\s]/g, '');
+    let out = String(name || '').normalize('NFKC').normalize('NFD')
+      .replace(/[\u0300-\u036F\u0640\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
+      .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
+      .normalize('NFC')
+      .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+      .replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+      .replace(/گ/g, 'ك').replace(/چ/g, 'ج').replace(/پ/g, 'ب').replace(/ڤ/g, 'ف')
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6F0))
+      .toLowerCase();
+    for (const ch of out) {
+      if (/\p{L}/u.test(ch) && !NAME_KEY_CHARSET.test(ch)) return '';
+    }
+    return out.replace(/[^a-z0-9\u0621-\u064A\u066E-\u06D3\u06FA-\u06FC\u06FF]/g, '');
   }
-  // Derived display name: an email prefix like admin@/support@ must never
-  // become a reserved-looking player name; fall back to لاعب.
+  // Reserved even with leet substitutions and/or trailing digits
+  // (admin, adm1n, 4dmin, admin123) — mirror of worker isReservedNameKey.
+  function isReservedNameKey(key) {
+    const k = String(key || '');
+    if (!k) return true;
+    const leet = (v) => v.replace(/0/g, 'o').replace(/[1!|]/g, 'i').replace(/3/g, 'e')
+      .replace(/4/g, 'a').replace(/5/g, 's').replace(/7/g, 't').replace(/8/g, 'b');
+    const noTrail = k.replace(/\d+$/, '');
+    const leetL = (v) => leet(v.replace(/1/g, 'l')); // su11am -> sullam
+    const variants = [k, noTrail, leet(k), leet(noTrail), leetL(k), leetL(noTrail)];
+    // v139 reserved-contains mirror of worker: xadminx/sullamking are
+    // reserved too; 'mod'/سلم/ضيف stay exact-only (modern/مسلم/مضيف).
+    const contains = [...RESERVED_NAMES].filter((w) => w.length >= 4 && w !== 'ضيف');
+    return variants.some((c) => RESERVED_NAMES.has(c))
+      || variants.some((c) => contains.some((w) => c.includes(w)));
+  }
+  // Display name: only the chosen displayName/username. v137: NO
+  // email-prefix fallback — an unclaimed prefix (admin@, ayad@) must
+  // never pose as a player name; no displayName yet means لاعب until
+  // the player claims a username in their profile.
   function safeDisplayName(u, max = 40) {
     if (!u) return 'لاعب';
-    const raw = cleanName(u.displayName || (u.isAnonymous ? 'ضيف' : (u.email || 'لاعب').split('@')[0]), max);
+    const raw = cleanName(u.displayName || (u.isAnonymous ? 'ضيف' : ''), max);
     const key = usernameKey(raw);
-    if (!raw || key.length < 2 || RESERVED_NAMES.has(key) || isOffensiveName(raw)) return 'لاعب';
+    if (!raw || key.length < 2 || isReservedNameKey(key) || isOffensiveName(raw)) return 'لاعب';
     return raw;
   }
 
@@ -365,7 +401,7 @@
     const name = cleanName((($('guest-name') || {}).value || ''), 18);
     const key = usernameKey(name);
     if (key.length < 2 || !/[\p{L}\p{N}]/u.test(key)) { toast('اكتب username صحيح — حرفين على الأقل، بدون مسافات'); authBusy = false; if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'ابدأ اللعب بهذا الـ username'; } return; }
-    if (RESERVED_NAMES.has(key)) { toast('هذا الاسم محجوز — اختر اسم ثاني'); authBusy = false; if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'ابدأ اللعب بهذا الـ username'; } return; }
+    if (isReservedNameKey(key)) { toast('هذا الاسم محجوز — اختر اسم ثاني'); authBusy = false; if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'ابدأ اللعب بهذا الـ username'; } return; }
     if (isOffensiveName(name)) { toast('هذا الاسم غير مقبول — اختر اسم ثاني'); authBusy = false; if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'ابدأ اللعب بهذا الـ username'; } return; }
     const progress = (t) => { const b = $('btn-guest-confirm'); if (b) b.textContent = t; };
     try {
@@ -467,7 +503,7 @@
     document.body.classList.remove('overlay-open');
     try {
       ['sullam_daily','sullam_daily_claim','sullam_name','sullam_lb_name',
-       'sullam_speed_best','sullam_seen','sullam_sugg_author'].forEach((k) => localStorage.removeItem(k));
+       'sullam_speed_best','sullam_seen','sullam_sugg_author','sullam_result_token'].forEach((k) => localStorage.removeItem(k));
     } catch (e) {}
     if (bannedRef) { try { bannedRef.off(); } catch (e) {} bannedRef = null; }
     if (window.SullamRetention && window.SullamRetention.setUser) window.SullamRetention.setUser('');
@@ -490,6 +526,13 @@
     const gen0 = ++authGen;
     const stale = () => gen0 !== authGen;
     authSeen = true; authKnown = true;
+    // v139 capture this device's Daily record BEFORE any clear/delete
+    // below (clearUserLocalState + the removeItem further down used
+    // to destroy it before the lock merge read it, so the token/
+    // recorded flags merge never actually happened).
+    let prevLocalDaily = null;
+    const prevUidAtCapture = prevUid;
+    try { prevLocalDaily = JSON.parse(localStorage.getItem('sullam_daily') || 'null'); } catch (e) {}
     // Direct account switch (no sign-out in between): tear the old account's
     // avatar/local state down before anything of the new account loads.
     if (u && prevUid && u.uid !== prevUid) clearUserLocalState();
@@ -531,16 +574,39 @@
     }
     if (u) {
       const uidC = u.uid;
-      try { localStorage.removeItem('sullam_daily'); } catch (e) {}
       try {
         const lockSnap = await withTimeout(db.ref(`players/${uidC}/dailyLock`).once('value'), 10000, 'daily lock');
         const lock = lockSnap.val();
-        if (user && user.uid === uidC && lock && lock.windowId) localStorage.setItem('sullam_daily', JSON.stringify(lock));
+        if (user && user.uid === uidC && lock && lock.windowId) {
+          // v137 lock merge: the RTDB lock has no resultToken/lbName
+          // (rules strip them); preserve this device's same-window
+          // token + recorded/submitted flags instead of clobbering.
+          // v139: prevLocal captured before the delete above, and
+          // only merged when its uid stamp matches this account
+          // (legacy unstamped records merge only if no switch happened).
+          const prevLocal = (prevLocalDaily && (prevLocalDaily.uid === uidC
+            || (!prevLocalDaily.uid && (!prevUidAtCapture || prevUidAtCapture === uidC))))
+            ? prevLocalDaily : null;
+          const merged = { ...lock, uid: uidC };
+          if (prevLocal && prevLocal.windowId === lock.windowId) {
+            if (prevLocal.resultToken) merged.resultToken = prevLocal.resultToken;
+            merged.recorded = Boolean(lock.recorded || prevLocal.recorded);
+            merged.submittedLb = Boolean(lock.submittedLb || prevLocal.submittedLb);
+            if (prevLocal.lbBoard) merged.lbBoard = prevLocal.lbBoard;
+            if (prevLocal.lbEntryId) merged.lbEntryId = prevLocal.lbEntryId;
+            if (prevLocal.lbName) merged.lbName = prevLocal.lbName;
+          }
+          localStorage.setItem('sullam_daily', JSON.stringify(merged));
+        } else if (prevLocalDaily && prevLocalDaily.uid && prevLocalDaily.uid !== uidC) {
+          try { localStorage.removeItem('sullam_daily'); } catch (e) {} // another account's record
+        }
       } catch (e) {}
       if (!user || user.uid !== uidC || stale()) return;
       if (window.SullamGame) window.SullamGame.setPlayerName(safeDisplayName(u));
       db.ref(`players/${uidC}`).update({
-        name: safeDisplayName(u),
+        // v137: only write name from a real displayName — writing the
+        // لاعب fallback would clobber the claimed profile name.
+        ...(u.displayName ? { name: safeDisplayName(u) } : {}),
         email: (u.email && u.email.endsWith('@sullam-guest.local')) ? '' : (u.email || ''),
         provider: u.isAnonymous ? 'guest' : ((u.email && u.email.endsWith('@sullam-guest.local')) ? 'guest-pin' : ((u.providerData[0] || {}).providerId || 'email')),
         photo: u.photoURL || '',
@@ -590,9 +656,9 @@
   // token and writes stats/boards itself. record_busy = the twin call
   // (recordResult vs challenge submit) holds the lease; wait and re-ask,
   // the second call then sees done/already instead of double-writing.
-  async function serverRecord(token, streak) {
+  async function serverRecord(token) { // v137: no client streak — server computes it
     for (let attempt = 0; ; attempt++) {
-      try { return await window.SullamVerifier.record(token, streak || 0); }
+      try { return await window.SullamVerifier.record(token); }
       catch (e) {
         if (e && e.code === 'record_busy' && attempt < 4) {
           await new Promise((r) => setTimeout(r, 1200));
@@ -602,12 +668,13 @@
       }
     }
   }
-  function retentionStreak() {
+  // v137: adopt the server-computed streak into local retention.
+  function syncRetentionStreak(resp) {
     try {
-      const ret = window.SullamRetention;
-      const st = ret && typeof ret.getState === 'function' ? ret.getState() : null;
-      return Math.max(0, Math.min(3650, Math.round(Number(st && st.streak) || 0)));
-    } catch (e) { return 0; }
+      if (window.SullamRetention && window.SullamRetention.syncServerStreak) {
+        window.SullamRetention.syncServerStreak(resp);
+      }
+    } catch (e) {}
   }
 
   // Pending-record slots are keyed per uid+round (v119): one failed
@@ -615,134 +682,89 @@
   // own slot. Legacy single-slot key is migrated on retry.
   const pendingRecordKey = (uid, roundId, mode) =>
     `sullam_pending_record:${uid}:${roundId || mode || 'result'}`;
+  let pendingRetryTimer = null;
+  // v139: a queued record retries on a timer too, not only on
+  // sign-in/online/focus — a tab left open on a flaky connection
+  // must not hold the result until the token is long dead.
+  function schedulePendingRetry() {
+    if (pendingRetryTimer) return;
+    pendingRetryTimer = setTimeout(() => {
+      pendingRetryTimer = null;
+      retryPendingRecord().catch(() => {});
+    }, 90_000);
+  }
   function savePendingRecord(entry) {
     try { localStorage.setItem(pendingRecordKey(entry.uid, entry.roundId, entry.mode), JSON.stringify(entry)); } catch (e) {}
+    schedulePendingRetry();
   }
   function clearPendingRecord(uid, roundId, mode) {
     try { localStorage.removeItem(pendingRecordKey(uid, roundId, mode)); } catch (e) {}
   }
 
   async function recordResult(mode, score, found, roundId, opts = {}) {
+    // v135: server-token recording ONLY. Legacy direct client writes to
+    // stats/boards deleted (forgeable + double-count on partial failure;
+    // live rules deny them anyway). No token / server failure = queue a
+    // token retry, never write directly.
     if (!user) { toast('سجل دخولك حتى تنحفظ نتيجتك'); return false; }
-    const scoreCap = mode === 'speed' ? 600 : 130;
-    score = Math.min(scoreCap, Math.max(0, Math.round(score) || 0));
-    found = Math.min(mode === 'speed' ? 60 : 10, Math.max(0, Math.round(found) || 0));
     const uid0 = user.uid;
-    const registered = isRegisteredUser(user);
-    const skipSteps = new Set(opts.skipSteps || []);
-    if (opts.boardsOnly) skipSteps.add('stats');
-    if (opts.token && window.SullamVerifier && window.SullamVerifier.record) {
-      try {
-        const resp = await serverRecord(opts.token, mode === 'daily' ? retentionStreak() : 0);
-        if (!user || user.uid !== uid0) return false;
-        if (resp && resp.ok) {
-          clearPendingRecord(uid0, roundId, mode);
-          const newly = AVATARS.filter(([, need]) => need > (resp.prevFound || 0) / 10 && need <= (resp.newFound || 0) / 10);
-          if (newly.length) { const [src, , nm] = newly[newly.length - 1]; setTimeout(() => { if (user && user.uid === uid0) showUnlockPopup(src, nm); }, 900); }
-          renderGoldenLeaderboard();
-          const drawer = $('profile-drawer');
-          if (drawer && !drawer.classList.contains('hidden')) renderProfile();
-          return true;
-        }
-      } catch (e) {
-        if (!user || user.uid !== uid0) return false;
-        const code = e && e.code;
-        if (code === 'record_unavailable') {
-          // Verifier cannot write yet (live rules delta pending) or a
-          // partial write: legacy fallback below, skipping written steps.
-          ((e.data && e.data.stepsDone) || []).forEach((st) => skipSteps.add(st));
-        } else if (code === 'bad_token' || code === 'banned') {
-          if (code === 'banned') return false;
-          // Expired token: legacy fallback keeps the result (pre-delta).
-        } else {
-          // Network/timeout/busy: server may already have written.
-          // Never legacy-write on top; queue a token retry instead.
-          try {
-            savePendingRecord({
-              uid: uid0, mode, score, found, roundId: roundId || '',
-              token: opts.token, skipSteps: [...skipSteps], at: Date.now(),
-            });
-          } catch (e2) {}
-          toast('تعذر تأكيد حفظ النتيجة — نعيد المحاولة من تسجل دخولك');
-          return false;
-        }
+    if (!opts.token || !window.SullamVerifier || !window.SullamVerifier.record) return false;
+    try {
+      const resp = await serverRecord(opts.token);
+      if (!user || user.uid !== uid0) return false;
+      if (resp && resp.ok) {
+        clearPendingRecord(uid0, roundId, mode);
+        if (mode === 'daily') syncRetentionStreak(resp); // v137
+        const newly = AVATARS.filter(([, need]) => need > (resp.prevFound || 0) / 10 && need <= (resp.newFound || 0) / 10);
+        if (newly.length) { const [src, , nm] = newly[newly.length - 1]; setTimeout(() => { if (user && user.uid === uid0) showUnlockPopup(src, nm); }, 900); }
+        renderGoldenLeaderboard();
+        const drawer = $('profile-drawer');
+        if (drawer && !drawer.classList.contains('hidden')) renderProfile();
+        return true;
       }
-    }
-    let profName = '';
-    try { const ps = await db.ref(`players/${uid0}`).once('value'); const prof = ps.val() || {}; profName = prof.username || prof.name || ''; } catch (e) {}
-    if (!user || user.uid !== uid0) return false; // account switched mid-record
-    const dispName = cleanName(profName || user.displayName || (user.isAnonymous ? 'ضيف' : (user.email || 'لاعب').split('@')[0]), 40) || 'لاعب';
-    const day = todayKey(); const weekKey = baghdadWeekKey();
-    let statsSaved = skipSteps.has('stats'); let prevFound = 0; let newFound = 0; const failed = [];
-    if (!skipSteps.has('stats')) {
-      try {
-        const tx = await db.ref(`players/${uid0}/stats`).transaction((st) => {
-          st = st && typeof st === 'object' ? st : {};
-          prevFound = num(st.totalFound);
-          // Sanitize legacy shape: drop unknown fields, clamp caps, fix
-          // day entries — otherwise rules ($other:false, bestGolden<=600)
-          // reject every future transaction forever.
-          const days = {};
-          const rawDays = st.days && typeof st.days === 'object' ? st.days : {};
-          Object.keys(rawDays).sort().slice(-59).forEach((k) => {
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
-            const v = rawDays[k] && typeof rawDays[k] === 'object' ? rawDays[k] : {};
-            days[k] = { games: num(v.games), score: num(v.score) };
-          });
-          const d = days[day] || { games: 0, score: 0 };
-          d.games = num(d.games) + 1; d.score = num(d.score) + score; days[day] = d;
-          newFound = prevFound + found;
-          const out = { games: num(st.games) + 1, totalScore: num(st.totalScore) + score,
-            totalFound: newFound, days, lastPlayed: firebase.database.ServerValue.TIMESTAMP };
-          const best = Math.min(600, Math.max(num(st.bestGolden), mode === 'speed' ? score : 0));
-          if (best > 0 || mode === 'speed') out.bestGolden = best;
-          return out;
-        });
-        statsSaved = tx.committed;
-        if (statsSaved) skipSteps.add('stats');
-        if (!statsSaved) failed.push('الإحصائيات');
-      } catch (e) { failed.push('الإحصائيات'); }
-    }
-    if (registered && (!user || user.uid !== uid0)) return false;
-    if (registered) {
-      const boardTx = async (path, apply, step) => {
-        if (skipSteps.has(step)) return;
-        try { await db.ref(path).transaction((cur) => apply(cur && typeof cur === 'object' ? cur : null)); skipSteps.add(step); }
-        catch (e) { failed.push('الليدر بورد'); }
-      };
-      if (mode === 'speed') await boardTx(`leaderboardGolden/${uid0}`, (prev) => {
-        // Sanitize legacy golden row too (unknown fields / >600 rejected).
-        const prevScore = Math.min(600, num(prev && prev.score));
-        return (!prev || score > prevScore)
-          ? { name: dispName, score, at: firebase.database.ServerValue.TIMESTAMP }
-          : { name: cleanName(prev.name || dispName, 40) || dispName, score: prevScore, at: num(prev.at) || firebase.database.ServerValue.TIMESTAMP };
-      }, 'golden');
-      for (const [path, step] of [[`leaderboardDaily/${day}/${uid0}`, 'daily'], [`leaderboardWeekly/${weekKey}/${uid0}`, 'weekly']]) {
-        await boardTx(path, (prev) => ({ name: dispName, score: num(prev && prev.score) + score,
-          games: num(prev && prev.games) + 1, at: firebase.database.ServerValue.TIMESTAMP }), step);
+      return false;
+    } catch (e) {
+      if (!user || user.uid !== uid0) return false;
+      if (e && e.code === 'banned') return false;
+      // v136: bad_token = expired/invalid result token (verifyResult
+      // rejects exp too). It can never succeed on retry, so drop the
+      // pending slot instead of re-queueing it on every sign-in.
+      if (e && (e.code === 'bad_token' || e.code === 'expired' || e.code === 'token_expired')) {
+        clearPendingRecord(uid0, roundId, mode);
+        // v139 propagate: a dead Daily token recovers by clearing it
+        // and resuming the server round (re-finish re-mints), which
+        // only app.js can do — signal it instead of silently dropping.
+        try { window.dispatchEvent(new CustomEvent('sullam:bad-token', { detail: { mode, roundId: roundId || '', windowId: opts.windowId || '' } })); } catch (e2) {}
+        return false;
       }
-    }
-    if (failed.length) {
-      // Queue for retry on next sign-in (same uid only). boardsOnly avoids
-      // double-counting stats when only the board write failed.
+      // Any other failure (network, record_unavailable): queue token
+      // retry only, never fall back to direct writes. v136: preserve
+      // the ORIGINAL queue time (opts.pendingAt from retryPendingRecord,
+      // else any existing slot's at) so the 7-day window actually
+      // expires instead of resetting on every failed retry.
+      let at = Number(opts.pendingAt) || 0;
+      if (!at) {
+        try {
+          const prev = JSON.parse(localStorage.getItem(pendingRecordKey(uid0, roundId, mode)) || 'null');
+          if (prev && Number(prev.at)) at = Number(prev.at);
+        } catch (e2) {}
+      }
+      if (!at) at = Date.now();
+      if (Date.now() - at > 7 * 86400000) { clearPendingRecord(uid0, roundId, mode); return false; }
       try {
-        savePendingRecord({
-          uid: uid0, mode, score, found, roundId: roundId || '', boardsOnly: statsSaved,
-          token: opts.token || '', skipSteps: [...skipSteps], at: Date.now(),
-        });
-      } catch (e) {}
-      toast(statsSaved ? 'انحفظت إحصائياتك بس تعذر تحديث الليدر بورد — نعيد المحاولة بعدين' : 'تعذر حفظ النتيجة — نعيد المحاولة من تسجل دخولك');
+        savePendingRecord({ uid: uid0, mode, score, found, roundId: roundId || '', windowId: opts.windowId || '', token: opts.token, at }); // v137 windowId stamps daily flags on retry
+      } catch (e2) {}
+      toast('تعذر تأكيد حفظ النتيجة — نعيد المحاولة من تسجل دخولك');
       return false;
     }
-    clearPendingRecord(uid0, roundId, mode);
-    const newly = AVATARS.filter(([, need]) => need > prevFound / 10 && need <= newFound / 10);
-    if (statsSaved && newly.length) { const [src, , name] = newly[newly.length - 1]; setTimeout(() => { if (user && user.uid === uid0) showUnlockPopup(src, name); }, 900); }
-    renderGoldenLeaderboard();
-    const drawer = $('profile-drawer');
-    if (statsSaved && drawer && !drawer.classList.contains('hidden')) renderProfile();
-    return true;
   }
+  let pendingRetryInFlight = false;
   async function retryPendingRecord() {
+    if (!user || pendingRetryInFlight) return; // v137 online/focus + sign-in may race
+    pendingRetryInFlight = true;
+    try { await retryPendingRecordInner(); } finally { pendingRetryInFlight = false; }
+  }
+  async function retryPendingRecordInner() {
     if (!user) return;
     // Migrate the legacy single slot into its keyed slot (whoever it
     // belongs to) so it is not lost or overwritten.
@@ -767,7 +789,20 @@
       // the same keyed slot from recordResult, others stay untouched.
       try { localStorage.removeItem(key); } catch (e) {}
       if (Date.now() - (Number(pending.at) || 0) > 7 * 86400000) continue;
-      const ok = await recordResult(pending.mode, pending.score, pending.found, pending.roundId, { boardsOnly: Boolean(pending.boardsOnly), token: pending.token || '', skipSteps: pending.skipSteps || [] });
+      const ok = await recordResult(pending.mode, pending.score, pending.found, pending.roundId, { token: pending.token || '', windowId: pending.windowId || '', pendingAt: Number(pending.at) || 0 }); // v136 preserve original at on requeue
+      if (ok && pending.mode === 'daily') {
+        // v137: server record includes the challenge step, so a
+        // queued Daily that finally lands is recorded + submitted.
+        try {
+          const done = JSON.parse(localStorage.getItem('sullam_daily') || 'null');
+          if (done && (!pending.windowId || done.windowId === pending.windowId)) {
+            const updated = { ...done, recorded: true, submittedLb: true, lbBoard: 'challenge' };
+            localStorage.setItem('sullam_daily', JSON.stringify(updated));
+            saveDailyLock(updated);
+          }
+        } catch (e) {}
+      }
+      if (!ok) schedulePendingRetry(); // v139 keep the timer chain alive
       if (ok && pending.roundId) {
         try {
           try { localStorage.removeItem('sullam_recorded_rounds'); } catch (e) {} // legacy shared list (v116)
@@ -801,19 +836,19 @@
       body.appendChild(btn);
       return;
     }
-    const name = safeDisplayName(user);
+    const name = safeDisplayName(user); // header fallback only; the name FIELD starts empty for a fresh profile (v139), never prefilled with the reserved لاعب fallback
     body.innerHTML = `
       <div class="flex items-center gap-3 mb-4">
         ${(!currentAvatar && user.photoURL) ? `<img src="${esc(user.photoURL)}" class="w-14 h-14 rounded-full border-2 border-[var(--border)] object-cover" alt="" />` : '<div id="profile-avatar-circle" class="w-14 h-14 rounded-full border-2 border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center text-3xl font-bold overflow-hidden shrink-0">' + (currentAvatar && currentAvatar.startsWith('assets/') ? `<img src="${esc(currentAvatar)}" class="w-full h-full object-cover rounded-full" alt="" />` : esc(currentAvatar || name.slice(0, 1))) + '</div>'}
         <div>
-          <p class="font-bold">${esc(name)}</p>
+          <p class="font-bold i18n-skip">${esc(name)}</p>
           <p class="text-xs text-[var(--ink-muted)]" dir="ltr">${esc(user.email || 'حساب ضيف')}</p>
         </div>
       </div>
       <div id="profile-stats" class="sketch-soft p-3.5 mb-4 text-sm">جارٍ تحميل تقدمك…</div>
       ${(user.email && !user.emailVerified && !user.isAnonymous) ? '<div class="sketch-soft p-3.5 mb-4 text-sm"><p class="mb-2">إيميلك بعد ما تأكد — أكد إيميلك من الرسالة اللي وصلتك حتى تلعب تحدي اليوم. شيّك السبام إذا ما وصلك الرابط.</p><button id="btn-resend-verify" class="sketch-btn btn-blue w-full py-2 text-xs">إعادة إرسال رابط التأكيد</button></div>' : ''}
-      <label class="text-xs font-bold block mb-1">الاسم</label>
-      <input id="profile-name" type="text" maxlength="18" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(name)}" class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm mb-2 focus:outline-none" />
+      <label class="text-xs font-bold block mb-1" for="profile-name">الاسم</label>
+      <input id="profile-name" type="text" maxlength="18" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="اختر username خاص بيك" value="${esc(user.displayName ? cleanName(user.displayName, 18) : '')}" class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm mb-2 focus:outline-none" />
       <label class="text-xs font-bold block mb-1">الأفاتار — كل 10 إجابات صحيحة = نقطة</label>
       <div id="avatar-picker" class="flex flex-wrap gap-2 mb-1"></div>
       <p id="avatar-hint" class="text-xs text-[var(--ink-muted)] mb-1"></p>
@@ -840,10 +875,11 @@
       const key = usernameKey(newName);
       const oldKey = usernameKey(user.displayName || '');
       if (key.length < 2 || !/[\p{L}\p{N}]/u.test(key)) { toast('الاسم قصير أو غير صالح — اختر اسم ثاني'); return; }
-      const derived0 = safeDisplayName(user, 18);
-      if (RESERVED_NAMES.has(key) && key !== oldKey && newName !== derived0) { toast('هذا الاسم محجوز — اختر اسم ثاني'); return; }
-      if (isOffensiveName(newName) && key !== oldKey) { toast('هذا الاسم غير مقبول — اختر اسم ثاني'); return; }
+      if (isReservedNameKey(key)) { toast('هذا الاسم محجوز — اختر اسم ثاني'); return; } // v139 no legacy exception: even keeping an old reserved name requires renaming
+      if (isOffensiveName(newName)) { toast('هذا الاسم غير مقبول — اختر اسم ثاني'); return; } // v139 legacy offensive names must rename, avatar-only save no longer exempt
       let claimedNew = false;
+      let renameStage = 'start'; // v139 rollback stage tracking
+      const oldDisplayName = user.displayName || '';
       try {
         if (newAvatar && newAvatar !== currentAvatar) {
           const stSnap = await db.ref(`players/${uid0}/stats`).once('value');
@@ -852,28 +888,25 @@
             return;
           }
         }
-        let nameFields = { name: newName, username: newName, usernameKey: key };
-        // Fresh email account: displayName is empty and the field shows the
-        // email prefix. Saving an avatar must not fail just because that
-        // derived prefix is someone else's username.
-        const derivedName = safeDisplayName(user, 18);
-        if (key !== oldKey && newName !== derivedName) {
+        const nameFields = { name: newName, username: newName, usernameKey: key };
+        // v137: the saved name must be CLAIMED by this uid, always.
+        // The old derived-name exceptions (email prefix shown in the
+        // field, avatar-only save when someone else owned it) let an
+        // unclaimed name pose as the player's identity; now a fresh
+        // account picks a free username first, then saves.
+        {
           const claimed = await withRetry(() => claimUsername(key, uid0), 10000, 'username claim');
-          if (!user || user.uid !== uid0) { if (claimed) releaseUsernameClaim(key, uid0).catch(() => {}); return; }
+          if (!user || user.uid !== uid0) { if (claimed && key !== oldKey) releaseUsernameClaim(key, uid0).catch(() => {}); return; }
           if (!claimed) { toast('هذا الاسم مأخوذ، اختر اسم ثاني'); return; }
-          claimedNew = true;
-        } else {
-          // Email accounts may never have claimed their (unchanged) name;
-          // claim it now, or save avatar-only if someone else owns it so
-          // an unchanged-name save never fails on the username rules.
-          const owned = await withRetry(() => claimUsername(key, uid0), 10000, 'username claim').catch(() => false);
-          if (!user || user.uid !== uid0) return;
-          if (!owned) nameFields = { name: newName };
+          claimedNew = key !== oldKey;
         }
+        renameStage = 'claimed';
         const u0 = user;
         await withRetry(() => u0.updateProfile({ displayName: newName }), 10000, 'profile update');
+        renameStage = 'profileUpdated';
         if (!user || user.uid !== uid0) return;
         await withRetry(() => db.ref(`players/${uid0}`).update(newAvatar ? { ...nameFields, avatar: newAvatar } : nameFields), 10000, 'profile write');
+        renameStage = 'dbWritten';
         if (!user || user.uid !== uid0) return;
         // Release the old claim (only if this uid owns it) so renames cannot
         // squat unlimited usernames.
@@ -887,7 +920,14 @@
         toast('انحفظت تعديلات حسابك');
         renderProfile();
       } catch (e) {
-        if (claimedNew) {
+        // v139 staged rollback: if the Auth displayName already moved
+        // but the RTDB write failed, move it back before releasing
+        // the new claim — otherwise displayName/usernameKey/claim
+        // disagree and the board name falls back to لاعب.
+        if (renameStage === 'profileUpdated' && user && user.uid === uid0) {
+          try { await withTimeout(user.updateProfile({ displayName: oldDisplayName }), 5000, 'rename rollback'); } catch (e2) {}
+        }
+        if (claimedNew && renameStage !== 'dbWritten') {
           try { await releaseUsernameClaim(key, uid0); } catch (e2) {}
         }
         toast('تعذر حفظ التعديلات');
@@ -1095,61 +1135,56 @@
   /* ---------- Daily Challenge leaderboard (leaderboardChallenge) ----------
      One create-only entry per registered player per day, keyed
      by uid, name taken from the profile — no free-text impersonation. */
+  // v137: a failed challenge submit joins the pending-record queue
+  // (server record writes stats+boards+challenge together), preserving
+  // the original queue time so the 7-day expiry still applies.
+  function queueChallengeRetry(done, uid0) {
+    if (!done || !done.resultToken || !uid0) return;
+    let at = 0;
+    try {
+      const prev = JSON.parse(localStorage.getItem(pendingRecordKey(uid0, done.roundId || '', 'daily')) || 'null');
+      if (prev && Number(prev.at)) at = Number(prev.at);
+    } catch (e) {}
+    if (!at) at = Date.now();
+    if (Date.now() - at > 7 * 86400000) return;
+    savePendingRecord({
+      uid: uid0, mode: 'daily', score: num(done.score), found: num(done.found),
+      roundId: done.roundId || '', windowId: done.windowId || '',
+      token: done.resultToken, at,
+    });
+  }
+
   async function submitChallengeResult(done) {
-    if (!isRegisteredUser(user)) {
-      return { ok: false, reason: 'guest' };
-    }
+    // v135: server-token only, legacy direct challenge-board write deleted.
+    if (!isRegisteredUser(user)) return { ok: false, reason: 'guest' };
     if (!done || !/^\d{4}-\d{2}-\d{2}-[0-2]$/.test(String(done.windowId || ''))) {
       return { ok: false, reason: 'window' };
     }
     const uid0 = user.uid;
-    if (done.resultToken && window.SullamVerifier && window.SullamVerifier.record) {
-      try {
-        const resp = await serverRecord(done.resultToken, done.streak || retentionStreak());
-        // Account switched mid-submit (v118): never report the old
-        // account's result as the new account's submission.
-        if (!user || user.uid !== uid0) return { ok: false, reason: 'account_changed' };
-        if (resp && resp.ok) return { ok: true, already: Boolean(resp.already), name: cleanName(resp.name || '', 40) || 'لاعب', uid: uid0 };
-      } catch (e) {
-        if (!user || user.uid !== uid0) return { ok: false, reason: 'account_changed' };
-        const steps = (e && e.data && e.data.stepsDone) || [];
-        if (steps.includes('challenge')) return { ok: true, already: true, name: 'لاعب', uid: uid0 };
-        if (e && e.code === 'banned') return { ok: false, reason: 'banned' };
-        // record_unavailable / expired / network: challenge node is
-        // create-only, so the legacy write below cannot double-count.
-      }
+    if (!done.resultToken || !window.SullamVerifier || !window.SullamVerifier.record) {
+      return { ok: false, reason: 'no_token' };
     }
-    let name = cleanName(user.displayName || (user.email || 'لاعب').split('@')[0], 40) || 'لاعب';
     try {
-      const pSnap = await db.ref(`players/${uid0}`).once('value');
-      const prof = pSnap.val() || {};
-      name = cleanName(prof.username || prof.name || name, 40) || name;
-    } catch (e) {}
-    if (!user || user.uid !== uid0) return { ok: false, reason: 'account_changed' }; // switched during profile read (v118)
-    const total = Math.max(1, Math.min(10, Math.round(Number(done.total) || 10)));
-    const payload = {
-      name,
-      score: Math.max(0, Math.min(130, Math.round(Number(done.score) || 0))),
-      found: Math.max(0, Math.min(total, Math.round(Number(done.found) || 0))),
-      total,
-      streak: Math.max(0, Math.min(3650, Math.round(Number(done.streak) || 0))),
-      submittedAt: firebase.database.ServerValue.TIMESTAMP,
-    };
-    try {
-      const ref = db.ref(`leaderboardChallenge/${done.windowId}/${uid0}`);
-      const tx = ref.transaction((cur) => (cur === null ? payload : undefined));
-      const result = await Promise.race([
-        tx,
-        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000)),
-      ]);
-      if (result.committed) return { ok: true, name, uid: uid0 };
-      // Not committed: an entry already exists. Confirm it is ours.
-      const snap = await ref.once('value');
-      if (snap.exists()) return { ok: true, already: true, name: cleanName((snap.val() || {}).name || name, 40), uid: uid0 };
-      return { ok: false, reason: 'rules' };
+      const resp = await serverRecord(done.resultToken); // v137 server streak
+      if (!user || user.uid !== uid0) return { ok: false, reason: 'account_changed' };
+      if (resp && resp.ok) {
+        syncRetentionStreak(resp);
+        clearPendingRecord(uid0, done.roundId || '', 'daily');
+        return { ok: true, already: Boolean(resp.already), name: cleanName(resp.name || '', 40) || 'لاعب', uid: uid0, streak: resp.streak };
+      }
+      queueChallengeRetry(done, uid0);
+      return { ok: false, reason: 'server' };
     } catch (e) {
-      const code = String((e && (e.code || e.message)) || '');
-      return { ok: false, reason: /permission|denied/i.test(code) ? 'rules' : 'network' };
+      if (!user || user.uid !== uid0) return { ok: false, reason: 'account_changed' };
+      const steps = (e && e.data && e.data.stepsDone) || [];
+      if (steps.includes('challenge')) return { ok: true, already: true, name: 'لاعب', uid: uid0 };
+      if (e && e.code === 'banned') return { ok: false, reason: 'banned' };
+      if (e && (e.code === 'bad_token' || e.code === 'expired' || e.code === 'token_expired')) {
+        clearPendingRecord(uid0, done.roundId || '', 'daily');
+        return { ok: false, reason: 'bad_token' }; // v139 caller clears token + resumes server round to re-mint
+      }
+      queueChallengeRetry(done, uid0); // v137: failure queues a pending retry
+      return { ok: false, reason: 'network' };
     }
   }
 
@@ -1269,7 +1304,26 @@
   const closeProfileBtn = $('btn-close-profile');
   if (closeProfileBtn) closeProfileBtn.addEventListener('click', closeProfile);
 
-  window.SullamMultiplayer = { closeProfile, recordResult, shareGame, renderGoldenLeaderboard, submitChallengeResult, fetchChallengeLeaderboard, claimDailyAttempt,
+  // v137: pending records retry when connectivity/focus returns, not
+  // only at sign-in (a tab left open through a network drop).
+  window.addEventListener('online', () => { retryPendingRecord().catch(() => {}); });
+  window.addEventListener('focus', () => { retryPendingRecord().catch(() => {}); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) retryPendingRecord().catch(() => {});
+  });
+
+  async function saveDailyLock(lock) {
+    if (!user || !lock) return;
+    const uid0 = user.uid;
+    // Strip resultToken (and anything else): RTDB rules $other:false
+    // rejects the whole lock if the token rides along, and the signed
+    // token must never sit in a client-writable node (v111).
+    const clean = {};
+    ['date','windowId','questionId','claimId','completedAt','score','found','total','slots','recorded','submittedLb','lbBoard'].forEach((k) => { if (lock[k] !== undefined) clean[k] = lock[k]; });
+    try { await db.ref(`players/${uid0}/dailyLock`).set(clean); } catch (e) {}
+  }
+
+  window.SullamMultiplayer = { closeProfile, recordResult, shareGame, renderGoldenLeaderboard, submitChallengeResult, fetchChallengeLeaderboard, claimDailyAttempt, saveDailyLock,
     getUid: () => (user ? user.uid : ''),
     isGuest: () => !user || user.isAnonymous,
     authState: () => !user ? 'none' : user.isAnonymous ? 'guest' : isRegisteredUser(user) ? 'registered' : 'unverified',
@@ -1281,11 +1335,5 @@
       const token = await user.getIdToken();
       return user && user.uid === uid0 ? token : '';
     },
-    saveDailyLock: async (lock) => { if (!user || !lock) return; const uid0 = user.uid;
-      // Strip resultToken (and anything else): RTDB rules $other:false
-      // rejects the whole lock if the token rides along, and the signed
-      // token must never sit in a client-writable node (v111).
-      const clean = {};
-      ['date','windowId','questionId','claimId','completedAt','score','found','total','slots','recorded','submittedLb','lbBoard'].forEach((k) => { if (lock[k] !== undefined) clean[k] = lock[k]; });
-      try { await db.ref(`players/${uid0}/dailyLock`).set(clean); } catch (e) {} } };
+  };
 })();

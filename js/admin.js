@@ -9,6 +9,7 @@
       const IDLE_MS = 30 * 60 * 1000; // admin idle expiry (v119)
       const RENDER_CAP = 100; // v123: suggestions/players render cap (search/filter narrows)
       let playerEntries = []; // cached players for capped re-render on search (v123)
+      let playerStatsError = false; // v137: players load failed — stats show error, not fake zeros
       let jsonImportPending = null; // parsed {questions,daily} file awaiting import (v128)
       let idleTimer = null;
       let lastActivityAt = 0;
@@ -59,6 +60,26 @@
       function getBaghdadDate() {
         const b = new Date(Date.now() + 3 * 3600 * 1000);
         return `${b.getUTCFullYear()}-${String(b.getUTCMonth() + 1).padStart(2, '0')}-${String(b.getUTCDate()).padStart(2, '0')}`;
+      }
+
+      // v139 real calendar date check: Date.parse rolls 2026-02-30
+      // over to March, so round-trip the components.
+      function isValidDateKey(v) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
+        if (!m) return false;
+        const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+        return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+      }
+      // v139 zombie suggestion guard: a suggestion deleted elsewhere
+      // (another tab/admin) must not be resurrected by a PATCH from
+      // this stale list. Returns true only if it still exists.
+      async function suggestionStillExists(id) {
+        try {
+          const cur = await dbRequest(`suggestions/${encodeURIComponent(id)}`);
+          if (cur && typeof cur === 'object') return true;
+          delete state.suggestions[id];
+          return false;
+        } catch (e) { return false; }
       }
 
       function formatBaghdadTimestamp(ts) {
@@ -388,9 +409,11 @@
             const players = await dbRequest('players', 'GET');
             if (gen !== sessionGen || !state.session) return;
             playerEntries = Object.entries(players && typeof players === 'object' ? players : {});
+            playerStatsError = false;
           } catch (e) {
             if (gen !== sessionGen || !state.session) return;
             playerEntries = [];
+            playerStatsError = true; // v137 error state, not zero players
           }
 
           try {
@@ -444,6 +467,7 @@
         const cov = $('stat-daily-coverage'); if (cov) cov.textContent = '0/7';
         ['info-email','info-uid','header-user-email'].forEach((id) => { const el = $(id); if (el) el.textContent = ''; });
         playerEntries = [];
+        playerStatsError = false;
         jsonImportPending = null;
         const importStatus = $('json-import-status'); if (importStatus) importStatus.textContent = '';
         const importBtn = $('btn-import-json'); if (importBtn) importBtn.disabled = true;
@@ -585,6 +609,14 @@
         return /[\u0600-\u06FF]/.test(String(q.title || '')) ? 'ar' : 'en';
       }
       function renderPlayerStats() {
+        const fmt = (n) => Math.round(n).toLocaleString('en-US');
+        if (playerStatsError) {
+          // v137: a failed players load must not read as 0 players.
+          ['stat-players','stat-guests','stat-registered','stat-banned','stat-games','stat-score','stat-best-golden']
+            .forEach((id) => { const el = $(id); if (el) el.textContent = '—'; });
+          $('stat-players-sub').textContent = 'تعذر تحميل بيانات اللاعبين — حدّث الصفحة';
+          $('stat-best-golden-name').textContent = '';
+        } else {
         let guests = 0, banned = 0, games = 0, score = 0, bestGolden = 0, bestName = '';
         playerEntries.forEach(([, rawPl]) => {
           const pl = rawPl && typeof rawPl === 'object' ? rawPl : {};
@@ -597,7 +629,6 @@
           if (bg > bestGolden) { bestGolden = bg; bestName = String(pl.name || pl.username || ''); }
         });
         const total = playerEntries.length;
-        const fmt = (n) => Math.round(n).toLocaleString('en-US');
         $('stat-players').textContent = fmt(total);
         $('stat-players-sub').textContent = total ? `${fmt(guests)} ضيف · ${fmt(total - guests)} مسجل` : 'لا يوجد لاعبون بعد';
         $('stat-guests').textContent = fmt(guests);
@@ -607,6 +638,7 @@
         $('stat-score').textContent = fmt(score);
         $('stat-best-golden').textContent = fmt(bestGolden);
         $('stat-best-golden-name').textContent = bestGolden && bestName ? bestName : '';
+        }
 
         const allQs = [...Object.values(state.questions), ...Object.values(state.daily)];
         $('stat-qs-ar').textContent = fmt(allQs.filter((q) => questionLang(q) === 'ar').length);
@@ -1009,6 +1041,16 @@
           delete payload.date;
         }
 
+        // v139 category/date validation: category must be a real
+        // category (or the question's existing orphaned one), and a
+        // Daily date must be a real calendar date.
+        if (!/^[A-Za-z0-9_-]{1,40}$/.test(payload.category)
+            || (!state.categories[payload.category] && payload.category !== (original.category || ''))) {
+          toast('اختر قسماً موجوداً للسؤال'); return;
+        }
+        if (target === 'daily' && payload.date && !isValidDateKey(payload.date)) {
+          toast('تاريخ الظهور غير صالح'); return;
+        }
         const btn = $('btn-save-question');
         if (!lockBtn(btn)) return;
         const gen = sessionGen;
@@ -1040,8 +1082,10 @@
               reviewedAt: { '.sv': 'timestamp' },
             };
             try {
-              await dbRequest(`suggestions/${encodeURIComponent(sid)}`, 'PATCH', patch);
-              state.suggestions[sid] = { ...state.suggestions[sid], ...patch, reviewedAt: Date.now() };
+              if (await suggestionStillExists(sid)) { // v139 zombie guard
+                await dbRequest(`suggestions/${encodeURIComponent(sid)}`, 'PATCH', patch);
+                state.suggestions[sid] = { ...state.suggestions[sid], ...patch, reviewedAt: Date.now() };
+              }
             } catch (sErr) {
               console.warn('Could not update suggestion status:', sErr);
             }
@@ -1099,7 +1143,18 @@
         if (saveBtn && !lockBtn(saveBtn)) return;
         const gen = sessionGen;
         const name = $('mc-name').value.trim();
-        if (!name) { unlockBtn(saveBtn); return; }
+        if (!name || name.length > 80) { toast('اسم القسم لازم يكون بين 1 و80 حرف'); unlockBtn(saveBtn); return; }
+        // v139 category validation: a typed ID must already be a
+        // valid key (safeKey silently mangling it created surprises),
+        // order must be a sane integer.
+        const rawCatId = $('mc-id').value.trim().toLowerCase();
+        if (!state.editingCatId && rawCatId && !/^[a-z0-9_-]{1,40}$/.test(rawCatId)) {
+          toast('كود القسم لازم حروف إنجليزية صغيرة وأرقام و - أو _ بس'); unlockBtn(saveBtn); return;
+        }
+        const orderVal = Number($('mc-order').value);
+        if (!Number.isInteger(orderVal) || orderVal < 1 || orderVal > 999) {
+          toast('ترتيب القسم لازم رقم بين 1 و999'); unlockBtn(saveBtn); return;
+        }
         const id = state.editingCatId || safeKey($('mc-id').value, 'cat');
         if (!state.editingCatId && state.categories[id]) {
           if (!(await window.SullamDialog.confirm(`يوجد قسم بنفس المعرّف «${id}»: ${state.categories[id].name || ''}. الحفظ راح يستبدله. متأكد؟`))) { unlockBtn(saveBtn); return; }
@@ -1111,7 +1166,7 @@
           name,
           color: $('mc-color').value || originalCat.color || 'var(--accent-2)',
           icon: $('mc-icon-preset').value || originalCat.icon || '',
-          order: Number($('mc-order').value) || 99,
+          order: orderVal,
         };
         if (!genOk(gen)) { unlockBtn(saveBtn); return; }
         try {
@@ -1139,13 +1194,18 @@
         if (!(await window.SullamDialog.confirm(`متأكد تريد حذف كل الاقتراحات المرفوضة (${rejIds.length}) نهائياً؟`, { danger: true }))) { unlockBtn(ev.currentTarget); return; }
         if (!genOk(gen)) { unlockBtn(ev.currentTarget); return; }
         try {
+          // v139 zombie guard: only purge ids that still exist.
+          const fresh = await dbRequest('suggestions') || {};
+          const liveIds = rejIds.filter((id) => fresh && typeof fresh === 'object' && fresh[id]);
+          rejIds.filter((id) => !liveIds.includes(id)).forEach((id) => { delete state.suggestions[id]; });
+          if (!liveIds.length) { renderDashboard(); toast('الاقتراحات المرفوضة انحذفت قبل'); return; }
           const patch = {};
-          rejIds.forEach((id) => { patch[id] = null; });
+          liveIds.forEach((id) => { patch[id] = null; });
           await dbRequest('suggestions', 'PATCH', patch);
           if (!genOk(gen)) return;
-          rejIds.forEach((id) => { delete state.suggestions[id]; });
+          liveIds.forEach((id) => { delete state.suggestions[id]; });
           renderDashboard();
-          toast(`تم مسح ${rejIds.length} اقتراح مرفوض`);
+          toast(`تم مسح ${liveIds.length} اقتراح مرفوض`);
         } catch (err) {
           handleDbError(err);
         } finally { unlockBtn(ev.currentTarget); }
@@ -1259,6 +1319,7 @@
           const nextStatus = statusBtn.dataset.status;
           if (!state.suggestions[id] || !genOk(gen)) return;
           try {
+            if (!(await suggestionStillExists(id))) { renderDashboard(); toast('هذا الاقتراح انحذف قبل'); return; } // v139 zombie
             const patch = { status: nextStatus, reviewedAt: { '.sv': 'timestamp' } };
             await dbRequest(`suggestions/${encodeURIComponent(id)}`, 'PATCH', patch);
             if (!genOk(gen)) return;
@@ -1275,6 +1336,7 @@
           if (!(await window.SullamDialog.confirm('حذف هذا الاقتراح نهائياً؟', { danger: true }))) return;
           if (!genOk(gen)) return;
           try {
+            if (!(await suggestionStillExists(id))) { renderDashboard(); toast('هذا الاقتراح انحذف قبل'); return; } // v139 zombie
             await dbRequest(`suggestions/${encodeURIComponent(id)}`, 'DELETE');
             if (!genOk(gen)) return;
             delete state.suggestions[id];
@@ -1377,7 +1439,7 @@
           let date;
           if (pool === 'daily' && rec.date) {
             date = String(rec.date).trim();
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) {
+            if (!isValidDateKey(date)) { // v139 real calendar date (2026-02-30 rejected)
               problems.push(`${label} «${id}»: تاريخ غير صالح «${date}»`); return;
             }
           }
@@ -1455,6 +1517,12 @@
         const q = validateJsonImportPool(questions, 'questions');
         const d = validateJsonImportPool(daily, 'daily');
         const problems = [...q.problems, ...d.problems];
+        // v137: the same ID in both pools stops the import — one ID
+        // must never live as both a solo and a Daily question.
+        const dailyIds = new Set(d.records.map((r) => r.id));
+        q.records.forEach((rec) => {
+          if (dailyIds.has(rec.id)) problems.push(`معرّف مكرر بين الفردي واليومي: «${rec.id}»`);
+        });
         // Duplicate titles inside the file (across both pools) stop it.
         const seenTitles = new Map();
         [['questions', q.records], ['daily', d.records]].forEach(([pool, recs]) => {
@@ -1498,6 +1566,28 @@
         }
       });
 
+      // v137: plan builder reused before AND after the confirm dialog
+      // (state may change while the dialog sits open). A record whose
+      // ID already exists in the OTHER pool is skipped too.
+      function buildJsonImportPlan(parsed) {
+        const existingTitles = new Set();
+        ['questions', 'daily'].forEach((pool) => {
+          Object.values(state[pool] || {}).forEach((q) => existingTitles.add(normalizeTitle(q.title)));
+        });
+        const plan = {};
+        let skipped = 0;
+        ['questions', 'daily'].forEach((pool) => {
+          const other = pool === 'questions' ? 'daily' : 'questions';
+          plan[pool] = parsed[pool].filter((rec) => {
+            const skip = Boolean(state[pool][rec.id]) || existingTitles.has(normalizeTitle(rec.title))
+              || Boolean(state[other] && state[other][rec.id]);
+            if (skip) skipped += 1;
+            return !skip;
+          });
+        });
+        return { plan, skipped };
+      }
+
       let jsonImporting = false;
       $('btn-import-json').addEventListener('click', async () => {
         if (jsonImporting || !jsonImportPending) return;
@@ -1519,19 +1609,7 @@
             setJsonImportStatus(`توقف الاستيراد، ما انكتب شي: ${parsed.problems.slice(0, 3).join('؛ ')}`);
             return;
           }
-          const existingTitles = new Set();
-          ['questions', 'daily'].forEach((pool) => {
-            Object.values(state[pool] || {}).forEach((q) => existingTitles.add(normalizeTitle(q.title)));
-          });
-          const plan = {};
-          let skipped = 0;
-          ['questions', 'daily'].forEach((pool) => {
-            plan[pool] = parsed[pool].filter((rec) => {
-              const skip = Boolean(state[pool][rec.id]) || existingTitles.has(normalizeTitle(rec.title));
-              if (skip) skipped += 1;
-              return !skip;
-            });
-          });
+          let { plan, skipped } = buildJsonImportPlan(parsed);
           const newCount = plan.questions.length + plan.daily.length;
           if (!newCount) {
             setJsonImportStatus(`كل الأسئلة موجودة مسبقاً (${skipped} انترك) — ما انكتب شي.`);
@@ -1541,6 +1619,36 @@
           const ok = await window.SullamDialog.confirm(
             `راح ينضاف ${plan.questions.length} سؤال فردي و ${plan.daily.length} تحدي يومي جديد، وينترك ${skipped} موجود مسبقاً بدون استبدال. تنزل نسخة احتياطية قبل الكتابة. متأكد؟`);
           if (!ok || !genOk(gen)) return;
+
+          // v137 re-plan after confirm: refresh + re-validate + rebuild
+          // the plan against current state, intersected with what the
+          // admin actually confirmed (never write more than confirmed,
+          // never overwrite something added while the dialog was open).
+          const confirmedIds = {
+            questions: new Set(plan.questions.map((r) => r.id)),
+            daily: new Set(plan.daily.map((r) => r.id)),
+          };
+          await refreshAll();
+          if (!genOk(gen)) return;
+          const reparsed = parseJsonImportFile({
+            questions: jsonImportPending.questions,
+            daily: jsonImportPending.daily,
+          });
+          if (reparsed.problems.length) {
+            setJsonImportStatus(`توقف الاستيراد، ما انكتب شي: ${reparsed.problems.slice(0, 3).join('؛ ')}`);
+            return;
+          }
+          const replanned = buildJsonImportPlan(reparsed);
+          plan = {
+            questions: replanned.plan.questions.filter((r) => confirmedIds.questions.has(r.id)),
+            daily: replanned.plan.daily.filter((r) => confirmedIds.daily.has(r.id)),
+          };
+          skipped += (confirmedIds.questions.size - plan.questions.length)
+            + (confirmedIds.daily.size - plan.daily.length);
+          if (!plan.questions.length && !plan.daily.length) {
+            setJsonImportStatus(`كل الأسئلة صارت موجودة مسبقاً (${skipped} انترك) — ما انكتب شي.`);
+            return;
+          }
 
           downloadBackup();
           const done = { questions: 0, daily: 0 };
@@ -1632,6 +1740,12 @@
               if (needTitle && (!rec.items || (Array.isArray(rec.items) && !rec.items.length)
                   || (typeof rec.items === 'object' && !Object.keys(rec.items).length))) {
                 problems.push(`${label} «${id}»: بدون إجابات (ملف محجوب) — الاستيراد موقوف حتى ما يمسح البنك`);
+              }
+              if (rec.date && !isValidDateKey(String(rec.date).trim())) {
+                problems.push(`${label} «${id}»: تاريخ غير صالح «${String(rec.date)}»`); // v139
+              }
+              if (needTitle && rec.category && !/^[A-Za-z0-9_-]{1,40}$/.test(String(rec.category).trim())) {
+                problems.push(`${label} «${id}»: قسم غير صالح «${String(rec.category)}»`); // v139
               }
             });
           };
@@ -1794,10 +1908,13 @@
           const players = await dbRequest('players') || {};
           if (gen !== sessionGen || !state.session) { box.innerHTML = ''; playerEntries = []; return; }
           playerEntries = Object.entries(players && typeof players==='object' ? players : {});
+          playerStatsError = false; // v139 successful reload clears the error state
           renderPlayerStats(); // v127: ban/delete reload keeps stats fresh
           renderPlayers(gen);
         } catch (e) {
           if (gen !== sessionGen || !state.session) { box.innerHTML = ''; playerEntries = []; return; }
+          playerStatsError = true; // v139 stats show error, not stale numbers
+          renderPlayerStats();
           box.innerHTML = '<p class="text-sm text-[var(--accent)]">تعذر تحميل اللاعبين — تحقق من قواعد قاعدة البيانات.</p>';
           handleDbError(e);
         }
@@ -1843,9 +1960,16 @@
               </div>`;
             card.querySelector('[data-act="ban"]').addEventListener('click', async (ev) => {
               const btn = ev.currentTarget; if (!lockBtn(btn)) return;
+              if (state.session && uid === state.session.uid) { toast('ما تقدر تحظر حسابك الأدمن نفسه'); unlockBtn(btn); return; } // v139 self guard
               if (!(await window.SullamDialog.confirm(pl.banned ? 'رفع الحظر عن هذا الحساب؟ نقاطه القديمة باللوحات ما ترجع.' : 'حظر هذا الحساب؟ راح تنحذف نقاطه من لوحات المتصدرين الحالية هم.'))) { unlockBtn(btn); return; }
               if (!genOk(gen)) { unlockBtn(btn); return; }
-              try { const cur = await dbRequest(`players/${uid}/banned`); if (!genOk(gen)) { unlockBtn(btn); return; } await dbRequest(`players/${uid}/banned`, 'PUT', !cur); if (!genOk(gen)) return;
+              try { const cur = await dbRequest(`players/${uid}/banned`); if (!genOk(gen)) { unlockBtn(btn); return; }
+                // v139 bannedUids tombstone first on ban (survives
+                // player deletion), removed first on unban. Best-
+                // effort until v139 rules are published: a denied
+                // tombstone write must not block the ban itself.
+                try { await dbRequest(`bannedUids/${uid}`, cur ? 'DELETE' : 'PUT', cur ? undefined : true); } catch (eT) { console.warn('bannedUids tombstone write failed (rules not updated yet?)', eT); }
+                await dbRequest(`players/${uid}/banned`, 'PUT', !cur); if (!genOk(gen)) return;
                 // Ban also cleans current board rows (v123) so a banned
                 // cheater does not keep ranking; denied boards are named.
                 const deniedBan = cur ? [] : await cleanupPlayerBoards(uid);
@@ -1870,10 +1994,13 @@
             const pinResetBtn = card.querySelector('[data-act="pin-reset"]');
             if (pinResetBtn) pinResetBtn.addEventListener('click', async () => {
               if (!lockBtn(pinResetBtn)) return;
+              if (state.session && uid === state.session.uid) { toast('ما تقدر تصفّر حسابك الأدمن نفسه'); unlockBtn(pinResetBtn); return; } // v139 self guard
               if (!(await window.SullamDialog.confirm(`تصفير PIN للاعب ${pl.name || ''}؟ راح يتحرر الـ username ويقدر يسوي حساب جديد بنفس الاسم وPIN جديد، ونقاطه القديمة تنحذف.`))) { unlockBtn(pinResetBtn); return; }
               if (!genOk(gen)) { unlockBtn(pinResetBtn); return; }
               try {
-                const claimPin = await deleteUsernameClaim(pl, uid);
+                if (pl.banned) { try { await dbRequest(`bannedUids/${uid}`, 'PUT', true); } catch (eT) {} } // v139 preserve ban
+                const claimPin = await deleteUsernameClaim(pl, uid); // v139 claim before player
+                if (claimPin === 'failed') { toast('تعذر حذف حجز الاسم — ما انصفّر شي، حاول مرة ثانية'); return; }
                 await dbRequest(`players/${uid}`, 'DELETE');
                 const deniedPin = await cleanupPlayerBoards(uid);
                 const pinNotes = [deniedPin.length ? `ما انحذف من: ${deniedPin.join('، ')} (قواعد الأمان بعدها ما تحدثت)` : '', claimFailureNote(claimPin)].filter(Boolean);
@@ -1884,12 +2011,19 @@
             card.querySelector('[data-act="delete"]').addEventListener('click', async (ev) => {
               const delBtn = ev.currentTarget;
               if (!lockBtn(delBtn)) return;
+              if (state.session && uid === state.session.uid) { toast('ما تقدر تحذف حسابك الأدمن نفسه'); unlockBtn(delBtn); return; } // v139 self guard
               if (!(await window.SullamDialog.confirm(`حذف بيانات ${pl.name || 'اللاعب'} من اللعبة نهائياً؟`, { danger: true }))) { unlockBtn(delBtn); return; }
               if (!genOk(gen)) { unlockBtn(delBtn); return; }
               try {
+                // v139 preserve ban via tombstone, delete the username
+                // claim BEFORE the player node (claim ownership check
+                // needs the profile; a failed claim aborts the delete
+                // instead of orphaning the name).
+                if (pl.banned) { try { await dbRequest(`bannedUids/${uid}`, 'PUT', true); } catch (eT) {} }
+                const claimStatus = await deleteUsernameClaim(pl, uid);
+                if (claimStatus === 'failed') { toast('تعذر حذف حجز الاسم — ما انحذف اللاعب، حاول مرة ثانية'); return; }
                 await dbRequest(`players/${uid}`, 'DELETE');
                 const denied = await cleanupPlayerBoards(uid);
-                const claimStatus = await deleteUsernameClaim(pl, uid);
                 const delNotes = [denied.length ? `ما انحذف من: ${denied.join('، ')} (قواعد الأمان بعدها ما تحدثت)` : '', claimFailureNote(claimStatus)].filter(Boolean);
                 toast((delNotes.length ? 'انحذفت بيانات اللاعب جزئياً' : 'انحذفت بيانات اللاعب') + (delNotes.length ? ` — ${delNotes.join('؛ ')}` : ''));
                 loadPlayers();

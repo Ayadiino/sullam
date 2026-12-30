@@ -52,16 +52,30 @@
   function hintStoreKey() {
     return 'sullam_hint_' + (state.verifierRoundId || state.mode) + '_' + (state.question ? state.question.id : ''); // per-question: golden next must not carry stale hint
   }
-  function persistHint(text) {
-    try { sessionStorage.setItem(hintStoreKey(), JSON.stringify({ text, hintsUsed: state.hintsUsed, hinted: [...state.hinted] })); } catch (e) {}
+  // v139 hints append: every hint stays visible (array persisted),
+  // a second hint no longer overwrites the first.
+  function appendHint(text) {
+    const box = $('hint-box');
+    const prev = box && !box.classList.contains('hidden') ? box.textContent.trim() : '';
+    const lines = prev ? prev.split('\n').filter(Boolean) : [];
+    if (!lines.includes(text)) lines.push(text);
+    if (box) {
+      box.textContent = lines.join('\n');
+      box.style.whiteSpace = 'pre-line';
+      box.classList.remove('hidden');
+    }
+    try { sessionStorage.setItem(hintStoreKey(), JSON.stringify({ texts: lines, text: lines.join('\n'), hintsUsed: state.hintsUsed, hinted: [...state.hinted] })); } catch (e) {}
   }
   function restoreHint() {
     try {
       const raw = sessionStorage.getItem(hintStoreKey());
       if (!raw) return;
       const saved = JSON.parse(raw);
-      if (saved && saved.text) {
-        $('hint-box').textContent = saved.text;
+      const lines = Array.isArray(saved && saved.texts) ? saved.texts.filter(Boolean)
+        : saved && saved.text ? [saved.text] : [];
+      if (lines.length) {
+        $('hint-box').textContent = lines.join('\n');
+        $('hint-box').style.whiteSpace = 'pre-line';
         $('hint-box').classList.remove('hidden');
         (saved.hinted || []).forEach((i) => state.hinted.add(i));
         if (Number(saved.hintsUsed) > state.hintsUsed) state.hintsUsed = Number(saved.hintsUsed);
@@ -206,6 +220,27 @@
   const saveSeen = () => {
     try { localStorage.setItem('sullam_seen', JSON.stringify([...state.seen].slice(-1000))); } catch (e) {}
   };
+  // v136: delete+add so a repeated question moves to the END of the seen
+  // set; plain add kept its old position, so it fell out of the last-100
+  // exclusion window early and repeated sooner.
+  const markSeen = (id) => {
+    if (!id) return;
+    state.seen.delete(id); state.seen.add(id); saveSeen();
+  };
+  // v136: last-100 seen ids, newest first kept, capped so the start body
+  // stays well under the worker limit (100 long ids alone exceeded the
+  // old 2KB cap and 413'd solo start).
+  const excludeIdsPayload = () => {
+    const ids = [...state.seen].slice(-100).map(String).filter((id) => id && id.length <= 80);
+    const kept = [];
+    let bytes = 2;
+    for (let i = ids.length - 1; i >= 0; i--) {
+      const cost = ids[i].length + 3; // quotes + comma
+      if (bytes + cost > 6000) break;
+      bytes += cost; kept.unshift(ids[i]);
+    }
+    return kept;
+  };
 
   function getBaghdadDate() {
     const b = new Date(Date.now() + 3 * 3600 * 1000);
@@ -328,6 +363,25 @@
   // Submit the finished Daily result to the challenge board. Sets the local
   // submitted flag only after the server confirms (or an own entry exists).
   let challengeSubmitting = false;
+  let dailyBadTokenRecoveryFor = '';
+  // v139 expired Daily token recovery: clear the dead token (keep the
+  // done record/flags) and resume the server round — re-finish
+  // re-mints a fresh token for the same jti and records. Once per
+  // window per page load, so a persistent failure cannot loop.
+  function recoverDailyBadToken(done) {
+    const windowId = (done && done.windowId) || getDailyWindow().id;
+    try {
+      const cur = JSON.parse(localStorage.getItem('sullam_daily') || 'null');
+      if (cur && cur.windowId === windowId && cur.resultToken) {
+        localStorage.setItem('sullam_daily', JSON.stringify({ ...cur, resultToken: '' }));
+      }
+    } catch (e) {}
+    if (!verifierOn() || dailyBadTokenRecoveryFor === windowId) return false;
+    dailyBadTokenRecoveryFor = windowId;
+    toast('انتهت صلاحية تأكيد النتيجة — نعيد تأكيدها من الخادم');
+    startServerRound('daily');
+    return true;
+  }
   async function submitChallengeScore(done) {
     if (challengeSubmitting || !done) return null;
     if (!window.SullamMultiplayer || !window.SullamMultiplayer.submitChallengeResult) return null;
@@ -336,17 +390,17 @@
     // old account's result into the new account's local done/dailyLock.
     const uid0 = window.SullamMultiplayer.getUid ? window.SullamMultiplayer.getUid() : '';
     try {
-      const ret = getRetention();
-      const retState = ret && typeof ret.getState === 'function' ? ret.getState() : null;
-      const res = await window.SullamMultiplayer.submitChallengeResult({
-        ...done,
-        streak: Math.max(0, Math.min(3650, Math.round(Number(retState && retState.streak) || 0))),
-      });
+      // v137: streak is computed server-side; nothing streak-shaped
+      // is sent from the client anymore.
+      const res = await window.SullamMultiplayer.submitChallengeResult({ ...done });
       if (!uid0 || !window.SullamMultiplayer.getUid || window.SullamMultiplayer.getUid() !== uid0) return null;
+      if (res && res.reason === 'bad_token') { recoverDailyBadToken(done); return null; } // v139
       if (res && res.ok) {
         let current = null;
         try { current = JSON.parse(localStorage.getItem('sullam_daily') || 'null'); } catch (e) {}
-        const updated = { ...done, ...(current && current.windowId === done.windowId ? current : {}), submittedLb: true, lbBoard: 'challenge', lbEntryId: res.uid, lbName: res.name };
+        const sameWindow = current && current.windowId === done.windowId ? current : {};
+        const updated = { ...done, ...sameWindow, submittedLb: true, recorded: true, lbBoard: 'challenge', lbEntryId: res.uid, lbName: res.name,
+          resultToken: sameWindow.resultToken || done.resultToken || '' }; // v137 lock merge preserves token/flags
         try { localStorage.setItem('sullam_daily', JSON.stringify(updated)); } catch (e) {}
         // Carry submittedLb into dailyLock for cross-device needsRecord (v112).
         if (window.SullamMultiplayer) window.SullamMultiplayer.saveDailyLock(updated);
@@ -358,9 +412,11 @@
     }
   }
 
+  let dailyLbSeq = 0; // v139 render sequence: stale loads never paint
   async function renderDailyLeaderboardCard(done) {
     const host = $('daily-leaderboard-card');
     if (!host) return;
+    const seq = ++dailyLbSeq;
     const windowId = (done && done.windowId) || getDailyWindow().id;
     // Only a submission to the new uid-keyed board counts; a legacy
     // free-text submission must not claim registration here.
@@ -400,12 +456,14 @@
     const loadRows = async () => {
       const wrap = $('lb-rows-wrap');
       if (!wrap) return;
+      const loadSeq = ++dailyLbSeq;
       wrap.innerHTML = '<p class="text-xs text-center text-[var(--ink-muted)] py-3">جارٍ تحميل الترتيب...</p>';
       const res = await fetchChallengeLeaderboard(windowId);
+      if (loadSeq !== dailyLbSeq) return; // superseded by a newer render/refresh
       const latestDone = getDailyDone() || done;
       const highlight = (latestDone && latestDone.lbBoard === 'challenge' && latestDone.lbEntryId)
         || res.myUid || '';
-      if ($('lb-rows-wrap')) $('lb-rows-wrap').innerHTML = renderLbRowsHtml(res, highlight);
+      if ($('lb-rows-wrap') === wrap) wrap.innerHTML = renderLbRowsHtml(res, highlight);
     };
 
     const refBtn = $('btn-lb-refresh');
@@ -437,17 +495,20 @@
     await loadRows();
   }
 
+  let lbModalSeq = 0;
   async function openLeaderboardModal() {
     const modal = $('modal-leaderboard');
     const body = $('modal-lb-body');
     const dateEl = $('modal-lb-date');
     if (!modal || !body) return;
+    const seq = ++lbModalSeq;
     const windowId = getDailyWindow().id;
     if (dateEl) dateEl.textContent = windowId;
     body.innerHTML = '<p class="text-xs text-center text-[var(--ink-muted)] py-5">جارٍ تحميل ترتيب تحدي اليوم...</p>';
     modal.classList.remove('hidden');
     const done = getDailyDone();
     const res = await fetchChallengeLeaderboard(windowId);
+    if (seq !== lbModalSeq) return; // v139 stale modal load
     const highlight = (done && done.lbBoard === 'challenge' && done.lbEntryId) || res.myUid || '';
     body.innerHTML = renderLbRowsHtml(res, highlight);
   }
@@ -569,6 +630,11 @@
     if (!pool.length) return null;
     const run = state.speedRun;
     let candidates = pool.filter((q) => !run.usedIds.has(q.id));
+    // v139 Golden seed/next excludes recently-seen when enough remain.
+    if (!run.usedIds.size) {
+      const fresh = candidates.filter((q) => !state.seen.has(q.id));
+      if (fresh.length >= Math.max(5, Math.ceil(pool.length / 4))) candidates = fresh;
+    }
     if (!candidates.length) {
       run.usedIds.clear();
       candidates = pool.filter((q) => q.id !== state.lastSpeedQId);
@@ -578,7 +644,7 @@
       (a, b) => speedQuestionDifficulty(a) - speedQuestionDifficulty(b)
     );
     // Level 0 picks from the easiest third; each level shifts the window harder.
-    const third = Math.max(1, Math.floor(sorted.length / 3));
+    const third = Math.max(1, Math.ceil(sorted.length / 3)); // v139 ceil window
     const start = Math.min(sorted.length - third, run.level * third);
     const windowQs = sorted.slice(start, start + third);
     const q = windowQs[Math.floor(Math.random() * windowQs.length)];
@@ -587,7 +653,17 @@
     return q;
   }
 
+  // v137 finish-failure gate: an unrecorded finished round must be
+  // retried/discarded before any new round (solo/daily/golden) starts.
+  function finishGateBlocked() {
+    if (!state.finishFailed) return false;
+    toast('أعد إنهاء الجولة أو اضغط «تجاهل النتيجة» أولاً');
+    const m = $('modal-end'); if (m) m.classList.remove('hidden');
+    return true;
+  }
+
   async function startSpeedRound() {
+    if (finishGateBlocked()) return;
     if (verifierOn()) { startServerRound('speed'); return; }
     if (!(await ensureDataReady())) return;
     state.speedRun = { usedIds: new Set(), questionsDone: 0, correctItems: 0, level: 0 };
@@ -639,7 +715,7 @@
     const token = roundId && roundId === state.finishedRoundId ? state.resultToken : '';
     if (!window.SullamMultiplayer) return;
     const gen = state.sessionGen;
-    Promise.resolve(window.SullamMultiplayer.recordResult(mode, score, found, roundId, { token })).then((ok) => {
+    Promise.resolve(window.SullamMultiplayer.recordResult(mode, score, found, roundId, { token, windowId: mode === 'daily' ? (state.dailyWindowId || '') : '' })).then((ok) => { // v137
       if (!ok || !roundId || gen !== state.sessionGen) return;
       try {
         markRoundRecorded(roundId);
@@ -747,7 +823,12 @@
           fetchJsonSafe(Config.dataPaths.categories),
           window.SullamVerifier.titles(),
         ]);
-        CATEGORIES = toList(catsRaw).map((c) => normalizeCategory(c, c && c._key)).filter(Boolean)
+        // v139 categories from RTDB via the verifier (admin edits
+        // live there); static data/categories.json is only a fallback
+        // when the worker returns none (older worker / RTDB empty).
+        const rtCats = toList(titles.categories).map((c) => normalizeCategory(c, c && c._key)).filter(Boolean);
+        CATEGORIES = (rtCats.length ? rtCats
+          : toList(catsRaw).map((c) => normalizeCategory(c, c && c._key)).filter(Boolean))
           .sort((a, b) => a.order - b.order);
         const toPlaceholder = (pub) => ({
           id: pub.id, category: pub.category, lang: pub.lang, title: pub.title, date: '',
@@ -762,6 +843,9 @@
         populateSuggestCategories();
         if (banner) banner.classList.add('hidden');
       } catch (e) {
+        // v137 titles require auth: before sign-in this is expected,
+        // not an error — ensureDataReady retries after sign-in.
+        if (e && e.code === 'auth_required') return;
         if (banner) banner.classList.remove('hidden');
         toast('تعذر تحميل الأسئلة حالياً — تأكد من الاتصال بالإنترنت');
       }
@@ -952,6 +1036,7 @@
      ------------------------------------------------------------------- */
   function loadQuestion(q, mode, opts = {}) {
     window.__sullamResultReview = false; // a live round replaces any result review (v117)
+    state.nextBusy = false; setGuessLocked(false); // v136 a new question supersedes any Golden next-retry hold
     if (!opts.keepTimer) stopSpeedTimer();
     state.mode = mode;
     state.finishedRoundId = '';
@@ -966,10 +1051,7 @@
     if (!opts.keepScore) state.score = 0;
     state.active = true;
 
-    if (mode === 'solo') {
-      state.seen.add(q.id);
-      saveSeen();
-    }
+    if (mode === 'solo' || mode === 'speed') markSeen(q.id); // v136 reorder to end; v137 Golden seen too
 
     if (mode === 'daily') {
       // Capture the window/question at start: finishing after a slot
@@ -1004,7 +1086,7 @@
     $('guess-form').classList.remove('hidden'); $('btn-hint').classList.remove('hidden');
     { const gi=$('guess-input'); gi.readOnly=false; const gb=$('btn-guess'); if(gb) gb.disabled=false; }
     $('feedback-note').classList.add('hidden');
-    $('hint-box').classList.add('hidden');
+    $('hint-box').classList.add('hidden'); $('hint-box').textContent = '';
     updateHintLabel(); restoreHint();
     $('wrong-wrap').classList.add('hidden');
     $('wrong-list').textContent = '';
@@ -1069,6 +1151,7 @@
       state.dailyDate = resp.dailyWindowId.slice(0, 10);
       state.dailyQuestionId = q.id;
     }
+    if (mode === 'solo' || mode === 'speed') markSeen(q.id); // v137 Golden questions count as seen too
     if (resp.serverNow) state.serverClockOffset = Number(resp.serverNow) - Date.now();
     if (mode === 'speed' && resp.expiresAt) state.speedEndAt = resp.expiresAt - state.serverClockOffset;
     return q;
@@ -1106,7 +1189,7 @@
     toast(done.unknown ? 'أكملت تحدي اليوم — محاولتك انحسبت، يتجدد منتصف الليل' : 'أكملت تحدي اليوم — يتجدد منتصف الليل');
   }
   async function startServerRound(mode) {
-    if (state.finishFailed) { toast('أعد إنهاء الجولة أو اضغط «تجاهل النتيجة» أولاً'); $('modal-end').classList.remove('hidden'); return false; }
+    if (finishGateBlocked()) return false; // v137
     if (state.startBusy) return false;
     state.startBusy = true;
     const gen = state.sessionGen;
@@ -1115,7 +1198,7 @@
         mode,
         lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar',
         category: state.category,
-        excludeIds: [...state.seen].slice(-20),
+        excludeIds: excludeIdsPayload(), // v135 wider solo exclusion; v136 body-capped
       });
       if (gen !== state.sessionGen) return false; // signed out / switched mid-start
       if (mode === 'speed') {
@@ -1123,7 +1206,7 @@
         state.score = 0;
       }
       applyServerView(resp, mode);
-      if (mode === 'solo') { state.seen.add(resp.question.id); saveSeen(); }
+      if (mode === 'solo') markSeen(resp.question.id); // v136 reorder to end
       if (resp.needsFinish || resp.needsRecord) {
         // Daily recovery (v108/v110): done in an earlier session but
         // /finish or the recording/board submit never landed. Re-finish
@@ -1192,7 +1275,6 @@
       }
       if (typeof resp.score === 'number') state.score = resp.score;
       state.resultToken = resp.resultToken || '';
-      try { localStorage.setItem('sullam_result_token', state.resultToken); } catch (e) {}
       state.finishedRoundId = roundId;
       state.verifierRoundId = '';
       // Mark recorded only once recordResult confirms (finishRound passes
@@ -1231,7 +1313,9 @@
     const gen = state.sessionGen;
     try {
       const resp = await window.SullamVerifier.finish(roundId, true);
-      if (gen !== state.sessionGen) { state.speedFinishBusy = false; return; }
+      // v136 stale-round guard: a newer round/session owns the screen;
+      // never paint or record this round's result over it.
+      if (gen !== state.sessionGen || state.verifierRoundId !== roundId) { state.speedFinishBusy = false; return; }
       if (resp.items && state.question) {
         resp.items.forEach((it) => {
           const slot = state.question.items[it.rank - 1];
@@ -1244,9 +1328,9 @@
       state.found = new Set();
       state.speedRun = { usedIds: new Set(), questionsDone: totalQuestions - 1, correctItems: totalFound, level: 0 };
       state.resultToken = resp.resultToken || '';
-      try { localStorage.setItem('sullam_result_token', state.resultToken); } catch (e) {}
       state.finishedRoundId = roundId;
       state.verifierRoundId = '';
+      state.nextBusy = false; setGuessLocked(false); // v136 run over: release any next-retry hold
       const alreadyRecorded = isRoundRecorded(roundId);
       if (alreadyRecorded) { state.speedFinishBusy = false; return; }
       state.speedFinishFailed = false;
@@ -1255,6 +1339,7 @@
     } catch (e) {
       state.speedFinishBusy = false;
       if (gen !== state.sessionGen) return;
+      if (state.verifierRoundId !== roundId) return; // v136 stale round error
       // Server early-finish gate (v118): run not over yet (e.g. next
       // question failed early) — wait out the clock, then finish.
       if (e && e.code === 'round_not_expired') {
@@ -1270,6 +1355,7 @@
         return;
       }
       state.speedFinishFailed = true;
+      state.nextBusy = false; setGuessLocked(false); // v136
       toast('تعذر حفظ النتيجة — اضغط «إعادة حفظ النتيجة» حتى نعيد المحاولة، نتيجتك ما انحسبت بعد');
       if (!state.speedRun) state.speedRun = { usedIds: new Set(), questionsDone: 0, correctItems: state.found.size, level: 0 };
       finishSpeedRun({ serverDone: true, noRecord: true });
@@ -1288,8 +1374,11 @@
     const roundId = state.verifierRoundId;
     try {
       const resp = await window.SullamVerifier.next(roundId, state.question && state.question.id, skip);
+      if (gen !== state.sessionGen || state.verifierRoundId !== roundId) { state.nextBusy = false; setGuessLocked(false); return; }
       state.nextBusy = false;
-      if (gen !== state.sessionGen || state.verifierRoundId !== roundId) { setGuessLocked(false); return; }
+      // v137 late-next expiry guard: the next question landed after
+      // the clock ran out — finish the run, don't paint a dead round.
+      if (state.speedEndAt && Date.now() >= state.speedEndAt) { setGuessLocked(false); finishServerSpeed(); return; }
       const keepScore = state.score;
       applyServerView(resp, 'speed', { keepScore: true, keepTimer: true });
       state.score = Number(resp.score == null ? keepScore : resp.score);
@@ -1298,26 +1387,40 @@
       const gi = $('guess-input'); if (gi && state.active) gi.focus();
       toast('السؤال التالي!');
     } catch (e) {
-      state.nextBusy = false;
-      if (gen !== state.sessionGen || state.verifierRoundId !== roundId) { setGuessLocked(false); return; }
+      if (gen !== state.sessionGen || state.verifierRoundId !== roundId) { state.nextBusy = false; setGuessLocked(false); return; }
       if (e && e.code === 'question_not_done' && e.data && e.data.question) {
         // Server view resync: we were out of step, adopt its question.
+        state.nextBusy = false;
         applyServerView(e.data, 'speed', { keepScore: true, keepTimer: true });
         setGuessLocked(false);
         return;
       }
+      if (e && e.code === 'skip_cap') {
+        // v137: skip budget spent — stay on this question, run continues.
+        state.nextBusy = false; setGuessLocked(false);
+        toast('خلصت التخطيات بهذه الجولة — كمّل هالسؤال');
+        return;
+      }
+      if (e && (e.code === 'round_finished' || e.code === 'round_expired')) {
+        state.nextBusy = false; setGuessLocked(false);
+        finishServerSpeed(); // v137: server says run over — record it
+        return;
+      }
       if (attempt < 3 && state.speedEndAt > Date.now()) {
+        // v136: nextBusy + guess lock STAY held across the retry wait,
+        // so no guess lands on the finished question meanwhile.
         toast('تعذر جلب السؤال التالي — نعيد المحاولة...');
         setTimeout(() => { if (gen === state.sessionGen && state.verifierRoundId === roundId) serverNextSpeed(attempt + 1, skip); }, 1200 * (attempt + 1));
         return;
       }
+      state.nextBusy = false;
       setGuessLocked(false);
       finishServerSpeed();
     }
   }
 
   function pickNextSolo() {
-    if (state.finishFailed) { toast('أعد إنهاء الجولة أو اضغط «تجاهل النتيجة» أولاً'); $('modal-end').classList.remove('hidden'); return false; }
+    if (finishGateBlocked()) return false; // v137
     if (verifierOn()) return startServerRound('solo');
     const pool = byLang(QUESTION_BANK.filter((q) => q.category === state.category));
     if (!pool.length) {
@@ -1326,9 +1429,16 @@
     }
     let fresh = pool.filter((q) => !state.seen.has(q.id));
     if (!fresh.length) {
-      pool.forEach((q) => state.seen.delete(q.id));
+      // v139 recent fallback: reset the category but keep the most
+      // recent questions excluded, so the new cycle does not open
+      // with the question just played.
+      const poolIds = new Set(pool.map((q) => q.id));
+      const recent = [...state.seen].filter((id) => poolIds.has(id))
+        .slice(-Math.max(1, Math.floor(pool.length / 4)));
+      pool.forEach((q) => { if (!recent.includes(q.id)) state.seen.delete(q.id); });
       saveSeen();
-      fresh = pool;
+      fresh = pool.filter((q) => !recent.includes(q.id));
+      if (!fresh.length) fresh = pool;
       toast('أكملت أسئلة هذا القسم — نبدأ من جديد!');
     }
     const freshLang = byLang(fresh);
@@ -1347,8 +1457,14 @@
     }
     const unscheduled = dailyPool.filter((q) => !q.date);
     const pool = unscheduled.length ? unscheduled : dailyPool;
-    const seed = parseInt(win.date.replace(/-/g, ''), 10) * 3 + win.slot;
-    return pool[seed % pool.length];
+    // v136 FNV-1a hash of date+lang+slot — identical to worker
+    // dailyPickHash(). Old YYYYMMDD*3 seed collapsed to index 0 whenever
+    // the pool size was divisible by 3.
+    const lang = localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar';
+    const s = `${win.date}:${lang}:${win.slot || 0}`;
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return pool[(h >>> 0) % pool.length];
   }
 
   function finishRound(won, opts = {}) {
@@ -1389,6 +1505,7 @@
       const totalItems = state.question.items.length;
       const slots = buildRetentionSlots(totalItems, state.found, state.hinted);
       const dailyObj = {
+        uid: window.SullamMultiplayer && window.SullamMultiplayer.getUid ? window.SullamMultiplayer.getUid() : '', // v139 uid stamp for auth merge
         date: state.dailyDate || getBaghdadDate(),
         windowId: state.dailyWindowId || getDailyWindow().id,
         questionId: state.dailyQuestionId || (state.question && state.question.id) || '',
@@ -1398,8 +1515,26 @@
         found: state.found.size,
         total: totalItems,
         slots,
+        roundId: opts.recordRoundId || '',
         resultToken: opts.recordRoundId ? state.resultToken : '',
       };
+      // v137 lock merge: a recovery re-finish must not wipe the
+      // same-window token/recorded/submitted flags already stored.
+      try {
+        const prevDone = JSON.parse(localStorage.getItem('sullam_daily') || 'null');
+        if (prevDone && prevDone.windowId === dailyObj.windowId) {
+          if (!dailyObj.resultToken && prevDone.resultToken) dailyObj.resultToken = prevDone.resultToken;
+          if (!dailyObj.roundId && prevDone.roundId) dailyObj.roundId = prevDone.roundId;
+          if (prevDone.recorded) dailyObj.recorded = true;
+          if (prevDone.submittedLb) {
+            dailyObj.submittedLb = true;
+            dailyObj.lbBoard = prevDone.lbBoard || 'challenge';
+            if (prevDone.lbEntryId) dailyObj.lbEntryId = prevDone.lbEntryId;
+            if (prevDone.lbName) dailyObj.lbName = prevDone.lbName;
+          }
+          if (prevDone.completedAt) dailyObj.completedAt = prevDone.completedAt;
+        }
+      } catch (e) {}
       try {
         localStorage.setItem('sullam_daily', JSON.stringify(dailyObj));
         localStorage.removeItem('sullam_daily_claim');
@@ -1490,7 +1625,9 @@
   }
 
   async function serverGuess(raw) {
-    if (state.verifierBusy) { const i0 = $('guess-input'); if (i0 && !i0.value) i0.value = raw; return; }
+    // v136: no guess while a hint or Golden-next is in flight — it would
+    // land on the question being replaced / race the hint charge.
+    if (state.verifierBusy || state.hintBusy || state.nextBusy) { const i0 = $('guess-input'); if (i0 && !i0.value) i0.value = raw; return; }
     state.verifierBusy = true;
     const btn = $('btn-guess');
     if (btn) btn.disabled = true; // input stays enabled: disabling it closes the mobile keyboard
@@ -1516,6 +1653,8 @@
         if (state.speedEndAt > Date.now()) serverNextSpeed(); else finishServerSpeed();
       } else if (err && ['round_expired', 'player_done', 'round_finished', 'guess_cap'].includes(err.code)) {
         if (state.mode === 'speed') finishServerSpeed(); else finishServerRound(false);
+      } else if (err && (err.code === 'banned' || err.code === 'ban_check_failed')) {
+        toast('حسابك موقوف حالياً — ما تقدر تلعب'); // v137 fail-closed ban
       } else if (err && err.code === 'too_fast') {
         toast('على كيفك — انتظر لحظة');
       } else {
@@ -1601,19 +1740,26 @@
     const gen = state.sessionGen;
     const hintRoundId = state.verifierRoundId;
     const hintQuestionId = state.question ? state.question.id : '';
+    // v137: one hintRequestId per tap; a network retry replays the
+    // same id so the server returns the same hint without re-charging.
+    const hintRequestId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`; // v139 short id (round+question already scope it server-side)
     try {
-      const resp = await window.SullamVerifier.hint(hintRoundId, hintQuestionId);
+      let resp;
+      try {
+        resp = await window.SullamVerifier.hint(hintRoundId, hintQuestionId, hintRequestId);
+      } catch (e1) {
+        if (!e1 || (e1.code !== 'verifier_network' && e1.code !== 'verifier_timeout')) throw e1;
+        resp = await window.SullamVerifier.hint(hintRoundId, hintQuestionId, hintRequestId);
+      }
       if (gen !== state.sessionGen || state.verifierRoundId !== hintRoundId) return;
       if (!state.question || state.question.id !== hintQuestionId) return; // Golden advanced: stale hint, never paint on new question
       state.score = Number(resp.score == null ? state.score : resp.score);
       state.hintsUsed = Number(resp.hintsUsed == null ? state.hintsUsed + 1 : resp.hintsUsed);
       $('score-val').textContent = String(state.score);
       Sound.hint();
-      const factPart = resp.fact ? ` — ${resp.fact}` : '';
-      $('hint-box').textContent = `تلميح لدرجة #${resp.rank}: يبدأ بحرف «${resp.firstLetter}»${factPart} (-20 نقطة)`;
-      $('hint-box').classList.remove('hidden');
       if (resp.rank) state.hinted.add(resp.rank - 1);
-      persistHint($('hint-box').textContent); updateHintLabel();
+      appendHint(`تلميح لدرجة #${resp.rank}: يبدأ بحرف «${resp.firstLetter}» (-20 نقطة)`); // v135 fact withheld; v139 appends
+      updateHintLabel();
     } catch (err) {
       if (gen !== state.sessionGen || state.verifierRoundId !== hintRoundId) return; // stale round error
       if (err && err.code === 'stale_question') return; // hint tapped on previous Golden question: not charged
@@ -1622,6 +1768,7 @@
         if (state.speedEndAt > Date.now()) serverNextSpeed(); else finishServerSpeed();
       }
       else if (err && err.code === 'round_expired') { if (state.mode === 'speed') finishServerSpeed(); else finishServerRound(false); }
+      else if (err && (err.code === 'banned' || err.code === 'ban_check_failed')) toast('حسابك موقوف حالياً — ما تقدر تلعب');
       else if (err && err.code === 'hint_cap') toast('خلصت التلميحات بهذه الجولة');
       else if (err && err.code === 'hint_needs_20') toast('تحتاج 20 نقطة حتى تستخدم التلميح');
       else toast('تعذر التلميح — تأكد من الإنترنت');
@@ -1630,14 +1777,15 @@
 
   on('guess-form', 'submit', (e) => {
     e.preventDefault();
-    if (!state.active || state.nextBusy) return;
+    if (state.finishFailed) { finishGateBlocked(); return; } // v137
+    if (!state.active || state.nextBusy || state.hintBusy) return; // v136 input kept for after hint/next
     if (state.mode === 'speed' && state.speedEndAt && Date.now() >= state.speedEndAt) { finishSpeedRun(); return; }
     const inp = $('guess-input');
     const raw = inp.value.trim();
     if (!raw) return;
     inp.value = '';
     if (state.verifierRoundId) { serverGuess(raw); return; }
-    const norm = normalize(raw);
+    const norm = Validation.canonical ? Validation.canonical(raw) : normalize(raw); // v137 canonical dedupe
 
     // Tier 1: Correct answer in Top 10
     let idx = state.question.items.findIndex((it) => matchesAnswer(raw, it, true));
@@ -1664,6 +1812,7 @@
       return;
     }
 
+    if (state.wrongGuesses.has(norm)) { Sound.invalid(); setFeedback('جربت هاي الإجابة قبل — ما انخصمت محاولة', 'warn'); return; } // v137 dedupe first
     // Tier 2: Unrecognized / gibberish word — NO penalty
     if (!isRealWord(raw, state.question)) {
       Sound.invalid();
@@ -1671,7 +1820,6 @@
       return;
     }
 
-    if (state.wrongGuesses.has(norm)) { Sound.invalid(); setFeedback('جربت هاي الإجابة قبل — ما انخصمت محاولة', 'warn'); return; }
     state.wrongGuesses.add(norm);
     // Tier 3: Real word, NOT in Top 10 — deduct 1 attempt
     state.attempts -= 1;
@@ -1708,17 +1856,22 @@
     $('score-val').textContent = String(state.score);
     Sound.hint();
     const ch = pick.it.name.replace(/^ال/, '')[0];
-    const factPart = pick.it.fact ? ` — ${pick.it.fact}` : '';
-    $('hint-box').textContent = `تلميح لدرجة #${pick.it.rank}: يبدأ بحرف «${ch}»${factPart} (-20 نقطة)`;
-    $('hint-box').classList.remove('hidden');
-    persistHint($('hint-box').textContent); updateHintLabel();
+    appendHint(`تلميح لدرجة #${pick.it.rank}: يبدأ بحرف «${ch}» (-20 نقطة)`); // v135 fact withheld; v139 appends
+    updateHintLabel();
   });
 
   on('btn-new-q', 'click', async (ev) => {
     if (state.mode === 'speed') { // v126 Golden skip: next question, timer keeps running, no confirm
       if (state.nextBusy || state.verifierBusy || state.hintBusy) return;
       if (state.speedEndAt && Date.now() >= state.speedEndAt) { finishSpeedRun(); return; }
-      if (state.verifierRoundId) serverNextSpeed(0, true); else nextSpeedQuestion();
+      if (state.verifierRoundId) { serverNextSpeed(0, true); return; }
+      // v137 local skip cap mirrors the server cap (5 per run).
+      if (state.speedRun) {
+        state.speedRun.skipsUsed = Number(state.speedRun.skipsUsed) || 0;
+        if (state.speedRun.skipsUsed >= 5) { toast('خلصت التخطيات بهذه الجولة — كمّل هالسؤال'); return; }
+        state.speedRun.skipsUsed += 1;
+      }
+      advanceSpeedRun(); // v135 local Golden skip (nextSpeedQuestion never existed)
       return;
     }
     if (state.mode !== 'solo' || state.newQBusy) return;
@@ -1764,6 +1917,11 @@
       if (lb) lb.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   });
+
+  const SUGG_COOLDOWN_MS = 60 * 1000; // v137 restored: 60s between submissions per browser
+  const SUGG_DAILY_MAX = 5;           // v137 restored: max 5 submissions per day per browser
+  const SUGG_RATE_KEY = 'sullam_sugg_rate';
+  let suggestMode = 'quick'; // 'quick' | 'top10'
 
   function getSuggestRate() {
     const today = getBaghdadDate();
@@ -1971,7 +2129,7 @@
         </div>
 
         <div id="sugg-form-wrap">
-          <form id="sugg-form" class="space-y-3.5" novalidate>
+          <form id="sugg-form" method="post" class="space-y-3.5" novalidate>
             <!-- Honeypot anti-bot field -->
             <input id="sugg-hp" type="text" name="sullam_contact_check" tabindex="-1" autocomplete="off" aria-hidden="true" class="sugg-hp-field" />
 
@@ -2246,6 +2404,13 @@
   /* -------------------------------------------------------------------
      NAVIGATION, THEME & SOUND
      ------------------------------------------------------------------- */
+  // v139 pending-record bad_token (multiplayer.js) -> Daily recovery.
+  window.addEventListener('sullam:bad-token', (e) => {
+    const d = (e && e.detail) || {};
+    if (d.mode !== 'daily') return;
+    const done = getDailyDone();
+    if (done && !done.recorded) recoverDailyBadToken(done);
+  });
   on('go-solo', 'click', async () => {
     
     if (!(await ensureDataReady())) return;
@@ -2259,6 +2424,7 @@
     try { await openDaily(); } finally { dailyBusy = false; updateDailyCard(); }
   });
   async function openDaily() {
+    if (finishGateBlocked()) return; // v137
     // Refresh first: a just-clicked verification link must count without
     // sign-out (stale emailVerified cache, v92).
     const mp = window.SullamMultiplayer;
@@ -2267,8 +2433,28 @@
       toast(mp && !mp.isGuest() ? 'أكد إيميلك من الرسالة اللي وصلتك حتى تلعب تحدي اليوم' : 'لازم تسجيل دخول بالإيميل حتى تلعب تحدي اليوم');
       return;
     }
-    
-    if (verifierOn() && !getDailyDone()) { startServerRound('daily'); return; }
+
+    if (verifierOn()) {
+      const done0 = getDailyDone();
+      if (!done0) { startServerRound('daily'); return; }
+      // v137 Daily recovery: done locally but recording/submit never
+      // confirmed — recover instead of just showing the locked card.
+      if (!done0.recorded || !done0.submittedLb) {
+        if (done0.resultToken) {
+          // Token on device: record+submit directly (server record
+          // writes stats/boards/challenge together); failure queues
+          // a pending retry in multiplayer.js.
+          const updated = await submitChallengeScore(done0);
+          if (!updated) toast('نتيجتك محفوظة — نعيد تسجيلها باللوحة من يرجع النت');
+          // fall through to the done view with fresh flags
+        } else {
+          // No token here: server resume re-finishes (re-minting an
+          // expired token) and records.
+          startServerRound('daily');
+          return;
+        }
+      }
+    }
     if (!(await ensureDataReady())) return;
     const q = pickTodayDailyQuestion();
     if (!q) {
@@ -2417,14 +2603,33 @@
     navFromPop = true;
     try { showScreen(target); } finally { navFromPop = false; }
   });
-  on('btn-play-back', 'click', async () => {
-    if (!(await confirmAbandon())) return;
-    if (state.mode === 'solo') { renderCategoryGrid(); showScreen('screen-categories'); return; }
-    showScreen('screen-home');
+  // v139 in-app back: prefer real history.back() (popstate handler
+  // owns abandon-confirm + overlay closing) when our screen entry is
+  // on top; fall back to direct navigation on a cold/direct entry.
+  function goBackInApp(fallbackScreen) {
+    if (window.history.length > 1 && history.state && history.state.sullamScreen === currentScreen
+        && currentScreen !== 'screen-home') {
+      history.back();
+      return;
+    }
+    if (fallbackScreen === 'screen-categories') renderCategoryGrid();
+    showScreen(fallbackScreen);
+  }
+  on('btn-play-back', 'click', () => {
+    // No confirm here: popstate confirms abandon; the fallback path
+    // (no history entry) confirms inline via confirmAbandon below.
+    if (window.history.length > 1 && history.state && history.state.sullamScreen === currentScreen) {
+      history.back(); return;
+    }
+    confirmAbandon().then((ok) => {
+      if (!ok) return;
+      if (state.mode === 'solo') { renderCategoryGrid(); showScreen('screen-categories'); return; }
+      showScreen('screen-home');
+    });
   });
 
   on('btn-home-logo', 'click', async () => { if (currentScreen === 'screen-play' && !(await confirmAbandon())) return; showScreen('screen-home'); });
-  document.querySelectorAll('.btn-back-home').forEach((b) => b.addEventListener('click', async () => { if (currentScreen === 'screen-play' && !(await confirmAbandon())) return; showScreen('screen-home'); }));
+  document.querySelectorAll('.btn-back-home').forEach((b) => b.addEventListener('click', () => goBackInApp('screen-home')));
   on('btn-play-rules', 'click', () => { Sound.open(); $('modal-rules').classList.remove('hidden'); });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { Sound.close(); $(b.dataset.close).classList.add('hidden'); }));
 
@@ -2451,9 +2656,13 @@
   syncSoundIcons();
   on('btn-sound', 'click', () => { Sound.toggle(); syncSoundIcons(); if (!Sound.isMuted()) Sound.click(); });
   on('btn-music', 'click', () => { Sound.toggleMusic(); syncSoundIcons(); });
-  document.addEventListener('click', (e) => {
+  // v140: play tap sound on pointerdown (instant), not click (after release).
+  // Keyboard activation fires click with detail 0, so keep that path too.
+  const tapSound = (e) => {
+    if (e.type === 'pointerdown' && e.button !== undefined && e.button !== 0) return;
+    if (e.type === 'click' && e.detail !== 0) return;
     const b = e.target.closest('button');
-    if (!b || b.id === 'btn-sound' || b.id === 'btn-music') return;
+    if (!b || b.disabled || b.id === 'btn-sound' || b.id === 'btn-music') return;
     let kind = 'default';
     if (b.dataset.avatar) kind = 'avatar';
     else if (b.classList.contains('btn-red')) kind = 'danger';
@@ -2463,7 +2672,9 @@
     else if (b.id === 'btn-theme' || b.id === 'btn-lang') kind = 'toggle';
     else if (b.closest('[role="tablist"]') || b.dataset.tab) kind = 'tab';
     Sound.click(kind);
-  });
+  };
+  document.addEventListener('pointerdown', tapSound, { passive: true });
+  document.addEventListener('click', tapSound);
 
   function syncThemeIcons() {
     const d = document.documentElement.classList.contains('dark');
@@ -2528,6 +2739,15 @@
       if (grid && grid.children.length && categoryGridLang !== lang) renderCategoryGrid();
     },
     updateDailyCard,
+    // v139 i18n rerender hook: dynamic labels that the phrase walker
+    // cannot reach are repainted in the new language on toggle.
+    rerenderDynamic() {
+      updateDailyCard();
+      updateHintLabel();
+      updateHomeSpeedBadge();
+      if (window.SullamRetention && window.SullamRetention.renderStatusBar) window.SullamRetention.renderStatusBar();
+      if (window.SullamMultiplayer && window.SullamMultiplayer.renderGoldenLeaderboard) window.SullamMultiplayer.renderGoldenLeaderboard();
+    },
     setPlayerName(name) {
       state.playerName = name;
       try { localStorage.setItem('sullam_name', name); } catch (e) {}
@@ -2548,7 +2768,7 @@
       state.myUid = '';
       state.speedRun = null; state.speedEndAt = 0;
       state.verifierRoundId = ''; state.finishedRoundId = '';
-      state.finishBusy = false; state.startBusy = false; state.hintBusy = false; state.finishFailed = false; state.serverClockOffset = 0;
+      state.finishBusy = false; state.startBusy = false; state.hintBusy = false; state.nextBusy = false; state.verifierBusy = false; state.speedFinishBusy = false; state.finishFailed = false; state.serverClockOffset = 0; setGuessLocked(false); // v136 release Golden holds
       const nb = $('btn-end-next'); if (nb) nb.disabled = false;
       state.dailyWindowId = ''; state.dailyDate = ''; state.dailyQuestionId = ''; state.dailyClaimId = '';
       ['modal-end','modal-rules','modal-leaderboard','profile-drawer','modal-avatar-unlock','modal-suggest']

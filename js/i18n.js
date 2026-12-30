@@ -112,6 +112,29 @@
     'تبديل الصوت': 'Toggle sound', 'تبديل الموسيقى': 'Toggle music',
     'تبديل الوضع الليلي والنهاري': 'Toggle dark/light mode', 'الوضع الليلي / النهاري': 'Dark / light mode',
     'المحاولات المتبقية (5)': 'Attempts left (5)',
+    'اختر username خاص بيك': 'Pick your own username',
+    'اكتب إجابتك': 'Type your answer',
+    'البريد الإلكتروني': 'Email',
+    'اسم المستخدم': 'Username',
+    'قناة Ayadiino على يوتيوب': 'Ayadiino on YouTube',
+    'مشاركة اللعبة / دعوة صديق': 'Share the game / invite a friend',
+    'جارٍ تحميل تقدمك…': 'Loading your progress…',
+    'تعذر تحميل تقدمك — تحقق من النت وافتح البروفايل مرة ثانية': 'Could not load your progress — check your connection and reopen your profile',
+    'هذا الاسم غير مقبول — اختر اسم ثاني': 'That name is not allowed — choose another',
+    'حسابك موقوف حالياً — ما تقدر تلعب': 'Your account is suspended — you cannot play',
+    'جربت هاي الإجابة قبل — ما انخصمت محاولة': 'You already tried that answer — no attempt deducted',
+    'خلصت التخطيات بهذه الجولة — كمّل هالسؤال': 'No skips left this round — finish this question',
+    'تخطي السؤال': 'Skip question',
+    'السؤال التالي!': 'Next question!',
+    'نتيجتك محفوظة — نعيد تسجيلها باللوحة من يرجع النت': 'Your result is saved — we will record it when the connection returns',
+    'انتهت صلاحية تأكيد النتيجة — نعيد تأكيدها من الخادم': 'Result confirmation expired — re-confirming with the server',
+    'لوحة تحدي اليوم للمسجلين فقط.': 'The Daily Challenge leaderboard is for registered players only.',
+    'أرسل نتيجتي للوحة تحدي اليوم': 'Submit my result to the Daily leaderboard',
+    'جارٍ تحميل ترتيب تحدي اليوم...': 'Loading the Daily Challenge leaderboard...',
+    'تحديث': 'Refresh',
+    'الأفاتار — كل 10 إجابات صحيحة = نقطة': 'Avatar — every 10 correct answers = 1 point',
+    'بعدين': 'Later',
+    'فتحت أفاتار جديد!': 'New avatar unlocked!',
   };
   let lang = 'ar';
   try { lang = localStorage.getItem('sullam_lang') || 'ar'; } catch (e) {}
@@ -121,7 +144,7 @@
   // Gate/header lang+mute labels are managed by syncGateControls /
   // apply() below, never phrase-translated (v114): the walker captured
   // their already-synced text as the "original" and restored it stale.
-  const CONTENT_SEL = '#q-title, #wrong-list, .i18n-skip, .lb-name, '
+  const CONTENT_SEL = '#q-title, #wrong-list, #ladder, #feedback-note, #hint-box, .i18n-skip, .lb-name, '
     + '#gate-btn-lang, #gate-btn-mute, #btn-lang, '
     + 'script, style, textarea';
   function isContentNode(node) {
@@ -142,7 +165,16 @@
       if (mo && document.body) mo.observe(document.body, { childList: true, subtree: true });
     }
   }
+  let lastAppliedLang = '';
   function applyInner() {
+    // v139 rerender hook: on an actual language change, dynamic
+    // labels repaint in the new language (daily card, hint label,
+    // retention bar, leaderboard) instead of staying stale.
+    if (lastAppliedLang && lastAppliedLang !== lang
+        && window.SullamGame && window.SullamGame.rerenderDynamic) {
+      try { window.SullamGame.rerenderDynamic(); } catch (e) {}
+    }
+    lastAppliedLang = lang;
     // Category counts are per-language; re-render BEFORE the walker
     // (v120): v119 re-rendered at the end of applyInner, after the
     // sweep, while the MutationObserver was disconnected — the fresh
@@ -398,6 +430,13 @@
         [/أكملت تحدي اليوم — محاولتك انحسبت، يتجدد منتصف الليل/g, 'Daily Challenge done — your attempt counted, renews at midnight'],
         [/أكملت تحدي اليوم — يتجدد منتصف الليل/g, 'Daily Challenge done — renews at midnight'],
         [/لازم تسجيل دخول بالإيميل حتى تلعب تحدي اليوم/g, 'Sign in with email to play the Daily Challenge'],
+        [/جربت هاي الإجابة قبل — ما انخصمت محاولة/g, 'You already tried that answer — no attempt deducted'],
+        [/خلصت التخطيات بهذه الجولة — كمّل هالسؤال/g, 'No skips left this round — finish this question'],
+        [/هذا الاسم غير مقبول — اختر اسم ثاني/g, 'That name is not allowed — choose another'],
+        [/حسابك موقوف حالياً — ما تقدر تلعب/g, 'Your account is suspended — you cannot play'],
+        [/جارٍ تحميل تقدمك…/g, 'Loading your progress…'],
+        [/قناة Ayadiino على يوتيوب/g, 'Ayadiino on YouTube'],
+        [/مشاركة اللعبة \/ دعوة صديق/g, 'Share the game / invite a friend'],
 
       ];
       let node;

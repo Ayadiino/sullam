@@ -57,9 +57,9 @@
     titles: () => call('/api/bank/titles', {}),
     start: (payload) => call('/api/round/start', payload),
     guess: (roundId, guess) => call('/api/round/guess', { roundId, guess }),
-    hint: (roundId, questionId) => call('/api/round/hint', { roundId, questionId: questionId || '' }),
-    next: (roundId, fromQuestionId) => call('/api/round/next', { roundId, fromQuestionId: fromQuestionId || '' }),
+    hint: (roundId, questionId, hintRequestId) => call('/api/round/hint', { roundId, questionId: questionId || '', hintRequestId: hintRequestId || '' }), // v137 idempotent hint replay
+    next: (roundId, fromQuestionId, skip) => call('/api/round/next', { roundId, fromQuestionId: fromQuestionId || '', skip: !!skip }),
     finish: (roundId, reveal) => call('/api/round/finish', { roundId, reveal: Boolean(reveal) }),
-    record: (token, streak) => call('/api/result/record', { token, streak: streak || 0 }),
+    record: (token) => call('/api/result/record', { token }), // v137 streak computed server-side
   };
 })();
