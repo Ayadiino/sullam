@@ -9,6 +9,7 @@
       const IDLE_MS = 30 * 60 * 1000; // admin idle expiry (v119)
       const RENDER_CAP = 100; // v123: suggestions/players render cap (search/filter narrows)
       let playerEntries = []; // cached players for capped re-render on search (v123)
+      let jsonImportPending = null; // parsed {questions,daily} file awaiting import (v128)
       let idleTimer = null;
       let lastActivityAt = 0;
       let lastIdlePersistAt = 0; // throttle sessionStorage writes separately (v120)
@@ -443,6 +444,9 @@
         const cov = $('stat-daily-coverage'); if (cov) cov.textContent = '0/7';
         ['info-email','info-uid','header-user-email'].forEach((id) => { const el = $(id); if (el) el.textContent = ''; });
         playerEntries = [];
+        jsonImportPending = null;
+        const importStatus = $('json-import-status'); if (importStatus) importStatus.textContent = '';
+        const importBtn = $('btn-import-json'); if (importBtn) importBtn.disabled = true;
         const pw = $('login-password'); if (pw) pw.value = '';
         const alertBox = $('db-alert'); if (alertBox) alertBox.classList.add('hidden');
       }
@@ -1298,6 +1302,279 @@
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
       }
+
+      /* -------------------------------------------------------------------
+         JSON FILE IMPORT (v128): { questions: [...], daily: [...] }
+         Merge-only: existing IDs / duplicate titles are skipped, never
+         overwritten. Everything is validated before any write, a backup
+         downloads first, and writes go in chunks of 50 with honest
+         partial-failure reporting.
+         ------------------------------------------------------------------- */
+      const JSON_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
+      const JSON_IMPORT_CHUNK = 50;
+
+      function jsonImportList(value) {
+        if (Array.isArray(value)) return value;
+        if (value && typeof value === 'object') {
+          return Object.entries(value).map(([k, v]) =>
+            (v && typeof v === 'object' && !Array.isArray(v) && !v.id) ? { ...v, id: k } : v);
+        }
+        return null;
+      }
+
+      // Validate + whitelist one pool. Returns { records, problems }.
+      // records are clean copies safe to PATCH into RTDB.
+      function validateJsonImportPool(list, pool) {
+        const label = pool === 'daily' ? 'اليومي' : 'الفردي';
+        const problems = [];
+        const records = [];
+        const seenIds = new Set();
+        list.forEach((rec, idx) => {
+          const at = `${label} #${idx + 1}`;
+          if (!rec || typeof rec !== 'object' || Array.isArray(rec)) {
+            problems.push(`${at}: سجل غير صالح`); return;
+          }
+          const id = typeof rec.id === 'string' ? rec.id.trim() : '';
+          if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)
+              || ['__proto__', 'constructor', 'prototype'].includes(id)) {
+            problems.push(`${at}: معرّف غير صالح «${String(rec.id)}»`); return;
+          }
+          if (seenIds.has(id)) { problems.push(`${label}: معرّف مكرر «${id}»`); return; }
+          seenIds.add(id);
+          const title = typeof rec.title === 'string' ? rec.title.trim() : '';
+          if (!title || title.length > 200) {
+            problems.push(`${label} «${id}»: عنوان فارغ أو أطول من 200 حرف`); return;
+          }
+          const rawLang = rec.lang == null ? '' : String(rec.lang).trim().toLowerCase();
+          if (rawLang && rawLang !== 'ar' && rawLang !== 'en') {
+            problems.push(`${label} «${id}»: لغة غير صالحة «${rawLang}»`); return;
+          }
+          const lang = rawLang || (/[\u0600-\u06FF]/.test(title) ? 'ar' : 'en');
+          const category = rec.category == null ? 'gen' : String(rec.category).trim();
+          if (!/^[A-Za-z0-9_-]{1,40}$/.test(category)) {
+            problems.push(`${label} «${id}»: قسم غير صالح «${category}»`); return;
+          }
+          if (Object.keys(state.categories).length && !state.categories[category]) {
+            problems.push(`${label} «${id}»: قسم غير موجود «${category}»`); return;
+          }
+          if (rec.mode != null && String(rec.mode) !== (pool === 'daily' ? 'daily' : 'solo')) {
+            problems.push(`${label} «${id}»: mode ما يطابق مكانه بالملف`); return;
+          }
+          let difficulty;
+          if (rec.difficulty != null && rec.difficulty !== '') {
+            difficulty = Number(rec.difficulty);
+            if (!Number.isFinite(difficulty) || difficulty < -10 || difficulty > 10) {
+              problems.push(`${label} «${id}»: difficulty خارج -10..10`); return;
+            }
+          }
+          let difficultyLabel;
+          if (rec.difficultyLabel != null && rec.difficultyLabel !== '') {
+            difficultyLabel = String(rec.difficultyLabel).trim().toLowerCase();
+            if (!['easy', 'medium', 'hard'].includes(difficultyLabel)) {
+              problems.push(`${label} «${id}»: difficultyLabel غير صالح`); return;
+            }
+          }
+          let date;
+          if (pool === 'daily' && rec.date) {
+            date = String(rec.date).trim();
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) {
+              problems.push(`${label} «${id}»: تاريخ غير صالح «${date}»`); return;
+            }
+          }
+          const rawItems = jsonImportList(rec.items);
+          if (!rawItems || rawItems.length !== 10) {
+            problems.push(`${label} «${id}»: لازم 10 إجابات بالضبط`); return;
+          }
+          const items = [];
+          const answerOwner = new Map(); // normalised name/alias -> item index
+          let itemProblem = '';
+          rawItems.forEach((it, i) => {
+            if (itemProblem) return;
+            if (!it || typeof it !== 'object' || Array.isArray(it)) {
+              itemProblem = `${label} «${id}»: إجابة #${i + 1} غير صالحة`; return;
+            }
+            const name = typeof it.name === 'string' ? it.name.trim() : '';
+            if (!name || name.length > 120) {
+              itemProblem = `${label} «${id}»: إجابة #${i + 1} فارغة أو طويلة`; return;
+            }
+            const aliases = toStringArray(it.aliases);
+            if (aliases.length > 20 || aliases.some((a) => a.length > 120)) {
+              itemProblem = `${label} «${id}»: مرادفات إجابة #${i + 1} كثيرة أو طويلة`; return;
+            }
+            const fact = it.fact == null ? '' : String(it.fact).trim();
+            if (fact.length > 500) {
+              itemProblem = `${label} «${id}»: معلومة إجابة #${i + 1} أطول من 500 حرف`; return;
+            }
+            const rank = it.rank == null ? i + 1 : Number(it.rank);
+            if (!Number.isInteger(rank) || rank < 1 || rank > 10) {
+              itemProblem = `${label} «${id}»: rank إجابة #${i + 1} غير صالح`; return;
+            }
+            [name, ...aliases].forEach((token) => {
+              const norm = normalizeTitle(token);
+              if (!norm || itemProblem) return;
+              const owner = answerOwner.get(norm);
+              if (owner !== undefined && owner !== i) {
+                itemProblem = `${label} «${id}»: «${token}» تصادم ويا إجابة ثانية`;
+              } else {
+                answerOwner.set(norm, i);
+              }
+            });
+            if (!itemProblem) items.push({ rank, name, aliases, fact });
+          });
+          if (itemProblem) { problems.push(itemProblem); return; }
+          if (new Set(items.map((it) => it.rank)).size !== 10) {
+            problems.push(`${label} «${id}»: rank مكرر بين الإجابات`); return;
+          }
+          items.sort((a, b) => a.rank - b.rank);
+          items.forEach((it, i) => { it.rank = i + 1; });
+          const validPool = toStringArray(rec.validPool);
+          if (validPool.length > 200 || validPool.some((v) => v.length > 120)) {
+            problems.push(`${label} «${id}»: validPool كبير أو بيه قيمة طويلة`); return;
+          }
+          const clean = { id, category, lang, title, items, validPool };
+          if (difficulty !== undefined) clean.difficulty = difficulty;
+          if (difficultyLabel) clean.difficultyLabel = difficultyLabel;
+          if (date) clean.date = date;
+          records.push(clean);
+        });
+        return { records, problems };
+      }
+
+      function parseJsonImportFile(root) {
+        if (!root || typeof root !== 'object' || Array.isArray(root)) {
+          return { problems: ['الملف لازم يكون كائن JSON بيه questions و/أو daily'] };
+        }
+        const questions = root.questions == null ? [] : jsonImportList(root.questions);
+        const daily = root.daily == null ? [] : jsonImportList(root.daily);
+        if (!questions || !daily) {
+          return { problems: ['questions و daily لازم يكونن قوائم (أو كائنات بمعرّفات)'] };
+        }
+        if (!questions.length && !daily.length) {
+          return { problems: ['الملف ما بيه أي سؤال'] };
+        }
+        const q = validateJsonImportPool(questions, 'questions');
+        const d = validateJsonImportPool(daily, 'daily');
+        const problems = [...q.problems, ...d.problems];
+        // Duplicate titles inside the file (across both pools) stop it.
+        const seenTitles = new Map();
+        [['questions', q.records], ['daily', d.records]].forEach(([pool, recs]) => {
+          recs.forEach((rec) => {
+            const norm = normalizeTitle(rec.title);
+            if (seenTitles.has(norm)) {
+              problems.push(`عنوان مكرر داخل الملف: «${rec.title}»`);
+            } else {
+              seenTitles.set(norm, pool);
+            }
+          });
+        });
+        return { questions: q.records, daily: d.records, problems };
+      }
+
+      function setJsonImportStatus(msg) {
+        const el = $('json-import-status');
+        if (el) el.textContent = msg || '';
+      }
+
+      $('json-import-file').addEventListener('change', async (ev) => {
+        const file = ev.target.files && ev.target.files[0];
+        jsonImportPending = null;
+        $('btn-import-json').disabled = true;
+        if (!file) { setJsonImportStatus(''); return; }
+        if (file.size > JSON_IMPORT_MAX_BYTES) {
+          setJsonImportStatus('الملف أكبر من 5MB — ما انقرأ.');
+          return;
+        }
+        try {
+          const parsed = parseJsonImportFile(JSON.parse(await file.text()));
+          if (parsed.problems.length) {
+            setJsonImportStatus(`ما يصلح للاستيراد: ${parsed.problems.slice(0, 3).join('؛ ')}${parsed.problems.length > 3 ? ` (+${parsed.problems.length - 3})` : ''}`);
+            return;
+          }
+          jsonImportPending = parsed;
+          $('btn-import-json').disabled = false;
+          setJsonImportStatus(`جاهز: ${parsed.questions.length} سؤال فردي + ${parsed.daily.length} تحدي يومي. الموجود مسبقاً راح ينترك.`);
+        } catch (err) {
+          setJsonImportStatus('تعذر قراءة الملف — تأكد إنه JSON صحيح.');
+        }
+      });
+
+      let jsonImporting = false;
+      $('btn-import-json').addEventListener('click', async () => {
+        if (jsonImporting || !jsonImportPending) return;
+        const gen = sessionGen;
+        jsonImporting = true;
+        const btn = $('btn-import-json');
+        const fileInput = $('json-import-file');
+        btn.disabled = true;
+        fileInput.disabled = true;
+        try {
+          await refreshAll(); // fresh existing IDs/titles/categories
+          if (!genOk(gen)) return;
+          // Re-validate against fresh categories, then split new vs skip.
+          const parsed = parseJsonImportFile({
+            questions: jsonImportPending.questions,
+            daily: jsonImportPending.daily,
+          });
+          if (parsed.problems.length) {
+            setJsonImportStatus(`توقف الاستيراد، ما انكتب شي: ${parsed.problems.slice(0, 3).join('؛ ')}`);
+            return;
+          }
+          const existingTitles = new Set();
+          ['questions', 'daily'].forEach((pool) => {
+            Object.values(state[pool] || {}).forEach((q) => existingTitles.add(normalizeTitle(q.title)));
+          });
+          const plan = {};
+          let skipped = 0;
+          ['questions', 'daily'].forEach((pool) => {
+            plan[pool] = parsed[pool].filter((rec) => {
+              const skip = Boolean(state[pool][rec.id]) || existingTitles.has(normalizeTitle(rec.title));
+              if (skip) skipped += 1;
+              return !skip;
+            });
+          });
+          const newCount = plan.questions.length + plan.daily.length;
+          if (!newCount) {
+            setJsonImportStatus(`كل الأسئلة موجودة مسبقاً (${skipped} انترك) — ما انكتب شي.`);
+            toast('كل أسئلة الملف موجودة مسبقاً ✓');
+            return;
+          }
+          const ok = await window.SullamDialog.confirm(
+            `راح ينضاف ${plan.questions.length} سؤال فردي و ${plan.daily.length} تحدي يومي جديد، وينترك ${skipped} موجود مسبقاً بدون استبدال. تنزل نسخة احتياطية قبل الكتابة. متأكد؟`);
+          if (!ok || !genOk(gen)) return;
+
+          downloadBackup();
+          const done = { questions: 0, daily: 0 };
+          for (const pool of ['questions', 'daily']) {
+            for (let i = 0; i < plan[pool].length; i += JSON_IMPORT_CHUNK) {
+              if (!genOk(gen)) return;
+              const chunk = plan[pool].slice(i, i + JSON_IMPORT_CHUNK);
+              const patch = {};
+              chunk.forEach((rec) => { patch[rec.id] = rec; });
+              try {
+                await dbRequest(pool, 'PATCH', patch);
+                done[pool] += chunk.length;
+                setJsonImportStatus(`دا يستورد… فردي ${done.questions}/${plan.questions.length}، يومي ${done.daily}/${plan.daily.length}`);
+              } catch (err) {
+                setJsonImportStatus(`فشل بنص الاستيراد: انضاف فردي ${done.questions} ويومي ${done.daily} قبل الفشل. راجع النسخة الاحتياطية، وإعادة الاستيراد آمنة لأن الموجود ينترك.`);
+                toast('فشل الاستيراد بنصه — شوف الحالة يم زر الاستيراد');
+                await refreshAll().catch(() => {});
+                return;
+              }
+            }
+          }
+          jsonImportPending = null;
+          fileInput.value = '';
+          setJsonImportStatus(`تم: انضاف ${done.questions} فردي + ${done.daily} يومي، وانترك ${skipped} موجود مسبقاً.`);
+          toast(`تم استيراد ${done.questions + done.daily} سؤال جديد ✓`);
+          await refreshAll();
+        } catch (err) {
+          handleDbError(err);
+        } finally {
+          jsonImporting = false;
+          fileInput.disabled = false;
+          btn.disabled = !jsonImportPending;
+        }
+      });
 
       let importing = false;
       async function importFromLocalData(overwrite = false) {
