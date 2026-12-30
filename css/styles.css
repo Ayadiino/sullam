@@ -470,3 +470,13 @@ footer{padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))}
 @media (pointer:coarse){
   input,select,textarea{font-size:16px !important}
 }
+
+/* v124 EN/mobile overflow: long EN labels in RTL-authored cards clipped
+   past the viewport (Ayad screenshots). */
+html[lang="en"] .text-right{text-align:left}
+main,.screen,.sketch-card{min-width:0;max-width:100%}
+#screen-home .grid{grid-template-columns:minmax(0,1fr)}
+@media(min-width:640px){#screen-home .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#screen-home button,#screen-home .sketch-card{overflow-wrap:break-word}
+#home-daily-badge,#home-speed-best{white-space:normal;text-align:center;max-width:55%}
+[data-lb]{min-width:0;overflow-wrap:break-word}
