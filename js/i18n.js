@@ -62,7 +62,7 @@
     'أنمي': 'Anime',
     'ألعاب': 'Games',
     'نقطة': 'points',
-    'تلميح (-50 نقطة)': 'Hint (-50 points)',
+    'تلميح (-20 نقطة)': 'Hint (-20 points)',
     'سؤال غيره': 'Another question',
     'كشف الإجابات': 'Reveal answers',
     'إجابات حقيقية لكنها ليست من الـ 10:': 'Real answers, but not in the Top 10:',
@@ -99,7 +99,8 @@
 
 
     'شلون تلعب؟': 'How to play?',
-    'خمّن إجابات القائمة العشرة: الأول +30، الثاني +20، والباقي +10. عندك 5 محاولات، والتلميح بـ -50 نقطة.': 'Guess the top-10 answers: 1st +30, 2nd +20, the rest +10. You have 5 attempts, and a hint costs -50 points.',
+    'خمّن إجابات القائمة العشرة: الأول +30، الثاني +20، والباقي +10. عندك 5 محاولات، والتلميح بـ -20 نقطة.': 'Guess the top-10 answers: 1st +30, 2nd +20, the rest +10. You have 5 attempts, and a hint costs -20 points.',
+    'أنت ضيف أو إيميلك غير مؤكد — نقاطك ما تنحسب بلوحة المتصدرين.': 'You are a guest or your email is unverified — your points do not count on the leaderboard.',
     'الدخول كضيف: تلعب فردي والدقيقة الذهبية، بس تحدي اليوم ولوحة المتصدرين للإيميل المؤكد، وتسجيل الخروج ينهي حساب الضيف ونقاطه.': 'Guest: play solo and Golden Minute, but Daily Challenge and leaderboards need a verified email, and signing out ends the guest account and its points.',
     'استسلام وكشف الإجابات': 'Surrender & reveal answers',
     'استسلام': 'Surrender',
@@ -178,7 +179,7 @@
         [/النقاط: الأول \(\+30\)، الثاني \(\+20\)، المراكز 3 إلى 10 \(\+10\)\./g, 'Points: 1st (+30), 2nd (+20), places 3-10 (+10).'],
         [/كلمة غير مفهومة \/ عشوائية: يظهر تنبيه أصفر ولا تُخصم محاولة\./g, 'Gibberish word: yellow warning, no attempt lost.'],
         [/كلمة حقيقية خارج الـ 10: تنخصم محاولة واحدة من الـ 5\./g, 'Real word outside the 10: one of 5 attempts is lost.'],
-        [/التلميح: يكشف حرفاً ومعلومة إن وجدت مقابل -50 نقطة، بحد أقصى 3 بالجولة وواحد بالأونلاين\./g, 'Hint: reveals a letter and info if available for -50 points, max 3 per round.'],
+        [/التلميح: يكشف حرفاً ومعلومة إن وجدت مقابل -20 نقطة، بحد أقصى 3 بالجولة وواحد بالأونلاين\./g, 'Hint: reveals a letter and info if available for -20 points, max 3 per round.'],
         [/الدقيقة الذهبية: أسئلة متتالية خلال 60 ثانية، الخطأ ما يخصم وقت، والصعوبة تزيد كل 10 إجابات صحيحة\./g, 'Golden Minute: back-to-back questions in 60 seconds; wrong answers cost no time, and difficulty rises every 10 correct answers.'],
         [/تحدي اليوم: للمسجلين بالإيميل فقط، نفس السؤال لكل اللاعبين بنفس اللغة، ويتجدد كل يوم منتصف الليل بتوقيت بغداد\./g, 'Daily Challenge: verified-email players only, same question for everyone in the same language, renews daily at midnight Baghdad time.'],
         [/المركز الأول:/g, '1st place:'], [/الثاني:/g, '2nd:'], [/المراكز 3–10:/g, 'Places 3-10:'], [/التلميح:/g, 'Hint:'],
@@ -219,13 +220,13 @@
         [/يتجدد بعد (\d+)س (\d+)د/g, 'Renews in $1h $2m'],
         [/يتجدد بعد (\d+)د/g, 'Renews in $1m'],
         [/ما متوفرة أسئلة بهذا القسم بهذه اللغة بعد/g, 'No questions in this category in this language yet'],
-        [/تحتاج 50 نقطة حتى تستخدم التلميح/g, 'You need 50 points to use a hint'],
+        [/تحتاج 20 نقطة حتى تستخدم التلميح/g, 'You need 20 points to use a hint'],
         [/صح! الدرجة #(\d+):/g, 'Correct! Rank #$1:'],
         [/هذه الإجابة مكتشفة مسبقاً!/g, 'That answer is already found!'],
         [/إجابة خاطئة — «(.+?)» ليست ضمن العشرة الكبار \(باقي (\d+) محاولات\)/g, 'Wrong answer — "$1" is not in the top 10 ($2 attempts left)'],
         [/سرعة \+(\d+)/g, 'speed +$1'],
         [/تلميح لدرجة #(\d+): يبدأ بحرف «(.+?)»/g, 'Hint for rank #$1: starts with "$2"'],
-        [/\(-50 نقطة\)/g, '(-50 points)'],
+        [/\(-20 نقطة\)/g, '(-20 points)'],
         [/فاتتك/g, 'Missed'],
         [/إجابة صحيحة/g, 'Correct answer'],
         [/صح ✓/g, 'Correct ✓'],
@@ -415,7 +416,7 @@
         ? '<li><strong>Points:</strong> 1st (+30), 2nd (+20), places 3-10 (+10).</li>'
           + '<li><strong>Gibberish / random word:</strong> a yellow warning appears and <strong>no attempt is lost</strong>.</li>'
           + '<li><strong>Real word outside the 10:</strong> one of your 5 attempts is lost.</li>'
-          + '<li><strong>Hint:</strong> reveals a letter and info if available for <strong>-50 points</strong>, max 3 per round.</li>'
+          + '<li><strong>Hint:</strong> reveals a letter and info if available for <strong>-20 points</strong>, max 3 per round.</li>'
           + '<li><strong>Golden Minute:</strong> back-to-back questions in 60 seconds; wrong answers cost no time, and difficulty rises every 10 correct answers.</li>'
           + '<li><strong>Daily Challenge:</strong> verified-email players only, same question for everyone in the same language, renews daily at midnight Baghdad time.</li>'
         : rulesList.dataset.arHtml;

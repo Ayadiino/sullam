@@ -1146,7 +1146,7 @@
       : 'leaderboardGolden';
     const tabAtStart = lbTab;
     const guestNote = $('lb-guest-note');
-    if (guestNote) guestNote.classList.toggle('hidden', isRegisteredUser(user));
+    if (guestNote) { guestNote.classList.toggle('hidden', isRegisteredUser(user)); guestNote.textContent = localStorage.getItem('sullam_lang')==='en' ? 'You are a guest or your email is unverified — your points do not count on the leaderboard.' : 'أنت ضيف أو إيميلك غير مؤكد — نقاطك ما تنحسب بلوحة المتصدرين.'; }
     const seq = ++lbSeq;
     document.querySelectorAll('[data-lb]').forEach((b) => {
       b.className = `sketch-btn ${b.dataset.lb === lbTab ? 'btn-blue' : 'btn-paper'} flex-1 py-1.5 text-xs`;

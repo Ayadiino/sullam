@@ -45,7 +45,7 @@
     if (!lab || !btn) return;
     const left = Math.max(0, hintCap() - state.hintsUsed);
     const en = localStorage.getItem('sullam_lang') === 'en';
-    lab.textContent = left > 0 ? (en ? `Hint (-50 pts) · ${left} left` : `تلميح (-50 نقطة) · باقي ${left}`) : (en ? 'No hints left' : 'خلصت التلميحات');
+    lab.textContent = left > 0 ? (en ? `Hint (-20 pts) · ${left} left` : `تلميح (-20 نقطة) · باقي ${left}`) : (en ? 'No hints left' : 'خلصت التلميحات');
     btn.disabled = left <= 0 || state.hintBusy || state.nextBusy;
     btn.style.opacity = left <= 0 ? '0.55' : '';
   }
@@ -175,6 +175,7 @@
     question: null,
     found: new Set(),
     hinted: new Set(),
+    wrongGuesses: new Set(),
     attempts: 5,
     score: 0,
     active: false,
@@ -1007,9 +1008,10 @@
     updateHintLabel(); restoreHint();
     $('wrong-wrap').classList.add('hidden');
     $('wrong-list').textContent = '';
+    state.wrongGuesses = new Set();
     $('daily-done-card').classList.add('hidden');
     if ($('ret-result-card')) $('ret-result-card').innerHTML = '';
-    $('btn-new-q').classList.toggle('hidden', mode === 'daily' || mode === 'speed');
+    $('btn-new-q').classList.toggle('hidden', mode === 'daily'); // v126 Golden skip visible
     // Golden Minute: no reveal button — revealing must not farm new questions.
     // A question only ends by completing it or exhausting attempts.
     if ($('btn-reveal')) { $('btn-reveal').classList.toggle('hidden', mode === 'speed');
@@ -1023,7 +1025,7 @@
     $('modal-end').classList.add('hidden');
     showScreen('screen-play');
 
-    $('btn-new-q').textContent = 'سؤال غيره';
+    $('btn-new-q').textContent = mode === 'speed' ? (localStorage.getItem('sullam_lang')==='en' ? 'Skip question' : 'تخطي السؤال') : 'سؤال غيره';
     if (mode === 'speed' && !opts.keepTimer) startSpeedTimer();
   }
  
@@ -1278,14 +1280,14 @@
     if (inp) { inp.readOnly = Boolean(locked); inp.setAttribute('aria-disabled', locked ? 'true' : 'false'); }
     if (btn) btn.disabled = Boolean(locked);
   }
-  async function serverNextSpeed(attempt = 0) {
+  async function serverNextSpeed(attempt = 0, skip = false) {
     if (state.nextBusy && attempt === 0) return;
     state.nextBusy = true;
     setGuessLocked(true); // no guess into the finished question while next loads
     const gen = state.sessionGen;
     const roundId = state.verifierRoundId;
     try {
-      const resp = await window.SullamVerifier.next(roundId, state.question && state.question.id);
+      const resp = await window.SullamVerifier.next(roundId, state.question && state.question.id, skip);
       state.nextBusy = false;
       if (gen !== state.sessionGen || state.verifierRoundId !== roundId) { setGuessLocked(false); return; }
       const keepScore = state.score;
@@ -1306,7 +1308,7 @@
       }
       if (attempt < 3 && state.speedEndAt > Date.now()) {
         toast('تعذر جلب السؤال التالي — نعيد المحاولة...');
-        setTimeout(() => { if (gen === state.sessionGen && state.verifierRoundId === roundId) serverNextSpeed(attempt + 1); }, 1200 * (attempt + 1));
+        setTimeout(() => { if (gen === state.sessionGen && state.verifierRoundId === roundId) serverNextSpeed(attempt + 1, skip); }, 1200 * (attempt + 1));
         return;
       }
       setGuessLocked(false);
@@ -1557,6 +1559,10 @@
         else finishServerRound(state.found.size >= state.question.items.length);
       }
       return;
+    } else if (resp.result === 'already_wrong') {
+      Sound.invalid();
+      setFeedback('جربت هاي الإجابة قبل — ما انخصمت محاولة', 'warn');
+      return;
     } else if (resp.result === 'unrecognized') {
       Sound.invalid();
       setFeedback('هذه الكلمة غير موجودة أو غير مفهومة — لم تُخصم محاولة', 'warn');
@@ -1604,7 +1610,7 @@
       $('score-val').textContent = String(state.score);
       Sound.hint();
       const factPart = resp.fact ? ` — ${resp.fact}` : '';
-      $('hint-box').textContent = `تلميح لدرجة #${resp.rank}: يبدأ بحرف «${resp.firstLetter}»${factPart} (-50 نقطة)`;
+      $('hint-box').textContent = `تلميح لدرجة #${resp.rank}: يبدأ بحرف «${resp.firstLetter}»${factPart} (-20 نقطة)`;
       $('hint-box').classList.remove('hidden');
       if (resp.rank) state.hinted.add(resp.rank - 1);
       persistHint($('hint-box').textContent); updateHintLabel();
@@ -1617,7 +1623,7 @@
       }
       else if (err && err.code === 'round_expired') { if (state.mode === 'speed') finishServerSpeed(); else finishServerRound(false); }
       else if (err && err.code === 'hint_cap') toast('خلصت التلميحات بهذه الجولة');
-      else if (err && err.code === 'hint_needs_50') toast('تحتاج 50 نقطة حتى تستخدم التلميح');
+      else if (err && err.code === 'hint_needs_20') toast('تحتاج 20 نقطة حتى تستخدم التلميح');
       else toast('تعذر التلميح — تأكد من الإنترنت');
     } finally { state.hintBusy = false; updateHintLabel(); }
   }
@@ -1665,6 +1671,8 @@
       return;
     }
 
+    if (state.wrongGuesses.has(norm)) { Sound.invalid(); setFeedback('جربت هاي الإجابة قبل — ما انخصمت محاولة', 'warn'); return; }
+    state.wrongGuesses.add(norm);
     // Tier 3: Real word, NOT in Top 10 — deduct 1 attempt
     state.attempts -= 1;
     state.combo = 0;
@@ -1691,22 +1699,28 @@
     if (state.mode === 'speed' && state.speedEndAt && Date.now() >= state.speedEndAt) { finishSpeedRun(); return; }
     const missing = state.question.items.map((it, i) => ({ it, i })).filter((x) => !state.found.has(x.i) && !state.hinted.has(x.i));
     if (!missing.length) return;
-    if (state.score < 50) { toast('تحتاج 50 نقطة حتى تستخدم التلميح'); return; }
+    if (state.score < 20) { toast('تحتاج 20 نقطة حتى تستخدم التلميح'); return; }
     state.hintsUsed += 1;
     const pick = missing[Math.floor(Math.random() * missing.length)];
     state.hinted.add(pick.i);
-    state.score -= 50;
+    state.score -= 20;
     state.combo = 0;
     $('score-val').textContent = String(state.score);
     Sound.hint();
     const ch = pick.it.name.replace(/^ال/, '')[0];
     const factPart = pick.it.fact ? ` — ${pick.it.fact}` : '';
-    $('hint-box').textContent = `تلميح لدرجة #${pick.it.rank}: يبدأ بحرف «${ch}»${factPart} (-50 نقطة)`;
+    $('hint-box').textContent = `تلميح لدرجة #${pick.it.rank}: يبدأ بحرف «${ch}»${factPart} (-20 نقطة)`;
     $('hint-box').classList.remove('hidden');
     persistHint($('hint-box').textContent); updateHintLabel();
   });
 
   on('btn-new-q', 'click', async (ev) => {
+    if (state.mode === 'speed') { // v126 Golden skip: next question, timer keeps running, no confirm
+      if (state.nextBusy || state.verifierBusy || state.hintBusy) return;
+      if (state.speedEndAt && Date.now() >= state.speedEndAt) { finishSpeedRun(); return; }
+      if (state.verifierRoundId) serverNextSpeed(0, true); else nextSpeedQuestion();
+      return;
+    }
     if (state.mode !== 'solo' || state.newQBusy) return;
     if (state.startBusy || state.verifierBusy || state.finishBusy || state.hintBusy || state.nextBusy) { toast('انتظر لحظة — جارٍ إرسال إجابتك'); return; }
     const hasProgress = state.active && (state.found.size > 0 || state.score > 0 || state.attempts < 5 || state.hintsUsed > 0);

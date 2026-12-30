@@ -418,10 +418,10 @@
         state.categories = {}; state.questions = {}; state.daily = {}; state.suggestions = {};
         state.editingQuestion = null; state.pendingSuggestionId = null; state.editingCatId = null;
         ['list-questions','list-daily','list-categories','list-suggestions','list-players'].forEach((id) => { const el = $(id); if (el) el.innerHTML = ''; });
-        document.querySelectorAll('.modal, [id^="modal-"]').forEach((el) => el.classList.add('hidden'));
+        document.querySelectorAll('.modal, .modal-backdrop, [id^="modal-"]').forEach((el) => el.classList.add('hidden')); // v126 admin modals are .modal-backdrop
         // Full DOM wipe (v108): editor fields, search boxes, stats and
         // account info held answers/emails after logout/expiry.
-        document.querySelectorAll('#view-dash input, #view-dash textarea, #view-dash select, .modal input, .modal textarea, .modal select')
+        document.querySelectorAll('#view-dash input, #view-dash textarea, #view-dash select, .modal input, .modal textarea, .modal select, .modal-backdrop input, .modal-backdrop textarea, .modal-backdrop select')
           .forEach((el) => { el.value = ''; });
         ['mq-items-container','mq-sugg-banner','db-alert-text','filter-cat','mq-cat','mc-cat'].forEach((id) => { const el = $(id); if (el) el.innerHTML = ''; });
         ['stat-cats','stat-qs','stat-daily','stat-sugg','tab-sugg-badge','sugg-cnt-new','sugg-cnt-approved','sugg-cnt-rejected','sugg-cnt-all']
