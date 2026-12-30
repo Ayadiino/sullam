@@ -7,10 +7,9 @@
 // Deploy notes, secrets and cutover: worker/README.md + docs/SERVER_VERIFIER.md
 import {
   MAX_GUESSES_PER_ROUND, MODES, applyGuess, applyHint, advanceSpeedQuestion,
-  baghdadDailyWindow, claimDecision, createRoundState, joinRoundState,
-  baghdadDateKey, baghdadWeekKey, nextGoldenRow, nextPeriodRow, nextStats,
+  baghdadDailyWindow, claimDecision, createRoundState, baghdadDateKey, baghdadWeekKey, nextGoldenRow, nextPeriodRow, nextStats,
   parseJsonBody, pickSpeedQuestion, publicQuestion, recordPlan, resultPayload,
-  canReveal, canRevealRoom, isRoomMember, roomAllDone, roomStartClaimDecision, revealItems, roomJoinError, roundNotFound, roundView, selectStartQuestion, signResult,
+  canReveal, revealItems, roundNotFound, roundView, selectStartQuestion, signResult,
   speedFinishAllowed, speedTotals, verifyResult,
 } from './core.js';
 import { getBankHealth, getDbAuthToken, loadBank } from './bank.js';
@@ -72,7 +71,7 @@ const banCache = new Map();
 async function dbGet(env, path, dbAuth) {
   // RTDB REST: Firebase ID tokens go in ?auth= (Authorization: Bearer is
   // for Google OAuth2 access tokens and is rejected for ID tokens, which
-  // fail-closed every room start/join + daily ban check in v79).
+  // fail-closed the daily ban check in v79).
   const res = await fetch(`${String(env.FIREBASE_DB_URL).replace(/\/$/, '')}/${path}.json?auth=${encodeURIComponent(dbAuth)}`, {
     signal: AbortSignal.timeout(8000),
   });
@@ -181,9 +180,6 @@ export class RoundDO {
     try {
       if (url.pathname === '/claim') return this.claim(body, now);
       if (url.pathname === '/claim-finish') return this.claimFinish(body, now);
-      if (url.pathname === '/room-start-peek') return this.roomStartPeek();
-      if (url.pathname === '/room-start-claim') return this.roomStartClaim(body, now);
-      if (url.pathname === '/room-start-release') return this.roomStartRelease(body);
       if (url.pathname === '/consume') return this.consume(body, now);
       if (url.pathname === '/record-begin') return this.recordBegin(body, now);
       if (url.pathname === '/record-step') return this.recordStep(body, now);
@@ -191,9 +187,8 @@ export class RoundDO {
       if (url.pathname === '/init') return this.init(body, now);
       const round = await this.state.storage.get('round');
       if (!round) return Response.json({ error: roundNotFound().error }, { status: 404 });
-      if (url.pathname === '/meta') return Response.json({ roomCode: round.roomCode || '', mode: round.mode, joined: Boolean(round.players[body.playerKey]), finished: Boolean(round.finished), expiresAt: round.expiresAt });
+      if (url.pathname === '/meta') return Response.json({ mode: round.mode, joined: Boolean(round.players[body.playerKey]), finished: Boolean(round.finished), expiresAt: round.expiresAt });
       if (url.pathname === '/view') return this.view(round, body);
-      if (url.pathname === '/join') return this.join(round, body);
       if (url.pathname === '/guess') return this.guess(round, body, now);
       if (url.pathname === '/hint') return this.hint(round, body, now);
       if (url.pathname === '/next') return this.next(round, body, now);
@@ -224,27 +219,6 @@ export class RoundDO {
     await this.state.storage.put('claim', existing);
     const windowEnd = Number(existing.windowExpiresAt) || now;
     await this.state.storage.setAlarm(Math.max(now + 60_000, windowEnd + 2 * 3600 * 1000));
-    return Response.json({ ok: true });
-  }
-
-  // Room start claim: this DO is named room-start:<code>, so storage is
-  // per-room and blockConcurrencyWhile serializes competing starts.
-  async roomStartPeek() {
-    const existing = await this.state.storage.get('roomStart');
-    return Response.json(existing || {});
-  }
-  async roomStartClaim(body, now) {
-    const existing = await this.state.storage.get('roomStart');
-    const decision = roomStartClaimDecision(existing, body.roundId, now, Number(body.expiresAt) || now + 90_000, Boolean(body.force));
-    if (decision.ok) {
-      await this.state.storage.put('roomStart', { roundId: decision.roundId, hostUid: body.hostUid || '', at: now, expiresAt: decision.expiresAt });
-      await this.state.storage.setAlarm(Math.max(now + 60_000, decision.expiresAt + 10 * 60_000));
-    }
-    return Response.json(decision);
-  }
-  async roomStartRelease(body) {
-    const existing = await this.state.storage.get('roomStart');
-    if (existing && existing.roundId === body.roundId) await this.state.storage.delete('roomStart');
     return Response.json({ ok: true });
   }
 
@@ -309,14 +283,6 @@ export class RoundDO {
     return Response.json(roundView(round, body.playerKey));
   }
 
-  async join(round, body) {
-    const joinErr = roomJoinError(round, body.playerKey, Date.now());
-    if (joinErr) return Response.json(joinErr, { status: joinErr.http });
-    joinRoundState(round, body.playerKey, body.uid, body.guest);
-    await this.save(round);
-    return Response.json(roundView(round, body.playerKey));
-  }
-
   async guess(round, body, now) {
     const p = round.players[body.playerKey];
     if (!p) return Response.json({ error: 'round_not_found' }, { status: 404 });
@@ -366,27 +332,20 @@ export class RoundDO {
     if (!this.env.RESULT_SIGNING_SECRET) {
       return Response.json({ error: 'signing_secret_missing' }, { status: 500 });
     }
-    const expired = now >= round.expiresAt && (round.mode === 'speed' || round.mode === 'room');
+    const expired = now >= round.expiresAt && round.mode === 'speed';
     // Golden early-finish gate (v118): no token / finished flag before
     // the run ends (expiry or guess cap) — see speedFinishAllowed.
     if (!speedFinishAllowed(round, body.playerKey, now)) {
       return Response.json({ error: 'round_not_expired', expiresAt: round.expiresAt }, { status: 409 });
     }
-    if ((round.mode === 'speed' || round.mode === 'room') && now > round.expiresAt + 10 * 60_000 && !p.resultToken) {
+    if (round.mode === 'speed' && now > round.expiresAt + 10 * 60_000 && !p.resultToken) {
       return Response.json({ error: 'round_finished' }, { status: 409 });
     }
-    // Room reveal gate: a player who finishes early must NOT receive the
-    // answers while others still play (they could relay them). Items are
-    // returned only when everyone is done or the timer expired.
-    // revealAllowed, not canReveal: a same-name const shadows the imported
-    // canReveal() in its own initializer (TDZ ReferenceError -> every
-    // finish 500s, answers never reveal). v84 fix.
-    const revealAllowed = body.reveal ? canReveal(round, body.playerKey, now, body.onlineKeys) : false;
+    const revealAllowed = body.reveal ? canReveal(round, body.playerKey, now) : false;
     // Early finisher: mark done + issue result with revealed:false instead
     // of 403 before done (which left them not-done and blocked everyone).
     if (p.resultToken) {
-      // Reveal closes the round (v107): answers are out, so a late joiner
-      // must get round_finished instead of entering with fresh attempts.
+      // Reveal closes the round: answers are out.
       if (revealAllowed && !round.finished) {
         round.finished = true; round.finishedAt = now;
         await this.save(round);
@@ -399,8 +358,7 @@ export class RoundDO {
       });
     }
     p.done = true;
-    const allDone = roomAllDone(round, body.onlineKeys); // incl. expected not-yet-joined (v101)
-    if (round.mode !== 'room' || allDone || expired || revealAllowed) {
+    if (true) {
       round.finished = true;
       round.finishedAt = now;
     }
@@ -431,7 +389,7 @@ async function handleStart(request, env, now) {
   const mode = String(body.mode || 'solo');
   if (!MODES.includes(mode)) return json(request, { error: 'bad_mode' }, 400);
   const lang = body.lang === 'en' ? 'en' : 'ar';
-  const identity = await playerIdentity(request, env, mode === 'room' || mode === 'daily');
+  const identity = await playerIdentity(request, env, mode === 'daily');
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   if (rateLimited(`start:${ip}`, 30, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
   if (rateLimited(`start-id:${identity.key}`, 20, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
@@ -439,92 +397,22 @@ async function handleStart(request, env, now) {
   if (mode === 'daily' && !identity.registered) {
     return json(request, { error: 'registered_only' }, 403);
   }
-  if (mode === 'room' && !identity.uid) {
-    return json(request, { error: 'auth_required' }, 401);
-  }
-  if (mode === 'room' && rateLimited(`room-start:${identity.uid}`, 10, 60_000, now)) {
-    return json(request, { error: 'rate_limited' }, 429);
-  }
-  // Bind the server round to the real RTDB room when DB auth is available:
-  // caller must be host, roster must meet the mode minimum. This stops
-  // solo "room" rounds and most question rerolling. If DB auth is not
-  // configured yet, fall back to client-declared visibility (documented).
-  let roomVisibility = 'private';
-  let roomLang = lang;
-  let roomTimerSecs = 90;
-  let roomExpectedKeys = [];
-  if (mode === 'room') {
-    // Fail closed: no DB auth / bad code / unverifiable room = no round.
-    const code = String(body.roomCode || '');
-    if (!/^SL[A-Z0-9]{6,8}$/.test(code)) return json(request, { error: 'bad_room_code' }, 400);
-    if (!env.FIREBASE_DB_URL) return json(request, { error: 'room_check_failed' }, 503);
-    const dbAuth = await getDbAuthToken(env, now).catch(() => '');
-    if (!dbAuth) return json(request, { error: 'room_check_failed' }, 503);
-    let room;
-    try { room = await dbGet(env, `rooms/${encodeURIComponent(code)}`, dbAuth); }
-    catch { return json(request, { error: 'room_check_failed' }, 503); }
-    if (!room || room.hostUid !== identity.uid) return json(request, { error: 'not_room_host' }, 403);
-    if (room.status !== 'lobby' && room.status !== 'finished') return json(request, { error: 'room_not_ready' }, 409);
-    roomVisibility = room.visibility === 'public' ? 'public' : 'private';
-    roomLang = room.lang === 'en' ? 'en' : 'ar'; // room's language, never the host body's
-    roomTimerSecs = [60, 90, 120].includes(Number(room.timerSecs)) ? Number(room.timerSecs) : 90;
-    roomExpectedKeys = Object.entries(room.players || {})
-      .filter(([, pl]) => pl && pl.online !== false).map(([uid]) => `uid:${uid}`);
-    const count = roomExpectedKeys.length; // ghosts (online:false) don't block min/cap
-    const min = roomVisibility === 'public' ? 3 : 2;
-    const cap = roomVisibility === 'public' ? 6 : 12;
-    if (count < min || count > cap) return json(request, { error: 'room_not_ready' }, 409);
-  }
-
-  // Room start claim (v107): double-tap / second tab / lost-response
-  // retry must resume the same round, never mint a second question.
-  let roomClaimRoundId = '';
-  let roomClaimName = '';
-  if (mode === 'room') {
-    const code = String(body.roomCode || '');
-    roomClaimName = `room-start:${code}`;
-    const peek = await doCall(env, roomClaimName, '/room-start-peek', {});
-    let force = false;
-    if (peek.body.roundId && Number(peek.body.expiresAt) > now) {
-      const meta = await doCall(env, `round:${peek.body.roundId}`, '/meta', { playerKey: identity.key });
-      if (meta.status === 200 && meta.body.finished) force = true; // early all-done: rematch may replace
-      else if (meta.status === 404 && Number(peek.body.at) < now - 15_000) force = true; // init never landed
-    }
-    const candidate = randomRoundId();
-    const claim = await doCall(env, roomClaimName, '/room-start-claim', {
-      roundId: candidate, hostUid: identity.uid,
-      expiresAt: now + roomTimerSecs * 1000 + 15_000, force,
-    });
-    if (!claim.body.ok) {
-      // Another start won: return its round (poll briefly while its
-      // /init is still in flight) instead of creating a rival round.
-      for (let i = 0; i < 6; i += 1) {
-        const view = await doCall(env, `round:${claim.body.roundId}`, '/view', { playerKey: identity.key });
-        if (view.status === 200) return json(request, { ...view.body, resumed: true });
-        await new Promise((r) => setTimeout(r, 300));
-      }
-      return json(request, { error: 'room_starting' }, 409);
-    }
-    roomClaimRoundId = candidate;
-  }
-
   const bank = await loadBank(env, now);
   // Server picks the question for EVERY mode. body.questionId is never
   // read: solo category/lang only, daily server-derived window pick,
-  // golden server sequence, room host cannot pick or reroll.
+  // golden server sequence.
   const win = mode === 'daily' ? baghdadDailyWindow(now) : null;
   const dailyWindowId = win ? win.id : '';
-  const effectiveLang = mode === 'room' ? roomLang : lang;
+  const effectiveLang = lang;
   const question = selectStartQuestion(bank, {
     mode, lang: effectiveLang, category: String(body.category || 'gen').slice(0, 40),
     excludeIds: body.excludeIds, win,
   });
   if (!question) {
-    if (roomClaimRoundId) await doCall(env, roomClaimName, '/room-start-release', { roundId: roomClaimRoundId }).catch(() => {});
     return json(request, { error: 'no_questions' }, 404);
   }
 
-  let roundId = roomClaimRoundId || randomRoundId();
+  let roundId = randomRoundId();
   if (mode === 'daily') {
     const claim = await doCall(env, `daily-claim:${dailyWindowId}:${identity.uid}`, '/claim', {
       roundId, uid: identity.uid, windowExpiresAt: win.expiresAt,
@@ -556,16 +444,9 @@ async function handleStart(request, env, now) {
     category: String(body.category || question.category).slice(0, 40),
     questionId: question.id,
     playerKey: identity.key, uid: identity.uid, guest: identity.guest,
-    roomCode: mode === 'room' ? String(body.roomCode || '').slice(0, 16) : '',
-    timerSecs: mode === 'room' ? roomTimerSecs : (Number(body.timerSecs) || 90),
     dailyWindowId,
     dailyWindowExpiresAt: win ? win.expiresAt : 0,
-    visibility: roomVisibility,
-    expectedKeys: roomExpectedKeys,
   });
-  if (roomClaimRoundId && init.status !== 200) {
-    await doCall(env, roomClaimName, '/room-start-release', { roundId: roomClaimRoundId }).catch(() => {});
-  }
   return json(request, init.body, init.status);
 }
 
@@ -573,42 +454,11 @@ async function handleRoundAction(request, env, path, now) {
   const body = await readBody(request);
   const roundId = String(body.roundId || '');
   if (!/^[a-f0-9]{32}$/.test(roundId)) return json(request, { error: 'bad_round_id' }, 400);
-  const identity = await playerIdentity(request, env, path === '/join');
-  if (path === '/join' && !identity.uid) return json(request, { error: 'auth_required' }, 401);
+  const identity = await playerIdentity(request, env, false);
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   if (rateLimited(`guess:${ip}`, 240, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
-  if (path === '/join') {
-    // Membership check: only RTDB room members (or roster) may join.
-    const meta = await doCall(env, `round:${roundId}`, '/meta', { playerKey: identity.key });
-    if (meta.status !== 200) return json(request, meta.body, meta.status);
-    if (!meta.body.joined) {
-      const code = String(meta.body.roomCode || '');
-      if (!/^SL[A-Z0-9]{6,8}$/.test(code) || !env.FIREBASE_DB_URL) return json(request, { error: 'room_check_failed' }, 503);
-      const dbAuth = await getDbAuthToken(env, now).catch(() => '');
-      if (!dbAuth) return json(request, { error: 'room_check_failed' }, 503);
-      let member = null, roster = null;
-      try {
-        member = await dbGet(env, `rooms/${encodeURIComponent(code)}/players/${encodeURIComponent(identity.uid)}`, dbAuth);
-        if (!member) roster = await dbGet(env, `rooms/${encodeURIComponent(code)}/roster/${encodeURIComponent(identity.uid)}`, dbAuth);
-      } catch { return json(request, { error: 'room_check_failed' }, 503); }
-      if (!isRoomMember(member, roster)) return json(request, { error: 'not_room_member' }, 403);
-    }
-  }
-  let onlineKeys;
-  if (path === '/finish') {
-    // Ghost exclusion from RTDB presence (server-read, not client-claimed).
-    const meta = await doCall(env, `round:${roundId}`, '/meta', { playerKey: identity.key });
-    const code = meta.status === 200 ? String(meta.body.roomCode || '') : '';
-    if (/^SL[A-Z0-9]{6,8}$/.test(code) && env.FIREBASE_DB_URL) {
-      const dbAuth = await getDbAuthToken(env).catch(() => '');
-      if (dbAuth) {
-        const players = await dbGet(env, `rooms/${encodeURIComponent(code)}/players`, dbAuth).catch(() => null);
-        if (players) onlineKeys = Object.entries(players).filter(([, pl]) => pl && pl.online !== false).map(([uid]) => `uid:${uid}`);
-      }
-    }
-  }
   const out = await doCall(env, `round:${roundId}`, path, {
-    ...body, playerKey: identity.key, uid: identity.uid, guest: identity.guest, onlineKeys,
+    ...body, playerKey: identity.key, uid: identity.uid, guest: identity.guest,
   });
   return json(request, out.body, out.status);
 }
@@ -728,7 +578,6 @@ export default {
         });
       }
       if (url.pathname === '/api/round/start') return await handleStart(request, env, now);
-      if (url.pathname === '/api/round/join') return await handleRoundAction(request, env, '/join', now);
       if (url.pathname === '/api/round/guess') return await handleRoundAction(request, env, '/guess', now);
       if (url.pathname === '/api/round/hint') return await handleRoundAction(request, env, '/hint', now);
       if (url.pathname === '/api/round/next') return await handleRoundAction(request, env, '/next', now);

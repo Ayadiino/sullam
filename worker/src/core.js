@@ -2,14 +2,13 @@
 // index.js owns HTTP/auth/bank/DO persistence and calls these transitions.
 // Scoring mirrors js/app.js today exactly:
 //   rank 1 = 30, rank 2 = 20, ranks 3-10 = 10 (max 130/question)
-//   room only: combo bonus min(10,(combo-1)*2) + speed min(5,floor(secsLeft/18))
 //   attempts 5/question; real-but-wrong word costs 1, unrecognized is free
-//   hints: max 3 (room: 1), -50 points, requires score >= 50
+//   hints: max 3, -50 points, requires score >= 50
 //   Golden Minute: 60s continuous run, next question on finish/exhaust,
 //   difficulty level rises every 10 correct, wrong answers cost no time.
 import { buildUniverse, isRealWord, matchesAnswer } from './validation.js';
 
-export const MODES = ['solo', 'daily', 'speed', 'room'];
+export const MODES = ['solo', 'daily', 'speed'];
 export const ATTEMPTS_PER_QUESTION = 5;
 export const HINT_COST = 50;
 export const SPEED_RUN_MS = 60_000;
@@ -148,42 +147,24 @@ function freshPlayer() {
 // Round state stored ONLY server-side (Durable Object). `question` holds the
 // full answer snapshot; it is never serialized to the client except found
 // items and the final reveal.
-export function createRoundState({ roundId, mode, lang, category, question, playerKey, uid, guest, roomCode, timerSecs, dailyWindowId, dailyWindowExpiresAt, visibility, expectedKeys, now }) {
+export function createRoundState({ roundId, mode, lang, category, question, playerKey, uid, guest, dailyWindowId, dailyWindowExpiresAt, now }) {
   const isSpeed = mode === 'speed';
-  const isRoom = mode === 'room';
   return {
     roundId, mode, lang, category: category || question.category,
     question, questionId: question.id,
-    hostKey: playerKey, roomCode: roomCode || '',
-    visibility: visibility === 'public' ? 'public' : 'private',
-    timerSecs: isRoom ? ([60, 90, 120].includes(timerSecs) ? timerSecs : 90) : 0,
+    hostKey: playerKey,
     dailyWindowId: dailyWindowId || '',
     startedAt: now,
     dailyWindowExpiresAt: mode === 'daily' ? (Number(dailyWindowExpiresAt) || 0) : 0,
     expiresAt: isSpeed ? now + SPEED_RUN_MS
-      : isRoom ? now + ([60, 90, 120].includes(timerSecs) ? timerSecs : 90) * 1000
       : mode === 'daily' && Number(dailyWindowExpiresAt) > now ? Number(dailyWindowExpiresAt)
       : now + 2 * 3600 * 1000, // solo: generous idle expiry
     players: { [playerKey]: { ...freshPlayer(), uid: uid || '', guest: Boolean(guest) } },
-    // v101: roster snapshot at start. Reveal/all-done must wait for these
-    // players even if they have not called /join yet — otherwise a fast
-    // host finishing alone reveals answers and locks guests out.
-    expectedKeys: isRoom
-      ? [...new Set([playerKey, ...(Array.isArray(expectedKeys) ? expectedKeys : [])]
-          .filter((k) => typeof k === 'string' && k.length <= 80))].slice(0, 12)
-      : [],
     // Golden Minute run totals (mode 'speed' only)
     usedIds: [question.id], lastQuestionId: question.id,
     questionsDone: 0, correctItems: 0, level: 0, runHintsUsed: 0,
     finished: false, finishedAt: 0, resultToken: '',
   };
-}
-
-export function joinRoundState(state, playerKey, uid, guest) {
-  if (!state.players[playerKey]) {
-    state.players[playerKey] = { ...freshPlayer(), uid: uid || '', guest: Boolean(guest) };
-  }
-  return state.players[playerKey];
 }
 
 function playerView(state, p) {
@@ -251,7 +232,7 @@ export function applyGuess(state, playerKey, rawGuess, universe, now) {
     // Golden (speed): a new correct guess does not consume the oracle
     // cap — a fast legitimate run must not truncate at 60 total guesses
     // with time left (v113). Repeats still count (spam/oracle), and
-    // solo/daily/room keep counting every guess (harvesting guard).
+    // solo/daily keep counting every guess (harvesting guard).
     if (state.mode !== 'speed' || p.found.includes(idx)) p.guessCount += 1;
     if (p.found.includes(idx)) {
       // Include name/fact + full foundItems so a client that lost the
@@ -264,13 +245,7 @@ export function applyGuess(state, playerKey, rawGuess, universe, now) {
     p.found.push(idx);
     p.combo += 1;
     let pts = idx === 0 ? 30 : idx === 1 ? 20 : 10;
-    let comboBonus = 0, speedBonus = 0;
-    if (state.mode === 'room') {
-      comboBonus = Math.min(10, (p.combo - 1) * 2);
-      const secsLeft = Math.max(0, Math.ceil((state.expiresAt - now) / 1000));
-      speedBonus = Math.min(5, Math.floor(secsLeft / 18));
-      pts += comboBonus + speedBonus;
-    }
+    const comboBonus = 0, speedBonus = 0;
     p.score += pts;
     const questionDone = p.found.length >= items.length;
     if (questionDone && state.mode !== 'speed') p.done = true;
@@ -312,7 +287,7 @@ export function applyHint(state, playerKey, now, rand = Math.random, questionId 
   if (p.done || p.attempts <= 0 || p.found.length >= state.question.items.length) {
     return { error: 'player_done', http: 409 };
   }
-  const cap = state.mode === 'room' ? 1 : 3;
+  const cap = 3;
   const used = state.mode === 'speed' ? state.runHintsUsed : p.hintsUsed;
   if (used >= cap) return { error: 'hint_cap', http: 409, hintsUsed: used };
   if (p.score < HINT_COST) return { error: 'hint_needs_50', http: 409, score: p.score };
@@ -375,7 +350,7 @@ export function speedTotals(state) {
 }
 
 // Reveal/finish payload: full items only now that the round is over for
-// this player (or everyone, in rooms — enforced by caller).
+// this player.
 export function revealItems(state) {
   return state.question.items.map((it) => ({ rank: it.rank, name: it.name, fact: it.fact || '' }));
 }
@@ -396,8 +371,6 @@ export function resultPayload(state, playerKey, now, revealed = false) {
     total: state.question.items.length,
     questionId: state.questionId,
     dailyWindowId: state.dailyWindowId || '',
-    roomCode: state.roomCode || '',
-    visibility: state.visibility || '',
     playerCount: Object.keys(state.players).length,
     revealed: Boolean(revealed),
     finishedAt: now,
@@ -431,15 +404,14 @@ export function baghdadWeekKey(nowMs) {
 
 // Mirrors the client's old recordResult gating exactly, so switching to
 // server recording changes who writes, not what counts:
-// - private rooms never record; revealed-with-zero-found never records
+// - revealed-with-zero-found never records
 // - stats for every signed-in uid (guests included)
 // - boards (golden/daily/weekly) registered-only; challenge daily-only
 export function recordPlan(payload, registered) {
   const mode = String((payload && payload.mode) || '');
   if (!MODES.includes(mode)) return { skip: 'bad_mode', steps: [] };
-  if (mode === 'room' && payload.visibility !== 'public') return { skip: 'private_room', steps: [] };
   if (payload.revealed && recNum(payload.found) === 0 && mode !== 'speed' && mode !== 'daily') return { skip: 'revealed_zero', steps: [] };
-  const cap = mode === 'speed' ? 600 : mode === 'room' ? 250 : 130;
+  const cap = mode === 'speed' ? 600 : 130;
   const score = Math.min(cap, recNum(payload.score));
   const found = Math.min(mode === 'speed' ? 60 : 10, recNum(payload.found));
   const steps = ['stats'];
@@ -557,18 +529,6 @@ export function claimDecision(existing, roundId) {
   return { ok: false, reason: 'already_claimed', roundId: existing.roundId, resumed: true, finished: Boolean(existing.finished) };
 }
 
-// Room start claim (v107): one live round per room code. A repeat start
-// (double-tap, second tab/device, lost response retry) while the claimed
-// round is unexpired resumes that round instead of minting a second one
-// and splitting the room across two questions. Expired claim, or a claim
-// whose round already finished (early all-done rematch), may be replaced.
-export function roomStartClaimDecision(existing, roundId, now, expiresAt, force = false) {
-  if (!force && existing && existing.roundId && Number(existing.expiresAt) > now) {
-    return { ok: false, resumed: true, roundId: existing.roundId, expiresAt: Number(existing.expiresAt) };
-  }
-  return { ok: true, resumed: false, roundId, expiresAt };
-}
-
 // Single-use result-token consumption against a Map-like store
 // (DO storage in production, Map in tests). Returns true exactly once.
 export function consumeJti(seen, jti, exp, now) {
@@ -598,71 +558,11 @@ export function parseJsonBody(text) {
   return body;
 }
 
-export const ROOM_JOIN_CAP = 12;
-// Room membership proof for worker join: RTDB players node OR host-written
-// roster. Either alone suffices — a denied/failed roster write must not
-// lock out lobby members (and vice versa after disconnect removal).
-export function isRoomMember(memberNode, rosterNode) {
-  return Boolean(memberNode) || rosterNode === true;
-}
-// Room join gate (pure): existing players always rejoin/resume; new
-// players only before expiry and under the cap.
-export function roomJoinError(state, playerKey, now) {
-  if (state.mode !== 'room') return { error: 'not_a_room_round', http: 400 };
-  const existing = Boolean(state.players[playerKey]);
-  if (!existing && state.finished) return { error: 'round_finished', http: 409 };
-  // NOTE: all existing players being done must NOT lock out lobby members
-  // whose join request arrives after a fast host finished (owner bug:
-  // host enters, everyone else stranded). Reveal gate protects answers.
-  // Existing players may rejoin/resume after expiry to finish/reveal;
-  // new players may not enter an expired round with fresh attempts.
-  if (!existing && now >= state.expiresAt) return { error: 'round_expired', http: 409 };
-  const cap = state.visibility === 'public' ? 6 : ROOM_JOIN_CAP;
-  if (!existing && Object.keys(state.players).length >= cap) {
-    return { error: 'room_full', http: 409 };
-  }
-  return null;
-}
-// Room reveal gate (pure): answers only when everyone else is done or
-// the timer expired — an early finisher must not relay answers.
-export function canRevealRoom(state, playerKey, now, onlineKeys) {
-  if (state.mode !== 'room') return true;
-  if (now >= state.expiresAt) return true;
-  // Ghosts (RTDB online:false, passed server-side as onlineKeys) must not
-  // block reveal for everyone still present. Expected roster members who
-  // have not joined yet DO block while still online in the room — a host
-  // finishing alone must not harvest answers / lock them out (v101).
-  const online = Array.isArray(onlineKeys) && onlineKeys.length ? new Set(onlineKeys) : null;
-  // Union online-at-finish: a late RTDB joiner (not in expected roster,
-  // not yet /join-ed) must also block reveal or they enter after answers leak.
-  const keys = new Set([...Object.keys(state.players), ...(state.expectedKeys || []), ...(online || [])]);
-  return [...keys].every((k) => {
-    if (k === playerKey) return true;
-    const pl = state.players[k];
-    if (pl && pl.done) return true;
-    return Boolean(online && !online.has(k)); // offline/left: don't block
-  });
-}
-// All expected+joined players done (or offline). Gates round.finished so
-// a fast host cannot close the round before guests join (v101).
-export function roomAllDone(state, onlineKeys) {
-  if (state.mode !== 'room') return true;
-  const online = Array.isArray(onlineKeys) && onlineKeys.length ? new Set(onlineKeys) : null;
-  const keys = new Set([...Object.keys(state.players), ...(state.expectedKeys || []), ...(online || [])]);
-  return [...keys].every((k) => {
-    const pl = state.players[k];
-    if (pl && pl.done) return true;
-    return Boolean(online && !online.has(k));
-  });
-}
-
 // Solo/daily reveal-farming gate: surrendering early must not extract the
-// bank. Items only when attempts exhausted, all found, or (room/speed)
-// timer expired. Room additionally uses canRevealRoom.
-export function canReveal(state, playerKey, now, onlineKeys) {
+// bank. Items only when attempts exhausted, all found, or speed timer expired.
+export function canReveal(state, playerKey, now) {
   const p = state.players[playerKey];
   if (!p) return false;
-  if (state.mode === 'room') return canRevealRoom(state, playerKey, now, onlineKeys);
   // Golden: expiry only — state.finished is set by the first finish call,
   // so including it let a double-finish reveal answers before 60s.
   if (state.mode === 'speed') return now >= state.expiresAt;
