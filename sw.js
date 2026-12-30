@@ -1,6 +1,7 @@
-/* Sullam service worker v85: precache full shell, network-first w/ timeout. */
-const CACHE = 'sullam-v97';
-const V = '?v=97';
+/* Sullam service worker v121: precache full shell, network-first w/ timeout.
+   CACHE and asset ?v= must match index/admin asset versions (v121). */
+const CACHE = 'sullam-v121';
+const V = '?v=121';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png',
   './css/tailwind.css' + V, './css/styles.css' + V, './css/retention.css' + V,
   './js/theme-init.js' + V, './js/dialog.js' + V, './js/config.js' + V, './js/sound.js' + V, './js/validation.js' + V,
@@ -19,16 +20,19 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
   if (reqUrl.pathname.includes('admin')) return;
-  for (const k of reqUrl.searchParams.keys()) if (k.toLowerCase() === 'room') return;
+  // Invite links (?room=CODE) are the main friend-entry path: they must
+  // get the precached shell offline/slow too (v110), not bypass the SW.
+  // The invite response itself is never cached under its ?room= URL.
+  const isInvite = [...reqUrl.searchParams.keys()].some((k) => k.toLowerCase() === 'room');
   const network = fetch(event.request).then((res) => {
-    if (res.ok && reqUrl.origin === self.location.origin) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(event.request, copy)).catch(() => {}); }
+    if (res.ok && reqUrl.origin === self.location.origin && !isInvite) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(event.request, copy)).catch(() => {}); }
     return res;
   });
   if (event.request.mode === 'navigate') {
     // Network-first, but a hanging connection must not blank-hang the
     // cold start: after 2.5s fall back to the precached shell (assets
     // are versioned ?v=NN, so shell+assets stay consistent).
-    const fallback = () => caches.match(event.request).then((r) => r || caches.match('./index.html'));
+    const fallback = () => caches.match('./index.html', { ignoreSearch: true }).then((r) => r || caches.match(event.request, { ignoreSearch: true }));
     const timeout = new Promise((resolve) => setTimeout(() => resolve(fallback()), 2500));
     event.respondWith(Promise.race([network, timeout]).then((res) => res || network).catch(fallback));
     return;
