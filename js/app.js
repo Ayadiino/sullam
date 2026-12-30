@@ -296,7 +296,7 @@
       if (res.reason === 'offline') {
         return '<p class="text-xs text-center text-[var(--ink-muted)] py-3">الربط الأونلاين غير مفعّل حالياً.</p>';
       }
-      return '<p class="text-xs text-center text-[var(--accent)] font-semibold py-3">تعذر تحميل الترتيب حالياً — تأكد من الاتصال بالإنترنت.</p>';
+      return localStorage.getItem('sullam_lang')==='en' ? '<p class="text-xs text-center text-[var(--accent)] font-semibold py-3">Could not load the leaderboard — check your connection.</p>' : '<p class="text-xs text-center text-[var(--accent)] font-semibold py-3">تعذر تحميل الترتيب حالياً — تأكد من الاتصال بالإنترنت.</p>';
     }
     if (!res.rows.length) {
       return '<p class="text-xs text-center text-[var(--ink-muted)] py-3">لا توجد نتائج مسجّلة بهذه الفترة بعد — كن أول متصدر!</p>';

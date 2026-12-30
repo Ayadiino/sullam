@@ -1120,7 +1120,7 @@
       b.className = `sketch-btn ${b.dataset.lb === lbTab ? 'btn-blue' : 'btn-paper'} flex-1 py-1.5 text-xs`;
       b.onclick = () => { lbTab = b.dataset.lb; renderGoldenLeaderboard(); };
     });
-    list.innerHTML = '<p class="text-xs text-[var(--ink-muted)]">جارٍ تحميل الترتيب...</p>';
+    list.innerHTML = localStorage.getItem('sullam_lang')==='en' ? '<p class="text-xs text-[var(--ink-muted)]">Loading leaderboard…</p>' : '<p class="text-xs text-[var(--ink-muted)]">جارٍ تحميل الترتيب...</p>';
     withRetry(() => db.ref(path).orderByChild('score').limitToLast(10).once('value'), 8000, 'leaderboard')
       .then((snap) => {
         if (seq !== lbSeq) return; // a newer tab render superseded this one
@@ -1136,12 +1136,12 @@
         });
         rows.sort((a, b) => b.score - a.score);
         list.innerHTML = rows.length
-          ? rows.map((r, i) => `<p class="text-sm py-1 border-b border-dashed border-[var(--border)]">${i + 1}. <span class="i18n-skip">${esc(r.name)}</span> — <strong>${r.score}</strong> نقطة</p>`).join('')
-          : '<p class="text-xs text-[var(--ink-muted)]">لا نتائج بعد — العب وكن أول المتصدرين.</p>';
+          ? rows.map((r, i) => `<p class="text-sm py-1 border-b border-dashed border-[var(--border)]">${i + 1}. <span class="i18n-skip">${esc(r.name)}</span> — <strong>${r.score}</strong> ${localStorage.getItem('sullam_lang')==='en'?'points':'نقطة'}</p>`).join('')
+          : (localStorage.getItem('sullam_lang')==='en' ? '<p class="text-xs text-[var(--ink-muted)]">No results yet — play and be first.</p>' : '<p class="text-xs text-[var(--ink-muted)]">لا نتائج بعد — العب وكن أول المتصدرين.</p>');
       })
       .catch(() => {
         if (seq !== lbSeq) return;
-        list.innerHTML = '<p class="text-xs text-[var(--accent)] font-semibold">تعذر تحميل الترتيب — تحقق من النت.</p><button type="button" id="lb-retry-btn" class="sketch-btn btn-paper px-3 py-1 text-xs mt-2">إعادة المحاولة</button>';
+        list.innerHTML = localStorage.getItem('sullam_lang')==='en' ? '<p class="text-xs text-[var(--accent)] font-semibold">Could not load the leaderboard — check your connection.</p><button type="button" id="lb-retry-btn" class="sketch-btn btn-paper px-3 py-1 text-xs mt-2">Retry</button>' : '<p class="text-xs text-[var(--accent)] font-semibold">تعذر تحميل الترتيب — تحقق من النت.</p><button type="button" id="lb-retry-btn" class="sketch-btn btn-paper px-3 py-1 text-xs mt-2">إعادة المحاولة</button>';
         const rb = $('lb-retry-btn'); if (rb) rb.onclick = () => renderGoldenLeaderboard();
       });
   }
