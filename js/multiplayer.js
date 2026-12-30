@@ -62,6 +62,9 @@
 
   firebase.initializeApp(Config.firebase);
   const auth = firebase.auth();
+  // Verification email language follows site language (v131): Firebase
+  // sends its localized template for auth.languageCode (ar/en).
+  const applyAuthLanguage = () => { try { auth.languageCode = localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar'; } catch (e) {} };
   const db = firebase.database();
   let user = null;
   let authKnown = false;
@@ -417,6 +420,7 @@
         // verified email (v92). A failed send must not fail the
         // registration — the profile banner offers resend.
         try {
+          applyAuthLanguage();
           await withTimeout(cred.user.sendEmailVerification(), 10000, 'verification email');
           toast('انشئ حسابك وانرسل رابط التأكيد لإيميلك — أكد إيميلك من الرسالة اللي وصلتك حتى تلعب تحدي اليوم، وشيّك السبام إذا ما وصلك');
         } catch (e) {
@@ -816,7 +820,7 @@
       <a href="https://youtube.com/@ayadiino" target="_blank" rel="noopener" class="sketch-btn btn-yt w-full py-2.5 text-sm mb-2 flex items-center justify-center">قناة Ayadiino على يوتيوب</a>
       <button id="btn-profile-logout" class="sketch-btn btn-red w-full py-2.5 text-sm">تسجيل خروج</button>`;
     const resendBtn = $('btn-resend-verify');
-    if (resendBtn) resendBtn.addEventListener('click', async () => { resendBtn.disabled = true; try { await withTimeout(user.sendEmailVerification(), 10000, 'verification email'); toast('انرسل رابط التأكيد لإيميلك — شيّك السبام إذا ما وصلك'); } catch (e) { toast(authErrorText(e)); } finally { resendBtn.disabled = false; } });
+    if (resendBtn) resendBtn.addEventListener('click', async () => { resendBtn.disabled = true; try { applyAuthLanguage(); await withTimeout(user.sendEmailVerification(), 10000, 'verification email'); toast('انرسل رابط التأكيد لإيميلك — شيّك السبام إذا ما وصلك'); } catch (e) { toast(authErrorText(e)); } finally { resendBtn.disabled = false; } });
     $('btn-save-profile').addEventListener('click', async (ev) => {
       const saveBtn = ev.currentTarget;
       if (saveBtn.disabled) return;
