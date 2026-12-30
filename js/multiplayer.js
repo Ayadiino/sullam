@@ -14,7 +14,7 @@
     if (out.length > max) { out = out.slice(0, max); if (/[\uD800-\uDBFF]$/.test(out)) out = out.slice(0, -1); }
     return out.trim();
   };
-  const RESERVED_NAMES = new Set(['admin','administrator','sullam','ayad','ayadiino','support','moderator','mod','owner','system','official','guest','player','ادمن','المشرف','الدعم','سلم','ضيف','لاعب']);
+  const RESERVED_NAMES = new Set(['admin','administrator','sullam','ayadiino','support','moderator','mod','owner','system','official','guest','player','ادمن','المشرف','الدعم','سلم','ضيف','لاعب']);
   const avatarNeed = (src) => { const a = AVATARS.find(([x]) => x === src); return a ? a[1] : null; };
   const Config = window.SullamConfig || {};
   const setGate = (open) => { const g = $('login-gate'); if (g) g.style.display = open ? '' : 'none'; document.body.classList.toggle('gate-open', !!open); };
