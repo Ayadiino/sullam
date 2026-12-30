@@ -314,7 +314,7 @@ export class RoundDO {
     if (body.fromQuestionId && body.fromQuestionId !== round.questionId) {
       return Response.json({ ...roundView(round, body.playerKey), level: round.level, resynced: true });
     }
-    const questionDone = p.found.length >= round.question.items.length || p.attempts <= 0;
+    const questionDone = body.skip === true || p.found.length >= round.question.items.length || p.attempts <= 0; // v126 Golden skip
     if (!questionDone) return Response.json({ ...roundView(round, body.playerKey), error: 'question_not_done', level: round.level }, { status: 409 });
     const bank = await loadBank(this.env, now);
     const pool = bank.questions.filter((q) => (q.lang || 'ar') === round.lang);

@@ -3,14 +3,14 @@
 // Scoring mirrors js/app.js today exactly:
 //   rank 1 = 30, rank 2 = 20, ranks 3-10 = 10 (max 130/question)
 //   attempts 5/question; real-but-wrong word costs 1, unrecognized is free
-//   hints: max 3, -50 points, requires score >= 50
+//   hints: max 3, -20 points, requires score >= 20
 //   Golden Minute: 60s continuous run, next question on finish/exhaust,
 //   difficulty level rises every 10 correct, wrong answers cost no time.
-import { buildUniverse, isRealWord, matchesAnswer } from './validation.js';
+import { buildUniverse, isRealWord, matchesAnswer, normalize } from './validation.js';
 
 export const MODES = ['solo', 'daily', 'speed'];
 export const ATTEMPTS_PER_QUESTION = 5;
-export const HINT_COST = 50;
+export const HINT_COST = 20;
 export const SPEED_RUN_MS = 60_000;
 export const MAX_GUESSES_PER_ROUND = 60; // oracle cap: unrecognized/wrong count; Golden correct guesses excluded (v113)
 export const MAX_GUESS_CHARS = 120;
@@ -139,7 +139,7 @@ export function pickSpeedQuestion(pool, usedIds, level, lastId, rand = Math.rand
 function freshPlayer() {
   return {
     score: 0, combo: 0, attempts: ATTEMPTS_PER_QUESTION,
-    found: [], hinted: [], hintsUsed: 0, done: false,
+    found: [], hinted: [], wrongGuesses: [], hintsUsed: 0, done: false,
     guessCount: 0, lastGuessAt: 0,
   };
 }
@@ -257,10 +257,16 @@ export function applyGuess(state, playerKey, rawGuess, universe, now) {
   }
 
   p.guessCount += 1; // unrecognized + real-wrong both feed the oracle cap
+  const wrongKey = normalize(raw);
+  if (!Array.isArray(p.wrongGuesses)) p.wrongGuesses = [];
+  if (p.wrongGuesses.includes(wrongKey)) {
+    return { result: 'already_wrong', scoreDelta: 0, ...playerView(state, p) }; // v126 repeat wrong: no attempt deducted
+  }
   if (!isRealWord(raw, state.question, universe)) {
     return { result: 'unrecognized', scoreDelta: 0, ...playerView(state, p) };
   }
 
+  p.wrongGuesses.push(wrongKey);
   p.attempts -= 1;
   p.combo = 0;
   const questionDone = p.attempts <= 0;
@@ -275,7 +281,7 @@ export function applyHint(state, playerKey, now, rand = Math.random, questionId 
   const p = state.players[playerKey];
   if (!p) return { error: 'not_joined', http: 403 };
   // Golden hint must name the question it was tapped on: a hint sent for
-  // question A that lands after /next advanced to B must not charge -50
+  // question A that lands after /next advanced to B must not charge -20
   // and burn a hint on a question the player has not seen yet (v107).
   if (questionId && questionId !== state.questionId) {
     return { error: 'stale_question', http: 409, questionId: state.questionId };
@@ -290,7 +296,7 @@ export function applyHint(state, playerKey, now, rand = Math.random, questionId 
   const cap = 3;
   const used = state.mode === 'speed' ? state.runHintsUsed : p.hintsUsed;
   if (used >= cap) return { error: 'hint_cap', http: 409, hintsUsed: used };
-  if (p.score < HINT_COST) return { error: 'hint_needs_50', http: 409, score: p.score };
+  if (p.score < HINT_COST) return { error: 'hint_needs_20', http: 409, score: p.score };
   const missing = state.question.items
     .map((it, i) => ({ it, i }))
     .filter((x) => !p.found.includes(x.i) && !p.hinted.includes(x.i));
