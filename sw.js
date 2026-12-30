@@ -1,10 +1,10 @@
-/* Sullam service worker v132: precache full shell, network-first w/ timeout.
-   CACHE and asset ?v= must match index/admin asset versions (v132). */
-const CACHE = 'sullam-v132';
-const V = '?v=132';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png',
+/* Sullam service worker v133: precache full shell, network-first w/ timeout.
+   CACHE and asset ?v= must match index/admin asset versions (v133). */
+const CACHE = 'sullam-v133';
+const V = '?v=133';
+const SHELL = ['./', './index.html', './auth-action.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png',
   './css/tailwind.css' + V, './css/styles.css' + V, './css/retention.css' + V,
-  './js/theme-init.js' + V, './js/dialog.js' + V, './js/config.js' + V, './js/sound.js' + V, './js/validation.js' + V,
+  './js/theme-init.js' + V, './js/auth-action.js' + V, './js/dialog.js' + V, './js/config.js' + V, './js/sound.js' + V, './js/validation.js' + V,
   './js/retention.js' + V, './js/vendor/firebase-app-compat.js' + V, './js/vendor/firebase-auth-compat.js' + V,
   './js/vendor/firebase-database-compat.js' + V, './js/verifier-config.js' + V, './js/verifier.js' + V,
   './js/app.js' + V, './js/multiplayer.js' + V, './js/i18n.js' + V];
@@ -20,6 +20,10 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
   if (reqUrl.pathname.includes('admin')) return;
+  // Auth-action links carry a one-time oobCode in the query: never cache
+  // that URL and never answer it with the index fallback (which would
+  // swallow the code). Straight to network, untouched (v133).
+  if (reqUrl.pathname.endsWith('auth-action.html')) return;
   const network = fetch(event.request).then((res) => {
     if (res.ok && reqUrl.origin === self.location.origin) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(event.request, copy)).catch(() => {}); }
     return res;
