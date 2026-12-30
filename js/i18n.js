@@ -93,6 +93,14 @@
     'عاشت إيدك!': 'Well done!',
     'مراجعة السُلَّم': 'Review the ladder',
     'المكتشف': 'Found',
+    'النقاط': 'Score',
+    'تجاهل النتيجة': 'Discard result',
+    'عرض الترتيب': 'View leaderboard',
+    'ريماتش — رجوع للوبي': 'Rematch — back to lobby',
+    'إعادة حفظ النتيجة': 'Save result again',
+    'أنهيت الدقيقة الذهبية!': 'Golden Minute complete!',
+    'انتهى الوقت (60 ثانية)': 'Time up (60 seconds)',
+    'انتهت جولة السرعة': 'Speed round finished',
     'ريماتش': 'Rematch',
     'سؤال غيره': 'Another question',
     'عندك فكرة سؤال أو قائمة عشرية؟': 'Have a question idea?',
@@ -124,6 +132,12 @@
     'اللاعبون في الغرفة': 'Players in room',
 
 
+    'شلون تلعب؟': 'How to play?',
+    'خمّن إجابات القائمة العشرة: الأول +30، الثاني +20، والباقي +10. عندك 5 محاولات، والتلميح بـ -50 نقطة.': 'Guess the top-10 answers: 1st +30, 2nd +20, the rest +10. You have 5 attempts, and a hint costs -50 points.',
+    'الدخول كضيف: تلعب فردي وغرف، بس تحدي اليوم ولوحة المتصدرين للإيميل المؤكد، وتسجيل الخروج ينهي حساب الضيف ونقاطه.': 'Guest: play solo and rooms, but Daily Challenge and leaderboards need a verified email, and signing out ends the guest account and its points.',
+    'استسلام وكشف الإجابات': 'Surrender & reveal answers',
+    'إنهاء جولتي': 'End my round',
+    'استسلام': 'Surrender',
     'جارٍ التحقق من تسجيل الدخول…': 'Checking sign-in…',
     'إعادة المحاولة': 'Retry', 'إغلاق': 'Close', 'مغادرة الغرفة': 'Leave room',
     'ادخل الجولة': 'Enter round', 'إعادة إنهاء الجولة': 'Retry finishing round',
@@ -138,7 +152,11 @@
   const originals = new WeakMap();
   // Content containers (answers, question title, player names, guesses)
   // must never be phrase-regex translated.
+  // Gate/header lang+mute labels are managed by syncGateControls /
+  // apply() below, never phrase-translated (v114): the walker captured
+  // their already-synced text as the "original" and restored it stale.
   const CONTENT_SEL = '#q-title, #wrong-list, .i18n-skip, .lb-name, '
+    + '#gate-btn-lang, #gate-btn-mute, #btn-lang, '
     + 'script, style, textarea';
   function isContentNode(node) {
     const el = node && node.parentElement;
@@ -159,6 +177,12 @@
     }
   }
   function applyInner() {
+    // Category counts are per-language; re-render BEFORE the walker
+    // (v120): v119 re-rendered at the end of applyInner, after the
+    // sweep, while the MutationObserver was disconnected — the fresh
+    // Arabic cards were never observed and stayed Arabic in EN mode
+    // until some unrelated mutation triggered another apply().
+    if (window.SullamGame && window.SullamGame.rerenderCategoryGridIfLangChanged) window.SullamGame.rerenderCategoryGridIfLangChanged();
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'en' ? 'ltr' : 'rtl';
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -189,8 +213,10 @@
         [/النقاط: الأول \(\+30\)، الثاني \(\+20\)، المراكز 3 إلى 10 \(\+10\)\./g, 'Points: 1st (+30), 2nd (+20), places 3-10 (+10).'],
         [/كلمة غير مفهومة \/ عشوائية: يظهر تنبيه أصفر ولا تُخصم محاولة\./g, 'Gibberish word: yellow warning, no attempt lost.'],
         [/كلمة حقيقية خارج الـ 10: تنخصم محاولة واحدة من الـ 5\./g, 'Real word outside the 10: one of 5 attempts is lost.'],
-        [/التلميح: يكشف حرفاً ومعلومة مقابل -50 نقطة\./g, 'Hint: reveals a letter and info for -50 points.'],
-        [/الدقيقة الذهبية: سؤال واحد خلال 60 ثانية؛ عند إكمال العشرة قبل نهاية الوقت تربح \+2 نقطة عن كل ثانية متبقية\./g, 'Golden Minute: questions in 60 seconds; finishing early earns +2 per second left.'],
+        [/التلميح: يكشف حرفاً ومعلومة إن وجدت مقابل -50 نقطة، بحد أقصى 3 بالجولة وواحد بالأونلاين\./g, 'Hint: reveals a letter and info if available for -50 points, max 3 per round and 1 online.'],
+        [/الدقيقة الذهبية: أسئلة متتالية خلال 60 ثانية، الخطأ ما يخصم وقت، والصعوبة تزيد كل 10 إجابات صحيحة\./g, 'Golden Minute: back-to-back questions in 60 seconds; wrong answers cost no time, and difficulty rises every 10 correct answers.'],
+        [/تحدي اليوم: للمسجلين بالإيميل فقط، نفس السؤال لكل اللاعبين بنفس اللغة، ويتجدد كل يوم منتصف الليل بتوقيت بغداد\./g, 'Daily Challenge: verified-email players only, same question for everyone in the same language, renews daily at midnight Baghdad time.'],
+        [/الغرف: الخاصة للأصدقاء بالكود ونقاطها تبقى داخل الغرفة، والعامة من 3 إلى 6 لاعبين ونقاطها تنحسب طبيعي\. كشف الإجابات بس من الكل يخلصون\./g, 'Rooms: private rooms are for friends with a code and their points stay in the room; public rooms are 3 to 6 players and points count normally. Answers reveal only when everyone finishes.'],
         [/المركز الأول:/g, '1st place:'], [/الثاني:/g, '2nd:'], [/المراكز 3–10:/g, 'Places 3-10:'], [/التلميح:/g, 'Hint:'],
         [/مسجل دخول: ضيف/g, 'Signed in: Guest'],
         [/مسجل دخول: لاعب/g, 'Signed in: Player'],
@@ -238,6 +264,13 @@
         [/ما متوفرة أسئلة بهذا القسم بهذه اللغة بعد/g, 'No questions in this category in this language yet'],
         [/تحتاج 50 نقطة حتى تستخدم التلميح/g, 'You need 50 points to use a hint'],
         [/صح! الدرجة #(\d+):/g, 'Correct! Rank #$1:'],
+        [/هذه الإجابة مكتشفة مسبقاً!/g, 'That answer is already found!'],
+        [/إجابة خاطئة — «(.+?)» ليست ضمن العشرة الكبار \(باقي (\d+) محاولات\)/g, 'Wrong answer — "$1" is not in the top 10 ($2 attempts left)'],
+        [/سرعة \+(\d+)/g, 'speed +$1'],
+        [/تلميح لدرجة #(\d+): يبدأ بحرف «(.+?)»/g, 'Hint for rank #$1: starts with "$2"'],
+        [/\(-50 نقطة\)/g, '(-50 points)'],
+        [/فاتتك/g, 'Missed'],
+        [/إجابة صحيحة/g, 'Correct answer'],
         [/صح ✓/g, 'Correct ✓'],
         [/كومبو/g, 'Combo'],
         [/السؤال التالي! أكملت (\d+) — المستوى (\d+)/g, 'Next question! Completed $1 — level $2'],
@@ -310,10 +343,50 @@
         [/جارٍ تحميل الترتيب\.\.\./g, 'Loading leaderboard...'],
         [/جارٍ تحميل ترتيب اليوم\.\.\./g, "Loading today's leaderboard..."],
         [/جارٍ الإرسال\.\.\./g, 'Sending...'],
+        [/رابط الموقع غير مضاف لنطاقات تسجيل الدخول المسموحة في Firebase — لازم ينضاف من لوحة Firebase/g, 'This site is not in the allowed sign-in domains in Firebase — it must be added from the Firebase console'],
+        [/صار خطأ داخلي بتسجيل الدخول — حاول مرة ثانية \(auth\/internal-error\)/g, 'Internal sign-in error — try again (auth/internal-error)'],
+        [/المتصفح يمنع نافذة الدخول — جرب مرة ثانية أو الدخول كضيف/g, 'The browser blocked the sign-in window — try again or play as guest'],
+        [/انغلقت نافذة الدخول قبل ما تكمل/g, 'The sign-in window closed before finishing'],
+        [/انحظر نافذة الدخول — جرب الدخول كضيف أو بالإيميل/g, 'The sign-in window was blocked — try guest or email sign-in'],
+        [/هذا الإيميل غير مسجل — اضغط حساب جديد بالإيميل/g, 'This email is not registered — press Create email account'],
+        [/محاولات كثيرة — انتظر دقائق وحاول مجدداً/g, 'Too many attempts — wait a few minutes and try again'],
+        [/طال الاتصال — تحقق من النت وحاول مرة ثانية/g, 'Connection timed out — check your internet and try again'],
+        [/انرفض تسجيل الاسم — جرّب username ثاني/g, 'That username was rejected — try another username'],
+        [/تعذر الاتصال — تحقق من النت وحاول مجدداً/g, 'Could not connect — check your internet and try again'],
+        [/هذا الإيميل مسجل بطريقة دخول ثانية — جرب الدخول بالإيميل/g, 'This email uses another sign-in method — try email sign-in'],
+        [/طريقة الدخول هذه غير مفعلة حالياً/g, 'This sign-in method is not enabled right now'],
+        [/الإيميل أو كلمة المرور غير صحيحة/g, 'Email or password is incorrect'],
+        [/هذا الإيميل مسجل — اضغط دخول بالإيميل/g, 'This email is already registered — press Sign in with email'],
+        [/كلمة المرور ضعيفة — لازم حرف كبير وصغير ورقم/g, 'Weak password — needs an uppercase letter, a lowercase letter and a number'],
+        [/اكتب إيميل صحيح/g, 'Enter a valid email'],
+        [/مشكلة بمفتاح الدخول على هذا الرابط — جرب الدخول كضيف/g, 'Sign-in key problem on this link — try playing as guest'],
+        [/تعذر تسجيل الدخول \((.+?)\) — حاول مرة ثانية/g, 'Could not sign in ($1) — try again'],
+        [/تعذر تسجيل الدخول، حاول مرة ثانية/g, 'Could not sign in, try again'],
+        [/سجل دخولك أول حتى ترسل اقتراح\./g, 'Sign in first to send a suggestion.'],
+        [/الجولة دا تبدي — انتظر لحظة واضغط ابدأ مرة ثانية/g, 'The round is starting — wait a moment and press Start again'],
+        [/تثبيت اللعبة كتطبيق/g, 'Install the game as an app'],
+        [/تثبيت اللعبة \(من قائمة المتصفح\)/g, 'Install the game (from browser menu)'],
+        [/مشاركة اللعبة \/ دعوة صديق/g, 'Share the game / invite a friend'],
+        [/مشاركة اللعبة/g, 'Share the game'],
+        [/اقترح سؤالاً لـ «سُلَّم»/g, 'Suggest a question for Sullam'],
+        [/شاركنا فكرتك أو قائمتك العشرية — نراجع كل الاقتراحات ونضيف الأفضل للعبة\./g, 'Share your idea or top-10 list — we review every suggestion and add the best.'],
+        [/اسمك أو حسابك \(اختياري\)/g, 'Your name or account (optional)'],
+        [/عنوان السؤال \*/g, 'Question title *'],
+        [/شلون تحب تكتب الإجابات؟/g, 'How do you want to write the answers?'],
+        [/إرسال سريع \(الأسهل\)/g, 'Quick send (easiest)'],
+        [/قائمة الـ 10 كاملة/g, 'Full top-10 list'],
+        [/ملاحظة أو مصدر الترتيب \(اختياري\)/g, 'Note or ranking source (optional)'],
+        [/وصل اقتراحك، عاشت إيدك!/g, 'Suggestion received, thank you!'],
+        [/رجوع للعبة/g, 'Back to the game'],
         [/إرسال الاقتراح/g, 'Send suggestion'],
         [/أعلى: (\d+)/g, 'Best: $1'],
         [/أكملت (\d+) سؤال وجمعت (\d+) إجابة صحيحة • رقم قياسي جديد! (\d+) نقطة/g, 'Completed $1 questions with $2 correct answers • New record! $3 points'],
         [/أكملت (\d+) سؤال وجمعت (\d+) إجابة صحيحة • أعلى رقم لك: (\d+) نقطة/g, 'Completed $1 questions with $2 correct answers • Your best: $3 points'],
+        [/مكافأة السرعة: \+(\d+) نقطة \((\d+) ث متبقية\)/g, 'Speed bonus: +$1 points ($2s left)'],
+        [/انتهت الـ 60 ثانية/g, 'The 60 seconds are up'],
+        [/رقم قياسي جديد! (\d+) نقطة/g, 'New record! $1 points'],
+        [/أعلى رقم لك: (\d+) نقطة/g, 'Your best: $1 points'],
+        [/جاري إرسال الرابط…/g, 'Sending the link…'],
         [/جولة سرعة جديدة/g, 'New speed round'],
         [/انتهت الدقيقة الذهبية/g, 'Golden Minute finished'],
         [/سرعة رهيبة!/g, 'Amazing speed!'],
@@ -355,6 +428,73 @@
         [/هذا الحساب محظور من اللعب/g, 'This account is banned'],
         [/تعذر حفظ النتيجة — تأكد من الإنترنت/g, 'Could not save result — check internet'],
         [/سجل دخولك حتى تنحفظ نتيجتك/g, 'Sign in so your result is saved'], 
+        [/أعد إنهاء الجولة أو اضغط «تجاهل النتيجة» أولاً/g, 'Retry finishing the round or press Discard result first'],
+        [/أنت أصلاً بهذه الغرفة/g, 'You are already in this room'],
+        [/أنت مسجل دخول أصلاً/g, 'You are already signed in'],
+        [/أنشئ الغرفة أولاً بزر ابدأ الجولة/g, 'Create the room first with the Start button'],
+        [/اكتب username صحيح — حرفين على الأقل، بدون مسافات/g, 'Enter a valid username — at least 2 characters, no spaces'],
+        [/اكتب كود غرفة صحيح \(6 أحرف\/أرقام بعد SL-\)/g, 'Enter a valid room code (6 characters after SL-)'],
+        [/اكتب كود غرفة صحيح \(SL- وبعدها 6 أحرف\/أرقام\)/g, 'Enter a valid room code (SL- then 6 characters)'],
+        [/الأسئلة قيد التحميل\.\.\./g, 'Questions are loading...'],
+        [/الأسئلة ما تحملت بعد — تأكد من الإنترنت واضغط ابدأ مرة ثانية/g, 'Questions have not loaded yet — check your internet and press Start again'],
+        [/الاتصال بطيء — جارٍ التحقق من تسجيل الدخول، انتظر لحظة/g, 'Slow connection — checking sign-in, wait a moment'],
+        [/الاتصال بطيء — إعادة تحميل الصفحة/g, 'Slow connection — reload the page'],
+        [/الاسم قصير أو غير صالح — اختر اسم ثاني/g, 'That name is too short or invalid — choose another'],
+        [/الجولة بعدها شغالة — الريماتش بس من تخلص الجولة أو الكل يخلص/g, 'The round is still running — rematch only when it ends or everyone finishes'],
+        [/الريماتش بس من تخلص الجولة أو الكل يخلص/g, 'Rematch only when the round ends or everyone finishes'],
+        [/الغرفة ممتلئة — ابحث مرة ثانية/g, 'Room is full — search again'],
+        [/انتظر لحظة — جارٍ إرسال إجابتك/g, 'Wait a moment — sending your answer'],
+        [/انتهت الجولة بدون كشف الإجابات — نقاط اللي لقيتها بس تنحسب/g, 'Round ended without revealing answers — only found points count'],
+        [/انتهى وقت الجولة/g, 'Round time is up'],
+        [/انشئت الغرفة بس تعذر نشرها بالبحث العام — شارك الكود يدوياً/g, 'Room created but could not be listed publicly — share the code manually'],
+        [/انشئت غرفة الانتظار بس تعذر نشرها بالبحث — شارك الكود يدوياً/g, 'Waiting room created but could not be listed — share the code manually'],
+        [/انضممت لغرفة الدعوة/g, 'You joined the invite room'],
+        [/انكشفت الإجابات/g, 'Answers revealed'],
+        [/بانتظار صاحب الغرفة يرجعكم للوبي للريماتش/g, 'Waiting for the host to take you back to the lobby for a rematch'],
+        [/بدأت تحدي اليوم قبل — المحاولة تنحسب من تبدي، انتظر باجر/g, 'You already started today\'s challenge — the attempt counts from starting, wait until tomorrow'],
+        [/تعذر إرسال الإيموجي:/g, 'Could not send emoji:'],
+        [/تعذر الرجوع للوبي:/g, 'Could not return to lobby:'],
+        [/تعذر بدء الجولة — تأكد من الإنترنت وحاول مرة ثانية/g, 'Could not start the round — check your internet and try again'],
+        [/تعذر تأكيد حفظ النتيجة — نعيد المحاولة من تسجل دخولك/g, 'Could not confirm saving your result — we will retry when you sign in'],
+        [/تعذر تحميل الأسئلة — تأكد من الإنترنت وحاول مرة ثانية/g, 'Could not load questions — check your internet and try again'],
+        [/تعذر تحميل سؤال الغرفة — حدّث الصفحة/g, 'Could not load the room question — refresh the page'],
+        [/تعذر جلب السؤال التالي — نعيد المحاولة\.\.\./g, 'Could not fetch the next question — retrying...'],
+        [/تعذر حفظ النتيجة — اضغط «إعادة حفظ النتيجة» حتى نعيد المحاولة، نتيجتك ما انحسبت بعد/g, 'Could not save your result — press Save result again to retry, it is not counted yet'],
+        [/تعذر حفظ نتيجة الدقيقة الذهبية — نعيد المحاولة\.\.\./g, 'Could not save the Golden Minute result — retrying...'],
+        [/تعذر دخول غرفة الدعوة — يمكن الغرفة انحذفت أو بدأت الجولة\. اطلب كود جديد من صديقك/g, 'Could not enter the invite room — it may be deleted or already started. Ask your friend for a new code'],
+        [/تم تسجيل نتيجتك في لوحة تحدي اليوم! 🏆/g, 'Your result is on the Daily Challenge leaderboard! 🏆'],
+        [/جاري تجهيز تسجيل الدخول… حاول بعد ثواني/g, 'Preparing sign-in… try in a few seconds'],
+        [/جاري تسجيل الدخول… انتظر لحظة/g, 'Signing in… wait a moment'],
+        [/جاري الدخول… \(١\/٣\)/g, 'Signing in… (1/3)'],
+        [/جاري حجز الاسم… \(٢\/٣\)/g, 'Reserving your username… (2/3)'],
+        [/جاري تجهيز حسابك… \(٣\/٣\)/g, 'Setting up your account… (3/3)'],
+        [/جاري الدخول…/g, 'Signing in…'],
+        [/جارٍ إنشاء الغرفة… انتظر لحظة/g, 'Creating room… wait a moment'],
+        [/جارٍ إنشاء الغرفة…/g, 'Creating room…'],
+        [/جارٍ الانضمام… انتظر لحظة/g, 'Joining… wait a moment'],
+        [/جارٍ البحث عن غرفة عامة… انتظر لحظة/g, 'Searching for a public room… wait a moment'],
+        [/جارٍ البحث عن غرفة عامة…/g, 'Searching for a public room…'],
+        [/جارٍ بدء الجولة… انتظر لحظة/g, 'Starting the round… wait a moment'],
+        [/جارٍ بدء الجولة\.\.\./g, 'Starting the round...'],
+        [/جارٍ فتح تحدي اليوم… انتظر لحظة/g, 'Opening the Daily Challenge… wait a moment'],
+        [/حسابك محظور من اللعب الجماعي/g, 'Your account is banned from multiplayer'],
+        [/حسابك موقوف حالياً — ما تقدر تبدي جولة/g, 'Your account is suspended — you cannot start a round'],
+        [/رجعتوا للوبي — اضغط ابدأ من تجهزون/g, 'Back in the lobby — press Start when ready'],
+        [/سجل دخولك أول حتى تلعب ويا أصدقائك/g, 'Sign in first to play with friends'],
+        [/صاحب الغرفة طلع — صرت أنت صاحب الغرفة/g, 'The host left — you are now the host'],
+        [/صاحب الغرفة على نسخة قديمة — حدّثوا الصفحة وابدوا جولة جديدة/g, 'The host is on an old version — refresh and start a new round'],
+        [/غادرت الغرفة/g, 'You left the room'],
+        [/لقيت خصم وانضممت لغرفته — بانتظار صاحب الغرفة يبدأ/g, 'Opponent found and joined — waiting for the host to start'],
+        [/محاولات هواية بسرعة — انتظر دقيقة وحاول مرة ثانية/g, 'Too many attempts too fast — wait a minute and try again'],
+        [/هذا الأفاتار بعد ما انفتح — العب أكثر حتى تفتحه/g, 'This avatar is not unlocked yet — play more to unlock it'],
+        [/هذا الأفاتار بعد ما انفتح/g, 'This avatar is not unlocked yet'],
+        [/هذا الاسم محجوز — اختر اسم ثاني/g, 'That name is reserved — choose another'],
+        [/تعذر كشف الإجابات \((.+?)\) — حاول مرة ثانية/g, 'Could not reveal answers ($1) — try again'],
+        [/تعذر إنهاء الجولة \((.+?)\) — اضغط «إعادة إنهاء الجولة» أو «تجاهل النتيجة»/g, 'Could not finish the round ($1) — press Retry finish or Discard result'],
+        [/ينفتح بعد (\d+) نقطة — عندك ([\d.]+) نقطة/g, 'Unlocks at $1 points — you have $2 points'],
+        [/أكملت تحدي اليوم — محاولتك انحسبت، يتجدد منتصف الليل/g, 'Daily Challenge done — your attempt counted, renews at midnight'],
+        [/أكملت تحدي اليوم — يتجدد منتصف الليل/g, 'Daily Challenge done — renews at midnight'],
+        [/لازم تسجيل دخول بالإيميل حتى تلعب تحدي اليوم/g, 'Sign in with email to play the Daily Challenge'],
 
       ];
       let node;
@@ -368,8 +508,17 @@
     const rulesList = document.querySelector('#modal-rules ul');
     if (rulesList) {
       if (!rulesList.dataset.arHtml) rulesList.dataset.arHtml = rulesList.innerHTML;
+      // Complete EN rules (v121): all 7 Arabic items, incl. hint caps,
+      // Golden Minute, Daily Challenge and Rooms — the old EN list had
+      // only 5 and a stale Golden speed-bonus line.
       rulesList.innerHTML = lang === 'en'
-        ? '<li><strong>Points:</strong> 1st (+30), 2nd (+20), places 3-10 (+10).</li><li><strong>Gibberish word:</strong> yellow warning, <strong>no attempt lost</strong>.</li><li><strong>Real word outside the 10:</strong> one of 5 attempts is lost.</li><li><strong>Hint:</strong> reveals a letter and info for <strong>-50 points</strong>.</li><li><strong>Golden Minute:</strong> questions in 60 seconds; finishing early earns <strong>+2 per second left</strong>.</li>'
+        ? '<li><strong>Points:</strong> 1st (+30), 2nd (+20), places 3-10 (+10).</li>'
+          + '<li><strong>Gibberish / random word:</strong> a yellow warning appears and <strong>no attempt is lost</strong>.</li>'
+          + '<li><strong>Real word outside the 10:</strong> one of your 5 attempts is lost.</li>'
+          + '<li><strong>Hint:</strong> reveals a letter and info if available for <strong>-50 points</strong>, max 3 per round and 1 online.</li>'
+          + '<li><strong>Golden Minute:</strong> back-to-back questions in 60 seconds; wrong answers cost no time, and difficulty rises every 10 correct answers.</li>'
+          + '<li><strong>Daily Challenge:</strong> verified-email players only, same question for everyone in the same language, renews daily at midnight Baghdad time.</li>'
+          + '<li><strong>Rooms:</strong> private rooms are for friends with a code and their points stay in the room; public rooms are 3 to 6 players and points count normally. Answers reveal only when everyone finishes.</li>'
         : rulesList.dataset.arHtml;
     }
     document.querySelectorAll('input[placeholder], textarea[placeholder]').forEach((input) => {
@@ -391,6 +540,11 @@
     document.title = lang === 'en' ? 'Sullam — Top 10 Challenge' : 'سُلَّم — تحدي العشرة الكبار';
     const btn = document.getElementById('btn-lang');
     if (btn) btn.textContent = lang === 'en' ? 'عربي' : 'EN';
+    // Gate labels follow every language change, incl. header toggle
+    // and room session language (v114).
+    const gateBtn = document.getElementById('gate-btn-lang');
+    if (gateBtn) gateBtn.textContent = lang === 'en' ? 'عربي' : 'EN';
+    if (window.SullamGame && window.SullamGame.syncGateControls) window.SullamGame.syncGateControls();
   }
 
   function init() {
@@ -408,11 +562,18 @@
       header.prepend(btn);
     }
     apply();
-    // Re-apply when dynamic UI (login card, profile) appears
-    let pending = null;
-    mo = new MutationObserver(() => {
+    // Re-apply when dynamic UI (login card, profile) appears.
+    // Throttled (v113): full-DOM sweep at most once/sec, and only when
+    // added nodes actually contain Arabic — timer/ladder churn during
+    // timed play no longer re-translates the whole page ~3x/sec.
+    let pending = null, lastApplyAt = 0;
+    const AR_RE = /[\u0600-\u06FF]/;
+    mo = new MutationObserver((records) => {
       if (lang !== 'en' || applying || pending) return;
-      pending = setTimeout(() => { pending = null; apply(); }, 300);
+      const relevant = records.some((r) => Array.from(r.addedNodes).some((n) => AR_RE.test(n.textContent || '')));
+      if (!relevant) return;
+      const wait = Math.max(300, 1000 - (Date.now() - lastApplyAt));
+      pending = setTimeout(() => { pending = null; lastApplyAt = Date.now(); apply(); }, wait);
     });
     mo.observe(document.body, { childList: true, subtree: true });
   }

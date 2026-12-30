@@ -44,12 +44,13 @@
     const lab = $('hint-label'); const btn = $('btn-hint');
     if (!lab || !btn) return;
     const left = Math.max(0, hintCap() - state.hintsUsed);
-    lab.textContent = left > 0 ? `تلميح (-50 نقطة) · باقي ${left}` : 'خلصت التلميحات';
-    btn.disabled = left <= 0 || state.hintBusy;
+    const en = localStorage.getItem('sullam_lang') === 'en';
+    lab.textContent = left > 0 ? (en ? `Hint (-50 pts) · ${left} left` : `تلميح (-50 نقطة) · باقي ${left}`) : (en ? 'No hints left' : 'خلصت التلميحات');
+    btn.disabled = left <= 0 || state.hintBusy || state.nextBusy;
     btn.style.opacity = left <= 0 ? '0.55' : '';
   }
   function hintStoreKey() {
-    return 'sullam_hint_' + (state.verifierRoundId || (state.mode + '_' + (state.question ? state.question.id : '')));
+    return 'sullam_hint_' + (state.verifierRoundId || state.mode) + '_' + (state.question ? state.question.id : ''); // per-question: golden next must not carry stale hint
   }
   function persistHint(text) {
     try { sessionStorage.setItem(hintStoreKey(), JSON.stringify({ text, hintsUsed: state.hintsUsed, hinted: [...state.hinted] })); } catch (e) {}
@@ -75,12 +76,13 @@
     const done = getDailyDone();
     const mp = window.SullamMultiplayer;
     const authState = mp && mp.authState ? mp.authState() : 'none';
-    if (dailyBusy) { badge.textContent = 'جارٍ فتح التحدي…'; if (cta) cta.textContent = 'انتظر لحظة…'; }
-    else if (done) { badge.textContent = `أكملته · يتجدد بعد ${formatDailyRenewal(getDailyWindow().msUntilNext)}`; if (cta) cta.textContent = 'شوف نتيجتك وترتيبك'; }
-    else if (authState === 'guest') { badge.textContent = 'للإيميل المؤكد فقط'; if (cta) cta.textContent = 'سجل بالإيميل حتى تلعب'; }
-    else if (authState === 'unverified') { badge.textContent = 'أكد إيميلك أول'; if (cta) cta.textContent = 'أكد إيميلك حتى تلعب'; }
-    else if (authState === 'none') { badge.textContent = 'سجل دخولك أول'; if (cta) cta.textContent = 'ادخل التحدي'; }
-    else { badge.textContent = `متاح · يتجدد بعد ${formatDailyRenewal(getDailyWindow().msUntilNext)}`; if (cta) cta.textContent = 'ادخل التحدي'; }
+    const en = localStorage.getItem('sullam_lang') === 'en';
+    if (dailyBusy) { badge.textContent = en ? 'Opening challenge…' : 'جارٍ فتح التحدي…'; if (cta) cta.textContent = en ? 'Wait a moment…' : 'انتظر لحظة…'; }
+    else if (done) { badge.textContent = en ? `Done · new question at midnight Baghdad (in ${formatDailyRenewal(getDailyWindow().msUntilNext)})` : `أكملته · سؤال جديد منتصف الليل بتوقيت بغداد (بعد ${formatDailyRenewal(getDailyWindow().msUntilNext)})`; if (cta) cta.textContent = en ? 'See your result & rank' : 'شوف نتيجتك وترتيبك'; }
+    else if (authState === 'guest') { badge.textContent = en ? 'Verified email only' : 'للإيميل المؤكد فقط'; if (cta) cta.textContent = en ? 'Sign in with email to play' : 'سجل بالإيميل حتى تلعب'; }
+    else if (authState === 'unverified') { badge.textContent = en ? 'Verify your email first' : 'أكد إيميلك أول'; if (cta) cta.textContent = en ? 'Verify your email to play' : 'أكد إيميلك حتى تلعب'; }
+    else if (authState === 'none') { badge.textContent = en ? 'Sign in first' : 'سجل دخولك أول'; if (cta) cta.textContent = en ? 'Enter challenge' : 'ادخل التحدي'; }
+    else { badge.textContent = en ? `Available · renews at midnight Baghdad (in ${formatDailyRenewal(getDailyWindow().msUntilNext)})` : `متاح · يتجدد منتصف الليل بتوقيت بغداد (بعد ${formatDailyRenewal(getDailyWindow().msUntilNext)})`; if (cta) cta.textContent = en ? 'Enter challenge' : 'ادخل التحدي'; }
     if (card) { card.setAttribute('aria-busy', dailyBusy ? 'true' : 'false'); card.style.opacity = dailyBusy ? '0.7' : ''; }
   }
 
@@ -199,6 +201,7 @@
     dailyClaimId: '',
     verifierRoundId: '',
     finishedRoundId: '',
+    resultToken: '',
     finishBusy: false,
     startBusy: false,
     hintBusy: false,
@@ -256,6 +259,8 @@
     const totalMins = Math.max(1, Math.ceil(ms / 60000));
     const h = Math.floor(totalMins / 60);
     const m = totalMins % 60;
+    const en = localStorage.getItem('sullam_lang') === 'en';
+    if (en) return h > 0 ? `${h}h ${m}m` : `${m}m`;
     return h > 0 ? `${h}س ${m}د` : `${m}د`;
   }
 
@@ -331,6 +336,9 @@
     if (challengeSubmitting || !done) return null;
     if (!window.SullamMultiplayer || !window.SullamMultiplayer.submitChallengeResult) return null;
     challengeSubmitting = true;
+    // Uid guard (v118): an account switch mid-submit must not write the
+    // old account's result into the new account's local done/dailyLock.
+    const uid0 = window.SullamMultiplayer.getUid ? window.SullamMultiplayer.getUid() : '';
     try {
       const ret = getRetention();
       const retState = ret && typeof ret.getState === 'function' ? ret.getState() : null;
@@ -338,9 +346,14 @@
         ...done,
         streak: Math.max(0, Math.min(3650, Math.round(Number(retState && retState.streak) || 0))),
       });
+      if (!uid0 || !window.SullamMultiplayer.getUid || window.SullamMultiplayer.getUid() !== uid0) return null;
       if (res && res.ok) {
-        const updated = { ...done, submittedLb: true, lbBoard: 'challenge', lbEntryId: res.uid, lbName: res.name };
+        let current = null;
+        try { current = JSON.parse(localStorage.getItem('sullam_daily') || 'null'); } catch (e) {}
+        const updated = { ...done, ...(current && current.windowId === done.windowId ? current : {}), submittedLb: true, lbBoard: 'challenge', lbEntryId: res.uid, lbName: res.name };
         try { localStorage.setItem('sullam_daily', JSON.stringify(updated)); } catch (e) {}
+        // Carry submittedLb into dailyLock for cross-device needsRecord (v112).
+        if (window.SullamMultiplayer) window.SullamMultiplayer.saveDailyLock(updated);
         return updated;
       }
       return null;
@@ -365,6 +378,8 @@
           ✓ نتيجتك مسجّلة بهذه الفترة باسم «<span class="i18n-skip">${escapeHtml(done.lbName || 'لاعب')}</span>»
         </div>
       `;
+    } else if (done && done.unknown) {
+      submitBlock = '<p class="text-[11px] font-bold mb-2 text-center text-[var(--ink-muted)]">نتيجتك مو محفوظة على هذا الجهاز، فما نگدر نرسلها للوحة من هنا.</p>';
     } else if (done && isGuest) {
       submitBlock = '<p class="text-[11px] font-bold mb-2 text-center text-[var(--ink-muted)]">لوحة تحدي اليوم للمسجلين فقط.</p>';
     } else if (done) {
@@ -604,14 +619,44 @@
     loadQuestion(q, 'speed', { keepScore: true, keepTimer: true });
   }
 
+  // Recorded-rounds list is per-uid (v116): the shared list let one
+  // account's recorded round suppress another account's recording on
+  // the same device. Legacy shared key is dropped, never adopted —
+  // server token single-use + dailyLock flag cover re-recording.
+  function recordedKey() {
+    const uid = window.SullamMultiplayer && window.SullamMultiplayer.getUid ? window.SullamMultiplayer.getUid() : '';
+    try { localStorage.removeItem('sullam_recorded_rounds'); } catch (e) {}
+    return uid ? `sullam_recorded_rounds:${uid}` : '';
+  }
+  function isRoundRecorded(roundId) {
+    const key = recordedKey(); if (!key || !roundId) return false;
+    try { return JSON.parse(localStorage.getItem(key) || '[]').includes(roundId); } catch (e) { return false; }
+  }
+  function markRoundRecorded(roundId) {
+    const key = recordedKey(); if (!key || !roundId) return;
+    try {
+      const recorded = JSON.parse(localStorage.getItem(key) || '[]');
+      if (!recorded.includes(roundId)) localStorage.setItem(key, JSON.stringify([...recorded, roundId].slice(-50)));
+    } catch (e) {}
+  }
   function recordAndMark(mode, score, found, roundId) {
+    const token = roundId && roundId === state.finishedRoundId ? state.resultToken : '';
     if (!window.SullamMultiplayer) return;
     const gen = state.sessionGen;
-    Promise.resolve(window.SullamMultiplayer.recordResult(mode, score, found, roundId)).then((ok) => {
+    Promise.resolve(window.SullamMultiplayer.recordResult(mode, score, found, roundId, { token })).then((ok) => {
       if (!ok || !roundId || gen !== state.sessionGen) return;
       try {
-        const recorded = JSON.parse(localStorage.getItem('sullam_recorded_rounds') || '[]');
-        if (!recorded.includes(roundId)) localStorage.setItem('sullam_recorded_rounds', JSON.stringify([...recorded, roundId].slice(-50)));
+        markRoundRecorded(roundId);
+        // Daily: stamp recorded on the lock too, so needsRecord recovery
+        // on another device sees it and does not re-finish/re-credit (v112).
+        if (mode === 'daily') {
+          const done = JSON.parse(localStorage.getItem('sullam_daily') || 'null');
+          if (done && done.windowId) {
+            const updated = { ...done, recorded: true };
+            localStorage.setItem('sullam_daily', JSON.stringify(updated));
+            if (window.SullamMultiplayer) window.SullamMultiplayer.saveDailyLock(updated);
+          }
+        }
       } catch (e) {}
     }).catch(() => {});
   }
@@ -651,6 +696,7 @@
     $('end-found').textContent = `${totalCorrect}`;
     state.speedRun = null;
     if (!opts.noRecord) recordAndMark('speed', state.score, totalCorrect, opts.recordRoundId || '');
+    window.__sullamResultReview = true; // closing the modal to review the ladder must not let an SW update reload yank it (v117)
     $('modal-end').classList.remove('hidden');
   }
 
@@ -661,6 +707,7 @@
       try { history.pushState({ sullamScreen: id }, '', location.pathname + location.search); } catch (e) {}
     }
     currentScreen = id;
+    if (id !== 'screen-play') { window.__sullamInGame = false; window.__sullamResultReview = false; }
     if (window.__sullamScreenReady) { if (id === 'screen-home') Sound.exit(); else Sound.enter(); }
     clearInterval(state.rivalTimer);
     // Keep the Golden Minute clock running while advancing between questions.
@@ -813,11 +860,17 @@
   /* -------------------------------------------------------------------
      RENDERING
      ------------------------------------------------------------------- */
+  let categoryGridLang = '';
   function renderCategoryGrid() {
     const grid = $('category-grid');
     grid.textContent = '';
+    // Session language (v119), not stored pref: counts must follow the
+    // toggle / room language actually on screen.
+    const lang = (window.SullamI18n && window.SullamI18n.getLang)
+      ? window.SullamI18n.getLang()
+      : (localStorage.getItem('sullam_lang') || 'ar');
+    categoryGridLang = lang;
     CATEGORIES.forEach((cat) => {
-      const lang = localStorage.getItem('sullam_lang') || 'ar';
       const count = QUESTION_BANK.filter((q) => q.category === cat.id && (q.lang || 'ar') === lang).length;
       const card = document.createElement('button');
       card.type = 'button';
@@ -908,6 +961,7 @@
      GAMEPLAY
      ------------------------------------------------------------------- */
   function loadQuestion(q, mode, opts = {}) {
+    window.__sullamResultReview = false; // a live round replaces any result review (v117)
     if (!opts.keepTimer) stopSpeedTimer();
     clearInterval(state.rivalTimer);
     state.mode = mode;
@@ -958,6 +1012,8 @@
     $('q-progress-text').textContent = `0 / ${total}`;
     $('score-val').textContent = String(state.score);
     $('guess-input').value = '';
+    $('guess-form').classList.remove('hidden'); $('btn-hint').classList.remove('hidden');
+    { const gi=$('guess-input'); gi.readOnly=false; const gb=$('btn-guess'); if(gb) gb.disabled=false; }
     $('feedback-note').classList.add('hidden');
     $('hint-box').classList.add('hidden');
     updateHintLabel(); restoreHint();
@@ -1072,24 +1128,40 @@
       renderRoomBoard();
     }
   }
+  // Completed Daily must not leave live-looking dead controls behind
+  // (guess/hint/surrender do nothing once state.active=false).
+  function hideDailyControls() {
+    ['guess-form','btn-hint','btn-new-q','btn-reveal','btn-leave-room-play','room-live-board','speed-timer-wrap']
+      .forEach((id) => { const el = $(id); if (el) el.classList.add('hidden'); });
+    window.__sullamInGame = false;
+  }
   function showDailyAlreadyPlayed() {
     // Server says this window is consumed (maybe finished on another
     // device / response was lost): show done state + leaderboard instead
     // of a dead-end toast. Local record may not exist on this device.
     const win = getDailyWindow();
-    const done = getDailyDone() || { windowId: win.id, date: win.date, score: null, found: 0, total: 10, slots: [] };
+    const local = getDailyDone();
+    const done = local || { windowId: win.id, date: win.date, score: null, found: 0, total: 10, slots: [], unknown: true };
     state.mode = 'daily'; state.active = false; state.finishedRoundId = '';
+    window.__sullamInGame = false; window.__sullamResultReview = true; // reviewing today's result (v117)
     showScreen('screen-play');
     $('play-mode-pill').textContent = 'تحدي اليوم';
-    $('q-title').textContent = 'أكملت تحدي هاي الفترة';
+    $('q-title').textContent = 'أكملت تحدي اليوم';
     if ($('ladder')) $('ladder').innerHTML = '';
+    hideDailyControls();
+    ['feedback-note','hint-box','wrong-wrap'].forEach((id) => { const el = $(id); if (el) el.classList.add('hidden'); });
     $('daily-done-card').classList.remove('hidden');
     $('daily-done-score').textContent = done.score == null ? '—' : String(done.score);
+    const note = $('daily-done-note');
+    if (note) note.textContent = done.unknown
+      ? `محاولتك اليوم انحسبت (يمكن من جهاز ثاني) ونتيجتها مو محفوظة على هذا الجهاز. يتجدد التحدي بعد ${formatDailyRenewal(win.msUntilNext)} منتصف الليل بتوقيت بغداد.`
+      : `يتجدد التحدي بسؤال جديد كل يوم منتصف الليل بتوقيت بغداد — بعد ${formatDailyRenewal(win.msUntilNext)}.`;
     $('daily-chart-holder').innerHTML = done.score == null ? '' : buildDailyChart(done.score);
-    renderDailyLeaderboardCard(done.score == null ? { ...done, submittedLb: true, lbBoard: 'challenge' } : done);
-    toast('أكملت تحدي هاي الفترة — هذا ترتيبك، يتجدد التحدي بالفترة الجاية');
+    renderDailyLeaderboardCard(done);
+    toast(done.unknown ? 'أكملت تحدي اليوم — محاولتك انحسبت، يتجدد منتصف الليل' : 'أكملت تحدي اليوم — يتجدد منتصف الليل');
   }
   async function startServerRound(mode) {
+    if (state.finishFailed) { toast('أعد إنهاء الجولة أو اضغط «تجاهل النتيجة» أولاً'); $('modal-end').classList.remove('hidden'); return false; }
     if (state.startBusy) return false;
     state.startBusy = true;
     const gen = state.sessionGen;
@@ -1098,7 +1170,7 @@
         mode,
         lang: localStorage.getItem('sullam_lang') === 'en' ? 'en' : 'ar',
         category: state.category,
-        excludeIds: [...state.seen].slice(-50),
+        excludeIds: [...state.seen].slice(-20),
       });
       if (gen !== state.sessionGen) return false; // signed out / switched mid-start
       if (mode === 'speed') {
@@ -1107,6 +1179,19 @@
       }
       applyServerView(resp, mode);
       if (mode === 'solo') { state.seen.add(resp.question.id); saveSeen(); }
+      if (resp.needsFinish || resp.needsRecord) {
+        // Daily recovery (v108/v110): done in an earlier session but
+        // /finish or the recording/board submit never landed. Re-finish
+        // now (idempotent) so result, board entry and streak recover.
+        // Skip only when this device already recorded + submitted it.
+        const localDone = getDailyDone();
+        const recorded = isRoundRecorded(resp.roundId);
+        if (resp.needsRecord && localDone && localDone.submittedLb && (recorded || localDone.recorded === true)) { // dailyLock recorded flag covers other devices (v112)
+          showDailyAlreadyPlayed();
+        } else {
+          await finishServerRound(state.found.size >= state.question.items.length);
+        }
+      }
       return true;
     } catch (e) {
       if (gen !== state.sessionGen) return false;
@@ -1123,10 +1208,13 @@
   async function tryRevealFinished() {
     const roundId = state.finishedRoundId;
     if (!roundId || !state.question) return false;
+    if (state.revealDoneForRound === roundId || state.revealBusyForRound === roundId) return state.revealDoneForRound === roundId;
+    state.revealBusyForRound = roundId;
     try {
       const resp = await window.SullamVerifier.finish(roundId, true);
       if (resp.items && resp.items.length) {
         resp.items.forEach((it) => { const slot = state.question.items[it.rank - 1]; if (slot) { slot.name = it.name; slot.fact = it.fact || ''; } });
+        state.revealDoneForRound = roundId;
         renderLadder(true);
         const b = $('btn-end-reveal'); if (b) b.classList.add('hidden');
         toast('انكشفت الإجابات');
@@ -1134,10 +1222,12 @@
       }
       toast('الكشف بعد ما يخلص الكل أو يخلص الوقت');
     } catch (e) { toast(`تعذر كشف الإجابات (${(e && e.code) || 'network'}) — حاول مرة ثانية`); }
+    finally { if (state.revealBusyForRound === roundId) state.revealBusyForRound = ''; }
     return false;
   }
   function setFinishFailedUI(failed) {
     state.finishFailed = Boolean(failed);
+    if (failed) window.__sullamResultReview = true; // unrecorded result on screen: SW reload must not yank retry/discard (v117)
     const next = $('btn-end-next'); if (next) next.disabled = Boolean(failed);
     const retry = $('btn-end-retry'); if (retry) retry.classList.toggle('hidden', !failed);
     const discard = $('btn-end-discard'); if (discard) discard.classList.toggle('hidden', !failed);
@@ -1156,14 +1246,14 @@
         resp.items.forEach((it) => { const slot = state.question.items[it.rank - 1]; if (slot) { slot.name = it.name; slot.fact = it.fact || ''; } });
       }
       if (typeof resp.score === 'number') state.score = resp.score;
-      try { localStorage.setItem('sullam_result_token', resp.resultToken || ''); } catch (e) {}
+      state.resultToken = resp.resultToken || '';
+      try { localStorage.setItem('sullam_result_token', state.resultToken); } catch (e) {}
       state.finishedRoundId = roundId;
       state.verifierRoundId = '';
       // Mark recorded only once recordResult confirms (finishRound passes
       // recordRoundId); a failed RTDB write stays retryable via the
       // pending-record queue in multiplayer.js.
-      let alreadyRecorded = false;
-      try { alreadyRecorded = JSON.parse(localStorage.getItem('sullam_recorded_rounds') || '[]').includes(roundId); } catch (e) {}
+      const alreadyRecorded = isRoundRecorded(roundId);
       if (alreadyRecorded) opts = { ...opts, noRecord: true };
       const revealed = resp.revealed !== false && Boolean(resp.items && resp.items.length);
       const keepHidden = state.mode === 'room' && !revealed;
@@ -1174,6 +1264,7 @@
       finishRound(won, { ...opts, keepHidden, noReveal, recordRoundId: roundId });
     } catch (e) {
       if (gen !== state.sessionGen) return;
+      if (state.verifierRoundId && state.verifierRoundId !== roundId) return; // stale round error
       if (e && e.code === 'reveal_locked') toast('الكشف بعد ما يخلص الكل أو يخلص الوقت');
       else {
         // Keep roundId, block Next: retry or explicitly discard, so a
@@ -1207,11 +1298,11 @@
       const totalQuestions = Math.max(1, Number(resp.questions) || 1);
       state.found = new Set();
       state.speedRun = { usedIds: new Set(), questionsDone: totalQuestions - 1, correctItems: totalFound, level: 0 };
-      try { localStorage.setItem('sullam_result_token', resp.resultToken || ''); } catch (e) {}
+      state.resultToken = resp.resultToken || '';
+      try { localStorage.setItem('sullam_result_token', state.resultToken); } catch (e) {}
       state.finishedRoundId = roundId;
       state.verifierRoundId = '';
-      let alreadyRecorded = false;
-      try { alreadyRecorded = JSON.parse(localStorage.getItem('sullam_recorded_rounds') || '[]').includes(roundId); } catch (e) {}
+      const alreadyRecorded = isRoundRecorded(roundId);
       if (alreadyRecorded) { state.speedFinishBusy = false; return; }
       state.speedFinishFailed = false;
       state.speedFinishBusy = false;
@@ -1219,11 +1310,18 @@
     } catch (e) {
       state.speedFinishBusy = false;
       if (gen !== state.sessionGen) return;
+      // Server early-finish gate (v118): run not over yet (e.g. next
+      // question failed early) — wait out the clock, then finish.
+      if (e && e.code === 'round_not_expired') {
+        const waitMs = Math.max(500, state.speedEndAt - Date.now() + 300);
+        setTimeout(() => { if (gen === state.sessionGen && state.verifierRoundId === roundId) finishServerSpeed(0); }, waitMs);
+        return;
+      }
       // Fail CLOSED: never record the client-side score. Keep the round
       // and retry; the result only counts once the server confirms it.
       if (attempt < 3) {
         toast('تعذر حفظ نتيجة الدقيقة الذهبية — نعيد المحاولة...');
-        setTimeout(() => finishServerSpeed(attempt + 1), 2000 * (attempt + 1));
+        setTimeout(() => { if (gen === state.sessionGen && state.verifierRoundId === roundId) finishServerSpeed(attempt + 1); }, 2000 * (attempt + 1));
         return;
       }
       state.speedFinishFailed = true;
@@ -1232,34 +1330,50 @@
       finishSpeedRun({ serverDone: true, noRecord: true });
     }
   }
+  function setGuessLocked(locked) {
+    const inp = $('guess-input'); const btn = $('btn-guess');
+    if (inp) { inp.readOnly = Boolean(locked); inp.setAttribute('aria-disabled', locked ? 'true' : 'false'); }
+    if (btn) btn.disabled = Boolean(locked);
+  }
   async function serverNextSpeed(attempt = 0) {
     if (state.nextBusy && attempt === 0) return;
     state.nextBusy = true;
+    setGuessLocked(true); // no guess into the finished question while next loads
     const gen = state.sessionGen;
     const roundId = state.verifierRoundId;
     try {
-      const resp = await window.SullamVerifier.next(roundId);
+      const resp = await window.SullamVerifier.next(roundId, state.question && state.question.id);
       state.nextBusy = false;
-      if (gen !== state.sessionGen || state.verifierRoundId !== roundId) return;
+      if (gen !== state.sessionGen || state.verifierRoundId !== roundId) { setGuessLocked(false); return; }
       const keepScore = state.score;
       applyServerView(resp, 'speed', { keepScore: true, keepTimer: true });
       state.score = Number(resp.score == null ? keepScore : resp.score);
       $('score-val').textContent = String(state.score);
+      setGuessLocked(false);
+      const gi = $('guess-input'); if (gi && state.active) gi.focus();
       toast('السؤال التالي!');
     } catch (e) {
       state.nextBusy = false;
-      if (gen !== state.sessionGen || state.verifierRoundId !== roundId) return;
-      if (attempt < 3 && state.speedEndAt > Date.now()) {
-        toast('تعذر جلب السؤال التالي — نعيد المحاولة...');
-        setTimeout(() => serverNextSpeed(attempt + 1), 1200 * (attempt + 1));
+      if (gen !== state.sessionGen || state.verifierRoundId !== roundId) { setGuessLocked(false); return; }
+      if (e && e.code === 'question_not_done' && e.data && e.data.question) {
+        // Server view resync: we were out of step, adopt its question.
+        applyServerView(e.data, 'speed', { keepScore: true, keepTimer: true });
+        setGuessLocked(false);
         return;
       }
+      if (attempt < 3 && state.speedEndAt > Date.now()) {
+        toast('تعذر جلب السؤال التالي — نعيد المحاولة...');
+        setTimeout(() => { if (gen === state.sessionGen && state.verifierRoundId === roundId) serverNextSpeed(attempt + 1); }, 1200 * (attempt + 1));
+        return;
+      }
+      setGuessLocked(false);
       finishServerSpeed();
     }
   }
 
   function pickNextSolo() {
-    if (verifierOn()) { startServerRound('solo'); return; }
+    if (state.finishFailed) { toast('أعد إنهاء الجولة أو اضغط «تجاهل النتيجة» أولاً'); $('modal-end').classList.remove('hidden'); return false; }
+    if (verifierOn()) return startServerRound('solo');
     const pool = byLang(QUESTION_BANK.filter((q) => q.category === state.category));
     if (!pool.length) {
       toast('لا توجد أسئلة في هذا القسم حالياً');
@@ -1342,15 +1456,17 @@
         found: state.found.size,
         total: totalItems,
         slots,
+        resultToken: opts.recordRoundId ? state.resultToken : '',
       };
       try {
         localStorage.setItem('sullam_daily', JSON.stringify(dailyObj));
         localStorage.removeItem('sullam_daily_claim');
         if (window.SullamMultiplayer) window.SullamMultiplayer.saveDailyLock(dailyObj);
       } catch (e) {}
-      if (ret && !(opts.revealed && state.found.size === 0)) {
-        ret.onDailyComplete({ solvedCount: state.found.size, total: totalItems, perfect: won });
+      if (ret) { // daily zero-found still counts: attempt consumed, streak/board aligned with server
+        ret.onDailyComplete({ solvedCount: state.found.size, total: totalItems, perfect: won, dateKey: dailyObj.date });
       }
+      hideDailyControls();
       $('daily-done-card').classList.remove('hidden');
       $('daily-done-score').textContent = String(state.score);
       $('daily-chart-holder').innerHTML = buildDailyChart(state.score);
@@ -1366,7 +1482,7 @@
       renderDailyLeaderboardCard(dailyObj);
       // Auto-register on the challenge board (registered players only);
       // failure leaves the retry button in the card, never a false success.
-      if (!(opts.revealed && state.found.size === 0)) {
+      if (true) {
         submitChallengeScore(dailyObj).then((updated) => {
           if (updated) renderDailyLeaderboardCard(updated);
         });
@@ -1424,23 +1540,23 @@
     }
     $('end-score').textContent = String(state.score);
     $('end-found').textContent = `${state.found.size}/${state.question.items.length}`;
-    if (!opts.noRecord && !(opts.revealed && state.found.size === 0) && !(state.mode === 'room' && state.roomVisibility !== 'public')) recordAndMark(state.mode, state.score, state.found.size, opts.recordRoundId || '');
+    if (!opts.noRecord && !(opts.revealed && state.found.size === 0 && state.mode !== 'daily') && !(state.mode === 'room' && state.roomVisibility !== 'public')) recordAndMark(state.mode, state.score, state.found.size, opts.recordRoundId || '');
     const endRevealBtn = $('btn-end-reveal');
     if (endRevealBtn) endRevealBtn.classList.toggle('hidden', !(opts.keepHidden && state.finishedRoundId));
+    window.__sullamResultReview = true; // result review on the play screen is busy for SW update reload (v117)
     $('modal-end').classList.remove('hidden');
   }
 
   async function serverGuess(raw) {
     if (state.verifierBusy) { const i0 = $('guess-input'); if (i0 && !i0.value) i0.value = raw; return; }
     state.verifierBusy = true;
-    const inp = $('guess-input'); const btn = $('btn-guess');
-    if (inp) inp.disabled = true; if (btn) btn.disabled = true;
+    const btn = $('btn-guess');
+    if (btn) btn.disabled = true; // input stays enabled: disabling it closes the mobile keyboard
     try { await serverGuessInner(raw); }
     finally {
       state.verifierBusy = false;
-      const i2 = $('guess-input'); const b2 = $('btn-guess');
-      if (i2) { i2.disabled = false; if (state.active) i2.focus(); }
-      if (b2) b2.disabled = false;
+      const b2 = $('btn-guess');
+      if (b2 && !state.nextBusy) b2.disabled = false;
     }
   }
   async function serverGuessInner(raw) {
@@ -1450,7 +1566,13 @@
     try {
       resp = await window.SullamVerifier.guess(roundId, raw);
     } catch (err) {
-      if (err && ['round_expired', 'player_done', 'round_finished', 'guess_cap'].includes(err.code)) {
+      if (gen !== state.sessionGen || state.verifierRoundId !== roundId) return; // stale round error
+      if (err && err.code === 'player_done' && state.mode === 'speed') {
+        // Golden: player_done means THIS question is done (attempts out
+        // or all found — e.g. the exhausting guess response was lost),
+        // not the run. Advance while time remains (v114).
+        if (state.speedEndAt > Date.now()) serverNextSpeed(); else finishServerSpeed();
+      } else if (err && ['round_expired', 'player_done', 'round_finished', 'guess_cap'].includes(err.code)) {
         if (state.mode === 'speed') finishServerSpeed(); else finishServerRound(false);
       } else if (err && err.code === 'too_fast') {
         toast('على كيفك — انتظر لحظة');
@@ -1478,9 +1600,23 @@
       renderLadder(false);
       setFeedback(`صح! الدرجة #${resp.rank}: ${resp.name} (+${resp.scoreDelta})${(resp.comboBonus || resp.speedBonus) ? ` (كومبو +${resp.comboBonus || 0} · سرعة +${resp.speedBonus || 0})` : ''}`, 'ok');
     } else if (resp.result === 'already_found') {
+      // Resync: server has this answer found but our ladder may not
+      // (lost 'correct' response). Apply every foundItem, not just warn.
+      (resp.foundItems || [{ rank: resp.rank, name: resp.name, fact: resp.fact }]).forEach((fi) => {
+        if (!fi || !fi.rank) return;
+        const i2 = fi.rank - 1;
+        if (state.question.items[i2]) { state.question.items[i2].name = fi.name || state.question.items[i2].name; state.question.items[i2].fact = fi.fact || ''; }
+        state.found.add(i2);
+      });
+      $('q-progress-text').textContent = `${state.found.size} / ${state.question.items.length}`;
+      renderLadder(false); renderDots();
       syncRoomFromServer(resp.done);
       Sound.invalid();
       setFeedback('هذه الإجابة مكتشفة مسبقاً!', 'warn');
+      if (state.found.size >= state.question.items.length || resp.done) {
+        if (state.mode === 'speed') { if (state.speedEndAt > Date.now()) serverNextSpeed(); else finishServerSpeed(); }
+        else finishServerRound(state.found.size >= state.question.items.length);
+      }
       return;
     } else if (resp.result === 'unrecognized') {
       Sound.invalid();
@@ -1516,13 +1652,15 @@
   }
 
   async function serverHint() {
-    if (state.hintBusy || state.verifierBusy) return;
+    if (state.hintBusy || state.verifierBusy || state.nextBusy) return; // hint must not land on the question being replaced
     state.hintBusy = true; const hb = $('btn-hint'); if (hb) hb.disabled = true;
     const gen = state.sessionGen;
     const hintRoundId = state.verifierRoundId;
+    const hintQuestionId = state.question ? state.question.id : '';
     try {
-      const resp = await window.SullamVerifier.hint(hintRoundId);
+      const resp = await window.SullamVerifier.hint(hintRoundId, hintQuestionId);
       if (gen !== state.sessionGen || state.verifierRoundId !== hintRoundId) return;
+      if (!state.question || state.question.id !== hintQuestionId) return; // Golden advanced: stale hint, never paint on new question
       state.score = Number(resp.score == null ? state.score : resp.score);
       state.hintsUsed = Number(resp.hintsUsed == null ? state.hintsUsed + 1 : resp.hintsUsed);
       $('score-val').textContent = String(state.score);
@@ -1534,7 +1672,13 @@
       persistHint($('hint-box').textContent); updateHintLabel();
       syncRoomFromServer(resp.done);
     } catch (err) {
-      if (err && err.code === 'round_expired') { if (state.mode === 'speed') finishServerSpeed(); else finishServerRound(false); }
+      if (gen !== state.sessionGen || state.verifierRoundId !== hintRoundId) return; // stale round error
+      if (err && err.code === 'stale_question') return; // hint tapped on previous Golden question: not charged
+      if (err && err.code === 'player_done' && state.mode === 'speed') {
+        // Question already done server-side: advance the run (v114).
+        if (state.speedEndAt > Date.now()) serverNextSpeed(); else finishServerSpeed();
+      }
+      else if (err && err.code === 'round_expired') { if (state.mode === 'speed') finishServerSpeed(); else finishServerRound(false); }
       else if (err && err.code === 'hint_cap') toast(state.mode === 'room' ? 'بالأونلاين تلميح واحد بس بالجولة' : 'خلصت التلميحات بهذه الجولة');
       else if (err && err.code === 'hint_needs_50') toast('تحتاج 50 نقطة حتى تستخدم التلميح');
       else toast('تعذر التلميح — تأكد من الإنترنت');
@@ -1543,7 +1687,7 @@
 
   on('guess-form', 'submit', (e) => {
     e.preventDefault();
-    if (!state.active) return;
+    if (!state.active || state.nextBusy) return;
     if (state.mode === 'speed' && state.speedEndAt && Date.now() >= state.speedEndAt) { finishSpeedRun(); return; }
     if (state.mode === 'room' && state.roomEndsAt && Date.now() >= state.roomEndsAt) { if (state.verifierRoundId) finishServerRound(false); else finishRound(false); return; }
     const inp = $('guess-input');
@@ -1641,12 +1785,18 @@
     persistHint($('hint-box').textContent); updateHintLabel();
   });
 
-  on('btn-new-q', 'click', () => {
-    
-    if (state.mode === 'solo') pickNextSolo();
-    else if (state.mode === 'room') {
+  on('btn-new-q', 'click', async (ev) => {
+    if (state.mode === 'room') {
       if (window.SullamMultiplayer) window.SullamMultiplayer.rematch();
+      return;
     }
+    if (state.mode !== 'solo' || state.newQBusy) return;
+    if (state.startBusy || state.verifierBusy || state.finishBusy || state.hintBusy || state.nextBusy) { toast('انتظر لحظة — جارٍ إرسال إجابتك'); return; }
+    const hasProgress = state.active && (state.found.size > 0 || state.score > 0 || state.attempts < 5 || state.hintsUsed > 0);
+    if (hasProgress && !(await window.SullamDialog.confirm('تترك هاي الجولة وتروح لسؤال غيره؟ تقدمك بيها راح يضيع.', { title: 'سؤال غيره', confirmText: 'سؤال غيره', danger: true }))) return;
+    state.newQBusy = true;
+    const btn = ev.currentTarget; btn.disabled = true;
+    try { await pickNextSolo(); } finally { state.newQBusy = false; btn.disabled = false; }
   });
 
   on('btn-reveal', 'click', async () => {
@@ -1668,8 +1818,10 @@
     showScreen('screen-home');
   });
   on('btn-end-home', 'click', async () => {
+    // End-modal Home is a lobby exit too (v121): confirm leaving a
+    // populated room before hiding the modal / leaving.
+    if (state.mode === 'room' && !(await leaveRoomIfNeeded())) return;
     $('modal-end').classList.add('hidden');
-    if (state.mode === 'room' && state.roomCode && window.SullamMultiplayer) await window.SullamMultiplayer.leaveRoom();
     clearInterval(state.roomTimer); state.active = false; showScreen('screen-home');
   });
 
@@ -1780,7 +1932,8 @@
   on('tab-join', 'click', () => switchFriendsTab('join'));
   on('btn-regen-code', 'click', async () => {
     if (!window.SullamMultiplayer) return;
-    if (state.roomCode && !(await window.SullamDialog.confirm('كود جديد يعني غرفة جديدة، والكود القديم يبطل. متأكد؟', { title: 'كود جديد', confirmText: 'كود جديد' }))) return;
+    const others = Object.values(state.roomPlayers || {}).filter((pl) => pl && pl.online !== false).length - 1;
+    if (state.roomCode && !(await window.SullamDialog.confirm(others > 0 ? `كود جديد يعني غرفة جديدة، و${others} لاعب بالغرفة الحالية راح ينطردون والكود القديم يبطل. متأكد؟` : 'كود جديد يعني غرفة جديدة، والكود القديم يبطل. متأكد؟', { title: 'كود جديد', confirmText: 'كود جديد', danger: others > 0 }))) return;
     window.SullamMultiplayer.createRoom(undefined, { createFirst: true });
   });
   function roomReady() {
@@ -1945,8 +2098,9 @@
     box.classList.toggle('hidden', !msg);
   }
 
+  let suggestHistoryPushed = false; // overlay entry owned by suggest modal (v116)
   function openSuggestModal(preferredCat) {
-    if (!$('modal-suggest')) return;
+    if (!$('modal-suggest') || !$('modal-suggest').classList.contains('hidden')) return;
     
     populateSuggestCategories(preferredCat);
     showSuggestError('');
@@ -1959,12 +2113,25 @@
     $('sugg-title-count').textContent = `${titleEl.value.length}/160`;
     updateQuickPreview();
     $('modal-suggest').classList.remove('hidden');
+    if (!suggestHistoryPushed) {
+      try { history.pushState({ sullamScreen: currentScreen, sullamOverlay: 'modal-suggest' }, '', location.pathname + location.search); suggestHistoryPushed = true; } catch (e) {}
+    }
     setTimeout(() => { titleEl.focus(); }, 60);
   }
 
-  function closeSuggestModal() {
+  // Button/Esc/backdrop close pops our pushed entry (suppressed, like
+  // dialog.js) so the next Back is not a dead press on the same screen;
+  // Back-close (viaPop) already consumed it (v116).
+  function closeSuggestModal(viaPop) {
     const m = $('modal-suggest');
     if (m) m.classList.add('hidden');
+    if (suggestHistoryPushed && !viaPop) {
+      suggestHistoryPushed = false;
+      window.__sullamSuggestSuppressPop = 1;
+      try { history.back(); } catch (e) { window.__sullamSuggestSuppressPop = 0; }
+    } else if (viaPop) {
+      suggestHistoryPushed = false;
+    }
   }
 
   function resetSuggestForm() {
@@ -2022,7 +2189,7 @@
       top10Html += `
         <div class="flex items-center gap-2">
           <span class="w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center font-hand font-bold text-sm shrink-0">${i + 1}</span>
-          <input id="sugg-item-${i}" type="text" maxlength="80" placeholder="الإجابة #${i + 1}" class="sugg-input text-xs py-1.5" />
+          <input id="sugg-item-${i}" type="text" maxlength="80" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="الإجابة #${i + 1}" class="sugg-input text-xs py-1.5" />
         </div>
       `;
     }
@@ -2054,7 +2221,7 @@
               </div>
               <div>
                 <label class="block text-xs font-bold mb-1" for="sugg-author">اسمك أو حسابك (اختياري)</label>
-                <input id="sugg-author" type="text" maxlength="60" placeholder="مثال: @username أو محمد" class="sugg-input text-xs sm:text-sm" />
+                <input id="sugg-author" type="text" maxlength="60" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="مثال: @username أو محمد" class="sugg-input text-xs sm:text-sm" />
               </div>
             </div>
 
@@ -2063,7 +2230,7 @@
                 <label class="text-xs font-bold" for="sugg-title">عنوان السؤال *</label>
                 <span id="sugg-title-count" class="text-[11px] text-[var(--ink-muted)] font-mono">0/160</span>
               </div>
-              <input id="sugg-title" type="text" maxlength="160" required placeholder="مثال: أكثر 10 أكلات شعبية عراقية" class="sugg-input font-semibold" />
+              <input id="sugg-title" type="text" maxlength="160" required autocomplete="off" autocorrect="off" spellcheck="false" placeholder="مثال: أكثر 10 أكلات شعبية عراقية" class="sugg-input font-semibold" />
             </div>
 
             <!-- Dual mode toggle -->
@@ -2076,7 +2243,7 @@
 
               <!-- Mode A: Quick free-text -->
               <div id="sugg-pane-quick" class="space-y-2">
-                <textarea id="sugg-answers-text" rows="4" maxlength="1000" placeholder="تگدر تكتب الإجابات هنا (كل إجابة بسطر) أو تتركه فارغ وتكتفي بفكرة السؤال..." class="sugg-input text-xs leading-relaxed"></textarea>
+                <textarea id="sugg-answers-text" rows="4" maxlength="1000" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="تگدر تكتب الإجابات هنا (كل إجابة بسطر) أو تتركه فارغ وتكتفي بفكرة السؤال..." class="sugg-input text-xs leading-relaxed"></textarea>
                 <div id="sugg-quick-preview" class="flex flex-wrap gap-1.5 min-h-[24px] p-2 rounded-lg bg-[var(--bg-soft)]/70 border border-dashed border-[var(--border)]/35"></div>
               </div>
 
@@ -2089,7 +2256,7 @@
 
             <div>
               <label class="block text-xs font-bold mb-1" for="sugg-note">ملاحظة أو مصدر الترتيب (اختياري)</label>
-              <textarea id="sugg-note" rows="2" maxlength="400" placeholder="مثال: حسب تصنيف الفيفا، أو ملاحظة لتلميح معيّن" class="sugg-input text-xs"></textarea>
+              <textarea id="sugg-note" rows="2" maxlength="400" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="مثال: حسب تصنيف الفيفا، أو ملاحظة لتلميح معيّن" class="sugg-input text-xs"></textarea>
             </div>
 
             <div id="sugg-error" class="hidden text-xs font-bold px-3 py-2 rounded-lg border-2 border-dashed border-[var(--accent)] text-[var(--accent)] bg-[var(--accent)]/10"></div>
@@ -2161,9 +2328,12 @@
     }
 
     // 7. Wire modal events
-    on('btn-close-sugg', 'click', closeSuggestModal);
-    on('btn-sugg-cancel', 'click', closeSuggestModal);
-    on('btn-sugg-done', 'click', closeSuggestModal);
+    // Wrap: passing closeSuggestModal directly hands it the click event
+    // as `viaPop` (truthy), so button-close never popped our history
+    // entry and the next Back was a dead press (v117).
+    on('btn-close-sugg', 'click', () => closeSuggestModal());
+    on('btn-sugg-cancel', 'click', () => closeSuggestModal());
+    on('btn-sugg-done', 'click', () => closeSuggestModal());
     modal.addEventListener('click', (e) => {
       if (e.target === modal) closeSuggestModal();
     });
@@ -2249,8 +2419,18 @@
       if (rawAnswers) items = parseAnswersText(rawAnswers);
     }
 
+    // Suggestions require a signed-in account since v107 (guest counts):
+    // rules bind authorUid to the auth uid, closing unauthenticated flood.
+    const suggUid = window.SullamMultiplayer && window.SullamMultiplayer.getUid ? window.SullamMultiplayer.getUid() : '';
+    const suggToken = window.SullamMultiplayer && window.SullamMultiplayer.getIdToken
+      ? await window.SullamMultiplayer.getIdToken().catch(() => '') : '';
+    if (!suggUid || !suggToken) {
+      showSuggestError('سجل دخولك أول حتى ترسل اقتراح.');
+      return;
+    }
     const id = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
     const payload = {
+      authorUid: suggUid,
       id,
       category,
       title,
@@ -2271,7 +2451,7 @@
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), 10000) : null;
     try {
-      const res = await fetch(`${dbUrl}/suggestions/${encodeURIComponent(id)}.json`, {
+      const res = await fetch(`${dbUrl}/suggestions/${encodeURIComponent(id)}.json?auth=${encodeURIComponent(suggToken)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -2357,6 +2537,7 @@
     state.dailyClaimId = claimId;
     if (done) {
       state.active = false;
+      hideDailyControls(); // loadQuestion re-showed guess/hint/reveal
       if (verifierOn()) {
         // Titles-only bank: names are not on this device. Show the locked
         // score/slots honestly instead of a blank revealed ladder.
@@ -2373,6 +2554,7 @@
       } else {
         renderLadder(true);
       }
+      window.__sullamResultReview = true; // reviewing today's result (v117)
       $('daily-done-card').classList.remove('hidden');
       $('daily-done-score').textContent = String(done.score);
       $('daily-chart-holder').innerHTML = buildDailyChart(done.score);
@@ -2429,10 +2611,25 @@
   });
 
   async function leaveRoomIfNeeded() {
-    if (state.mode === 'room' && state.roomCode) {
+    const mp = window.SullamMultiplayer;
+    const mpCode = mp && mp.getRoomCode ? mp.getRoomCode() : null;
+    const searching = Boolean(mp && mp.isSearching && mp.isSearching());
+    // An in-flight search counts even before any room exists (v114):
+    // otherwise home/back during the initial search left it running and
+    // it yanked the player into a lobby after they had already left.
+    if (state.roomCode || mpCode || searching) {
       if (state.active && !(await window.SullamDialog.confirm('تغادر الغرفة وتنهي جولتك؟', { title: 'مغادرة الغرفة', confirmText: 'مغادرة', danger: true }))) return false;
+      // Home/back/popstate from a populated lobby confirm too (v121),
+      // any role — previously only an active round or a search asked,
+      // so a guest/host waiting with friends left silently.
+      if (!state.active && mp && mp.roomOthersOnline && mp.roomOthersOnline() > 0
+        && !(await mp.confirmLeavePopulatedLobby())) return false;
+      // Back/home while waiting for opponents abandons the search —
+      // confirm instead of silently dropping out of the queue (v113).
+      if (!state.active && searching && !(mp && mp.roomOthersOnline && mp.roomOthersOnline() > 0)
+        && !(await window.SullamDialog.confirm('تترك البحث عن خصوم وتطلع من غرفة الانتظار؟', { title: 'ترك البحث', confirmText: 'اترك البحث', danger: true }))) return false;
       clearInterval(state.roomTimer); state.active = false;
-      if (window.SullamMultiplayer) await window.SullamMultiplayer.leaveRoom();
+      if (mp) await mp.leaveRoom(); // also cancels the in-flight search
     }
     return true;
   }
@@ -2449,7 +2646,9 @@
         ? 'تترك الدقيقة الذهبية؟ نتيجتك الحالية ما راح تنحفظ.'
         : 'تترك هاي الجولة؟ تقدمك بيها راح يضيع.';
     if (!(await window.SullamDialog.confirm(msg, { title: 'ترك الجولة', confirmText: 'اتركها', danger: true }))) return false;
-    state.active = false; stopSpeedTimer(); clearInterval(state.roomTimer);
+    state.sessionGen += 1; // in-flight guess/finish/next must not resurrect abandoned round
+    state.active = false; state.verifierRoundId = ''; window.__sullamResultReview = false; // abandoned (incl. Daily): Forward must not resurrect it (v112)
+    stopSpeedTimer(); clearInterval(state.roomTimer);
     window.__sullamInGame = false;
     return true;
   }
@@ -2457,20 +2656,36 @@
   // and confirm before abandoning a live round.
   try { history.replaceState({ sullamScreen: currentScreen }, '', location.pathname + location.search); } catch (e) {}
   window.addEventListener('popstate', async (e) => {
-    const openOverlay = ['modal-end','modal-rules','modal-leaderboard','profile-drawer','modal-avatar-unlock']
+    if ((e && e.__sullamDialogHandled)
+      || (window.SullamDialog && window.SullamDialog.isOpen && window.SullamDialog.isOpen())
+      || window.__sullamDialogSuppressPop) return; // dialog cancels itself on Back
+    if (window.__sullamSuggestSuppressPop) { window.__sullamSuggestSuppressPop = 0; return; } // synthetic pop from suggest button-close (v116)
+    const openOverlay = ['modal-end','modal-rules','modal-leaderboard','profile-drawer','modal-avatar-unlock','modal-suggest']
       .map((id) => $(id)).find((el) => el && !el.classList.contains('hidden'));
     if (openOverlay) {
-      openOverlay.classList.add('hidden');
+      if (openOverlay.id === 'modal-suggest') { closeSuggestModal(true); return; } // entry already popped; don't push a replacement (v116)
+      if (openOverlay.id === 'profile-drawer' && window.SullamMultiplayer && window.SullamMultiplayer.closeProfile) {
+        window.SullamMultiplayer.closeProfile(); // hides + unlocks scroll + drops unsaved avatar pick (v118)
+      } else {
+        openOverlay.classList.add('hidden');
+      }
+      // Explicit scroll-lock sync (v118): don't rely on the
+      // MutationObserver alone — Back-closing the profile left the
+      // body locked. Keep the lock only if another overlay is open.
+      const stillOpen = ['modal-end','modal-rules','modal-leaderboard','profile-drawer','modal-avatar-unlock','modal-suggest']
+        .some((id) => { const el = $(id); return el && !el.classList.contains('hidden'); });
+      document.body.classList.toggle('overlay-open', stillOpen);
       try { history.pushState({ sullamScreen: currentScreen }, '', location.pathname + location.search); } catch (err) {}
       return;
     }
-    const target = (e.state && e.state.sullamScreen) || 'screen-home';
+    let target = (e.state && e.state.sullamScreen) || 'screen-home';
+    if (target === 'screen-play' && !state.active) target = 'screen-home'; // Forward must not resurrect a dead/abandoned round (v112: verifierRoundId alone is not live)
     if (target === currentScreen) return;
     if (currentScreen === 'screen-play' && !(await confirmAbandon())) {
       try { history.pushState({ sullamScreen: currentScreen }, '', location.pathname + location.search); } catch (err) {}
       return;
     }
-    if (currentScreen === 'screen-friends' && state.roomCode && !(await leaveRoomIfNeeded())) {
+    if (currentScreen === 'screen-friends' && (state.roomCode || (window.SullamMultiplayer && ((window.SullamMultiplayer.getRoomCode && window.SullamMultiplayer.getRoomCode()) || (window.SullamMultiplayer.isSearching && window.SullamMultiplayer.isSearching())))) && !(await leaveRoomIfNeeded())) {
       try { history.pushState({ sullamScreen: currentScreen }, '', location.pathname + location.search); } catch (err) {}
       return;
     }
@@ -2480,6 +2695,9 @@
   on('btn-play-back', 'click', async () => {
     if (!(await confirmAbandon())) return;
     if (state.mode === 'solo') { renderCategoryGrid(); showScreen('screen-categories'); return; }
+    // Finished room round: Back is still a lobby exit (v121) — confirm
+    // + actually leave instead of showing home while still in the room.
+    if (state.mode === 'room' && !(await leaveRoomIfNeeded())) return;
     showScreen('screen-home');
   });
 
@@ -2488,11 +2706,26 @@
   on('btn-play-rules', 'click', () => { Sound.open(); $('modal-rules').classList.remove('hidden'); });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { Sound.close(); $(b.dataset.close).classList.add('hidden'); }));
 
+  // Login-gate labels (v114): one sync from the CURRENT session
+  // language + mute state, called on every sound/music toggle and from
+  // i18n apply() — header changes used to leave the gate labels stale
+  // for the next sign-out. Session lang (getLang), not stored pref:
+  // a room-language session must label the gate in that language.
+  function syncGateControls() {
+    const en = window.SullamI18n && window.SullamI18n.getLang
+      ? window.SullamI18n.getLang() === 'en'
+      : localStorage.getItem('sullam_lang') === 'en';
+    const langBtn = $('gate-btn-lang');
+    if (langBtn) langBtn.textContent = en ? 'عربي' : 'EN';
+    const muteBtn = $('gate-btn-mute');
+    if (muteBtn) { const off = Sound.isMuted() && Sound.isMusicMuted(); muteBtn.textContent = en ? (off ? 'Sound: off' : 'Sound: on') : (off ? 'الصوت: مكتوم' : 'الصوت: شغال'); }
+  }
   function syncSoundIcons() {
     $('icon-sound-on').classList.toggle('hidden', Sound.isMuted());
     $('icon-sound-off').classList.toggle('hidden', !Sound.isMuted());
     $('icon-music-on').classList.toggle('hidden', Sound.isMusicMuted());
     $('icon-music-off').classList.toggle('hidden', !Sound.isMusicMuted());
+    syncGateControls();
   }
   syncSoundIcons();
   on('btn-sound', 'click', () => { Sound.toggle(); syncSoundIcons(); if (!Sound.isMuted()) Sound.click(); });
@@ -2526,19 +2759,14 @@
     if ($('fb-dot')) $('fb-dot').className = 'w-2 h-2 rounded-full bg-[var(--sage)]';
   }
   // Login-gate controls: language + mute reachable before sign-in.
-  const syncGateControls = () => {
-    const langBtn = $('gate-btn-lang');
-    if (langBtn) langBtn.textContent = (window.SullamI18n && window.SullamI18n.getLang() === 'en') || localStorage.getItem('sullam_lang') === 'en' ? 'عربي' : 'EN';
-    const muteBtn = $('gate-btn-mute');
-    if (muteBtn) muteBtn.textContent = Sound.isMuted() ? 'الصوت: مكتوم' : 'الصوت: شغال';
-  };
   on('gate-btn-lang', 'click', () => {
-    const next = localStorage.getItem('sullam_lang') === 'en' ? 'ar' : 'en';
+    const cur = window.SullamI18n && window.SullamI18n.getLang ? window.SullamI18n.getLang() : localStorage.getItem('sullam_lang');
+    const next = cur === 'en' ? 'ar' : 'en';
     if (window.SullamI18n) window.SullamI18n.setLang(next);
     else try { localStorage.setItem('sullam_lang', next); } catch (e) {}
     syncGateControls();
   });
-  on('gate-btn-mute', 'click', () => { Sound.toggle(); syncSoundIcons(); syncGateControls(); });
+  on('gate-btn-mute', 'click', () => { const off = Sound.isMuted() && Sound.isMusicMuted(); if (Sound.isMuted() === off) Sound.toggle(); if (Sound.isMusicMuted() === off) Sound.toggleMusic(); syncSoundIcons(); syncGateControls(); });
   syncGateControls();
   // Keyboard: visualViewport offset keeps guess bar + toast above keyboard.
   if (window.visualViewport) {
@@ -2546,6 +2774,7 @@
       const vv = window.visualViewport;
       const offset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
       document.documentElement.style.setProperty('--kb-offset', offset + 'px');
+      document.body.classList.toggle('kb-open', offset > 80);
     };
     window.visualViewport.addEventListener('resize', syncKb);
     window.visualViewport.addEventListener('scroll', syncKb);
@@ -2558,7 +2787,7 @@
 
   // Overlay scroll-lock: any visible modal/drawer locks body scroll.
   const syncOverlayLock = () => {
-    const open = ['modal-end','modal-rules','modal-leaderboard','profile-drawer','modal-avatar-unlock']
+    const open = ['modal-end','modal-rules','modal-leaderboard','profile-drawer','modal-avatar-unlock','modal-suggest']
       .some((id) => { const el = $(id); return el && !el.classList.contains('hidden'); });
     document.body.classList.toggle('overlay-open', open);
   };
@@ -2567,6 +2796,16 @@
   // Hooks for js/multiplayer.js (real rooms, no ghost players)
   window.SullamGame = {
     toast,
+    syncGateControls,
+    // Language toggle re-renders category counts (v119); guarded by the
+    // language the grid was last rendered in so i18n apply() sweeps
+    // don't re-render (and re-trigger the observer) every time.
+    rerenderCategoryGridIfLangChanged() {
+      const grid = $('category-grid');
+      const lang = (window.SullamI18n && window.SullamI18n.getLang)
+        ? window.SullamI18n.getLang() : (localStorage.getItem('sullam_lang') || 'ar');
+      if (grid && grid.children.length && categoryGridLang !== lang) renderCategoryGrid();
+    },
     updateDailyCard,
     setPlayerName(name) {
       state.playerName = name;
@@ -2598,7 +2837,7 @@
       state.finishBusy = false; state.startBusy = false; state.hintBusy = false; state.finishFailed = false; state.serverClockOffset = 0;
       const nb = $('btn-end-next'); if (nb) nb.disabled = false;
       state.dailyWindowId = ''; state.dailyDate = ''; state.dailyQuestionId = ''; state.dailyClaimId = '';
-      ['modal-end','modal-rules','modal-leaderboard','profile-drawer','modal-avatar-unlock']
+      ['modal-end','modal-rules','modal-leaderboard','profile-drawer','modal-avatar-unlock','modal-suggest']
         .forEach((id) => { const el = $(id); if (el) el.classList.add('hidden'); });
       document.body.classList.remove('overlay-open');
       updateHomeSpeedBadge();

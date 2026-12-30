@@ -5,7 +5,11 @@
 (function (global) {
   'use strict';
 
-  const STORAGE_KEY = 'sullam_retention_v1';
+  const BASE_KEY = 'sullam_retention_v1';
+  // Per-uid once auth known (v102): accounts must not share streak/XP.
+  // Start on a signed-out bucket so the legacy shared bucket is never
+  // painted (or written) before the first auth event (v116).
+  let storageKey = `${BASE_KEY}:none`;
 
   const RANKS = [
     { min: 0,    max: 500,      name: 'مبتدئ السلم',  icon: '🌱' },
@@ -13,6 +17,11 @@
     { min: 1500, max: 3500,     name: 'صائد العشرة',  icon: '🎯' },
     { min: 3500, max: Infinity, name: 'أسطورة السلم', icon: '👑' }
   ];
+
+  const clampInt = (v, min, max) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.floor(n))) : min;
+  };
 
   let state = loadState();
   let comboCount = 0;
@@ -52,14 +61,9 @@
     };
   }
 
-  const clampInt = (v, min, max) => {
-    const n = Number(v);
-    return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.floor(n))) : min;
-  };
-
   function loadState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(storageKey);
       if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return defaultState();
@@ -80,7 +84,7 @@
 
   function saveState() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(storageKey, JSON.stringify(state));
     } catch (e) {}
   }
 
@@ -191,10 +195,12 @@
     comboCount = 0;
   }
 
-  function onDailyComplete({ solvedCount = 0, total = 10, perfect = false }) {
+  function onDailyComplete({ solvedCount = 0, total = 10, perfect = false, dateKey = '' }) {
     total = clampInt(total, 1, 100);
     solvedCount = clampInt(solvedCount, 0, total);
-    const today = getTodayKey();
+    // Credit the Daily window's own Baghdad date, not finish time:
+    // finishing after midnight must not steal tomorrow's streak day.
+    const today = /^\d{4}-\d{2}-\d{2}$/.test(dateKey) ? dateKey : getTodayKey();
     if (state.lastDailyDate !== today) {
       if (!state.lastDailyDate) {
         state.streak = 1;
@@ -236,7 +242,7 @@
   function getTimeUntilNextBaghdadMidnight() {
     const p = getBaghdadDateParts();
     const secsPassed = p.hours * 3600 + p.minutes * 60 + p.seconds;
-    const slotSecs = 8 * 3600; const secsLeft = Math.max(0, slotSecs - (secsPassed % slotSecs));
+    const secsLeft = Math.max(0, 24 * 3600 - secsPassed); // Daily renews at Baghdad midnight (24h)
     const h = String(Math.floor(secsLeft / 3600)).padStart(2, '0');
     const m = String(Math.floor((secsLeft % 3600) / 60)).padStart(2, '0');
     const s = String(secsLeft % 60).padStart(2, '0');
@@ -314,13 +320,32 @@
   function reset() {
     state = defaultState();
     comboCount = 0;
-    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    try { localStorage.removeItem(storageKey); localStorage.removeItem(BASE_KEY); } catch (e) {}
     renderStatusBar();
+  }
+  // Switch to this account's own retention bucket; legacy shared bucket
+  // is adopted once by the first signed-in uid, then ALWAYS deleted
+  // (v116) — previously it survived when the uid already had a bucket,
+  // so sign-out painted the legacy streak and the next new account
+  // could adopt another player's XP/streak.
+  function setUser(uid) {
+    const key = uid ? `${BASE_KEY}:${uid}` : `${BASE_KEY}:none`;
+    try {
+      const legacy = localStorage.getItem(BASE_KEY);
+      if (legacy) {
+        if (uid && !localStorage.getItem(key)) localStorage.setItem(key, legacy);
+        localStorage.removeItem(BASE_KEY);
+      }
+    } catch (e) {}
+    if (key === storageKey) return;
+    storageKey = key;
+    state = loadState(); comboCount = 0; renderStatusBar();
   }
 
   global.SullamRetention = {
     renderStatusBar,
     reset,
+    setUser,
     onCorrectAnswer,
     onWrongAnswer,
     onDailyComplete,

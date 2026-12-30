@@ -6,6 +6,10 @@
       const API_KEY = fb.apiKey || '';
       const DB_URL = String(fb.databaseURL || '').replace(/\/+$/, '');
       const SESSION_KEY = 'sullam_admin_session';
+      const IDLE_MS = 30 * 60 * 1000; // admin idle expiry (v119)
+      let idleTimer = null;
+      let lastActivityAt = 0;
+      let lastIdlePersistAt = 0; // throttle sessionStorage writes separately (v120)
       async function fetchTimeout(url, opts = {}, ms = 15000) {
         const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const t = ctl ? setTimeout(() => ctl.abort(), ms) : null;
@@ -46,6 +50,8 @@
         const hold = Math.max(3200, Math.min(7000, String(msg).length * 70));
         el._t = setTimeout(() => { el.style.opacity = '0'; el.style.visibility = 'hidden'; }, hold);
       }
+      const lockBtn = (btn) => { if (!btn || btn.disabled) return false; btn.disabled = true; return true; };
+      const unlockBtn = (btn) => { if (btn) btn.disabled = false; };
 
       function getBaghdadDate() {
         const b = new Date(Date.now() + 3 * 3600 * 1000);
@@ -193,6 +199,54 @@
         } catch (e) {}
       }
 
+      // Idle expiry (v119): a dashboard left open on a shared device
+      // must not stay signed in forever. Activity = pointer/key/touch;
+      // token refresh alone does not count. Expiry wipes state exactly
+      // like logout.
+      function armIdleTimer() {
+        if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+        if (!state.session) return;
+        const wait = Math.max(0, IDLE_MS - (Date.now() - lastActivityAt));
+        idleTimer = setTimeout(expireIdleSession, wait);
+      }
+      function expireIdleSession() {
+        if (!state.session) return;
+        if (Date.now() - lastActivityAt < IDLE_MS) { armIdleTimer(); return; }
+        if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+        lastActivityAt = 0; lastIdlePersistAt = 0;
+        sessionGen += 1;
+        saveSession(null);
+        clearAdminState();
+        showLogin();
+        toast('انتهت الجلسة بسبب عدم النشاط — سجّل الدخول مجدداً');
+      }
+      function noteAdminActivity() {
+        if (!state.session) return;
+        const now = Date.now();
+        // Elapsed check BEFORE resetting (v120): setTimeout is throttled
+        // in background tabs and paused in sleep, so the first click
+        // after >30min idle used to revive the session by refreshing
+        // lastActivityAt before expireIdleSession ever ran.
+        if (lastActivityAt && now - lastActivityAt >= IDLE_MS) { expireIdleSession(); return; }
+        // Persist throttle keyed on last PERSIST, not last activity
+        // (v120): activity more often than 60s never persisted, so a
+        // reload discarded an actively-used session as idle-expired.
+        const persist = now - lastIdlePersistAt > 60000;
+        lastActivityAt = now;
+        armIdleTimer();
+        if (persist) {
+          lastIdlePersistAt = now;
+          state.session.lastActivityAt = now;
+          try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(state.session)); } catch (e) {}
+        }
+      }
+      ['pointerdown', 'keydown', 'touchstart'].forEach((ev) =>
+        document.addEventListener(ev, noteAdminActivity, { passive: true }));
+      // Returning to a backgrounded/slept tab re-checks elapsed idle
+      // immediately instead of waiting for a throttled timer (v120).
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) expireIdleSession(); });
+      window.addEventListener('focus', expireIdleSession);
+
       function mapAuthError(code) {
         const c = String(code || '').split(' ')[0];
         const map = {
@@ -223,26 +277,37 @@
           expiresAt: Date.now() + (Number(data.expiresIn) || 3600) * 1000,
           email: data.email,
           uid: data.localId,
+          lastActivityAt: Date.now(),
         };
+        sessionGen += 1;
         saveSession(sess);
         return sess;
       }
 
       let refreshPromise = null;
+      let sessionGen = 0; // bumped on login/logout: stale async work must not repaint after logout
+      const genOk = (g) => g === sessionGen && Boolean(state.session);
       async function getValidToken(force = false) {
         if (!state.session) throw new Error('NOT_SIGNED_IN');
         if (!force && state.session.expiresAt - Date.now() > 120000 && state.session.idToken) return state.session.idToken;
         if (refreshPromise) return refreshPromise;
+        const gen = sessionGen; const sess0 = state.session;
         refreshPromise = (async () => {
-          const body = 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(state.session.refreshToken);
+          const body = 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(sess0.refreshToken);
           const res = await fetchTimeout(`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(API_KEY)}`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
           const data = await safeJson(res);
           if (!res.ok || !data.id_token) {
             const code = String((data && data.error && (data.error.message || data.error)) || '');
-            if (/TOKEN_EXPIRED|USER_DISABLED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN|INVALID_GRANT/i.test(code)) { saveSession(null); showLogin(); throw new Error('انتهت الجلسة — سجّل الدخول مجدداً'); }
+            if (/TOKEN_EXPIRED|USER_DISABLED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN|INVALID_GRANT/i.test(code)) {
+              if (gen === sessionGen && state.session === sess0) { sessionGen += 1; saveSession(null); clearAdminState(); showLogin(); }
+              throw new Error('انتهت الجلسة — سجّل الدخول مجدداً');
+            }
             throw new Error('تعذر تحديث الجلسة مؤقتاً — تحقق من النت وحاول مجدداً');
           }
-          saveSession({ ...state.session, idToken: data.id_token, refreshToken: data.refresh_token || state.session.refreshToken, expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000, uid: data.user_id || state.session.uid });
+          // Logout (or re-login) during refresh must not resurrect the
+          // old session from the late token response (v104).
+          if (gen !== sessionGen || state.session !== sess0) throw new Error('NOT_SIGNED_IN');
+          saveSession({ ...sess0, idToken: data.id_token, refreshToken: data.refresh_token || sess0.refreshToken, expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000, uid: data.user_id || sess0.uid });
           return state.session.idToken;
         })().finally(() => { refreshPromise = null; });
         return refreshPromise;
@@ -251,8 +316,12 @@
       /* -------------------------------------------------------------------
          FIREBASE RTDB (REST API)
          ------------------------------------------------------------------- */
-      async function dbRequest(path, method = 'GET', body = undefined, retried = false) {
+      async function dbRequest(path, method = 'GET', body = undefined, retried = false, gen0 = sessionGen) {
+        // An action started under a previous login must not write (or
+        // retry) under the next session after logout/re-login.
+        if (gen0 !== sessionGen || !state.session) throw new Error('NOT_SIGNED_IN');
         const token = await getValidToken(retried);
+        if (gen0 !== sessionGen || !state.session) throw new Error('NOT_SIGNED_IN');
         const opts = { method, headers: {} };
         if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
         // RTDB REST ID-token auth is ?auth= (Bearer is for OAuth2 tokens).
@@ -260,7 +329,7 @@
         const text = await res.text(); let data = null;
         try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
         if (!res.ok) {
-          if ((res.status === 401 || res.status === 403) && !retried) return dbRequest(path, method, body, true);
+          if ((res.status === 401 || res.status === 403) && !retried) return dbRequest(path, method, body, true, gen0);
           if (res.status === 401 || res.status === 403) { const err = new Error('PERMISSION_DENIED'); err.status = res.status; throw err; }
           throw new Error((data && data.error) || `HTTP ${res.status}`);
         }
@@ -277,6 +346,7 @@
       }
 
       function handleDbError(err) {
+        if (err && err.message === 'NOT_SIGNED_IN') return; // stale action after logout: stay silent
         console.error(err);
         if (err && err.message === 'PERMISSION_DENIED') {
           const uid = state.session ? escapeHtml(state.session.uid) : '';
@@ -291,6 +361,7 @@
          LOAD ALL DATA
          ------------------------------------------------------------------- */
       async function refreshAll() {
+        const gen = sessionGen;
         clearDbAlert();
         let suggPermDenied = false;
         try {
@@ -299,14 +370,17 @@
             dbRequest('questions', 'GET'),
             dbRequest('daily', 'GET'),
           ]);
+          if (gen !== sessionGen || !state.session) return; // logged out mid-load: don't repopulate cleared state
           state.categories = normalizeMap(cats);
           state.questions = normalizeMap(qs, true);
           state.daily = normalizeMap(daily, true);
 
           try {
             const sugg = await dbRequest('suggestions', 'GET');
+            if (gen !== sessionGen || !state.session) return;
             state.suggestions = normalizeMap(sugg);
           } catch (e) {
+            if (gen !== sessionGen || !state.session) return;
             state.suggestions = {};
             if (e.message === 'PERMISSION_DENIED') suggPermDenied = true;
           }
@@ -315,6 +389,7 @@
             handleDbError({ message: 'PERMISSION_DENIED' });
           }
 
+          if (gen !== sessionGen || !state.session) return; // logged out mid-load
           const isEmpty = !Object.keys(state.categories).length &&
             !Object.keys(state.questions).length &&
             !Object.keys(state.daily).length;
@@ -322,13 +397,34 @@
 
           renderDashboard();
         } catch (err) {
-          handleDbError(err);
+          if (gen === sessionGen && state.session) handleDbError(err);
         }
       }
 
       /* -------------------------------------------------------------------
          UI: LOGIN vs DASHBOARD
          ------------------------------------------------------------------- */
+      // Wipe every trace of loaded bank data (answers included) from
+      // memory + DOM. Used on logout AND on session expiry: expiry used
+      // to only hide the dashboard, leaving questions/answers in the
+      // page for whoever sat down next (v107).
+      function clearAdminState() {
+        state.categories = {}; state.questions = {}; state.daily = {}; state.suggestions = {};
+        state.editingQuestion = null; state.pendingSuggestionId = null; state.editingCatId = null;
+        ['list-questions','list-daily','list-categories','list-suggestions','list-players'].forEach((id) => { const el = $(id); if (el) el.innerHTML = ''; });
+        document.querySelectorAll('.modal, [id^="modal-"]').forEach((el) => el.classList.add('hidden'));
+        // Full DOM wipe (v108): editor fields, search boxes, stats and
+        // account info held answers/emails after logout/expiry.
+        document.querySelectorAll('#view-dash input, #view-dash textarea, #view-dash select, .modal input, .modal textarea, .modal select')
+          .forEach((el) => { el.value = ''; });
+        ['mq-items-container','mq-sugg-banner','db-alert-text','filter-cat','mq-cat','mc-cat'].forEach((id) => { const el = $(id); if (el) el.innerHTML = ''; });
+        ['stat-cats','stat-qs','stat-daily','stat-sugg','tab-sugg-badge','sugg-cnt-new','sugg-cnt-approved','sugg-cnt-rejected','sugg-cnt-all']
+          .forEach((id) => { const el = $(id); if (el) el.textContent = '0'; });
+        ['info-email','info-uid','header-user-email'].forEach((id) => { const el = $(id); if (el) el.textContent = ''; });
+        const pw = $('login-password'); if (pw) pw.value = '';
+        const alertBox = $('db-alert'); if (alertBox) alertBox.classList.add('hidden');
+      }
+
       function showLogin() {
         $('view-login').classList.remove('hidden');
         $('view-dash').classList.add('hidden');
@@ -337,6 +433,8 @@
       }
 
       function showDashboard() {
+        if (!lastActivityAt) lastActivityAt = Number(state.session && state.session.lastActivityAt) || Date.now();
+        armIdleTimer();
         $('view-login').classList.add('hidden');
         $('view-dash').classList.remove('hidden');
         $('btn-logout').classList.remove('hidden');
@@ -350,8 +448,10 @@
 
       $('login-project-id').textContent = fb.projectId || 'غير مضبوط';
 
+      let loginBusy = false;
       $('login-form').addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (loginBusy) return; loginBusy = true;
         const errEl = $('login-error');
         const btn = $('btn-login-submit');
         errEl.classList.add('hidden');
@@ -359,23 +459,31 @@
         btn.textContent = 'جارٍ الدخول...';
         try {
           await signIn($('login-email').value.trim(), $('login-password').value);
+          lastActivityAt = Date.now();
           $('login-password').value = '';
           showDashboard();
         } catch (err) {
           errEl.textContent = err.message;
           errEl.classList.remove('hidden');
         } finally {
+          loginBusy = false;
           btn.disabled = false;
           btn.textContent = 'تسجيل الدخول';
         }
       });
 
+      let logoutBusy = false;
       $('btn-logout').addEventListener('click', () => {
+        if (logoutBusy) return; // double-click must not re-clear/re-toast
+        logoutBusy = true; $('btn-logout').disabled = true;
+        sessionGen += 1;
+        lastActivityAt = 0;
+        if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
         saveSession(null);
-        state.categories = {}; state.questions = {}; state.daily = {}; state.suggestions = {};
-        ['list-questions','list-daily','list-categories','list-suggestions','list-players'].forEach((id) => { const el = $(id); if (el) el.innerHTML = ''; });
+        clearAdminState();
         showLogin();
         toast('تم تسجيل الخروج');
+        setTimeout(() => { logoutBusy = false; $('btn-logout').disabled = false; }, 600);
       });
 
       /* -------------------------------------------------------------------
@@ -663,9 +771,9 @@
               <span class="w-6 h-6 rounded border border-[var(--border)] bg-[var(--bg-card)] flex items-center justify-center">${i + 1}</span>
               <span class="text-[10px] text-[var(--ink-muted)] sm:hidden">${pts}</span>
             </div>
-            <input type="text" data-row="${i}" data-field="name" required placeholder="الإجابة #${i + 1} (${pts})" value="${escapeHtml(it.name || '')}" class="adm-input sm:col-span-4 text-xs font-semibold" />
-            <input type="text" data-row="${i}" data-field="aliases" placeholder="مرادفات (اختياري)" value="${escapeHtml(aliasesStr)}" class="adm-input sm:col-span-3 text-xs" />
-            <input type="text" data-row="${i}" data-field="fact" placeholder="تلميح / معلومة" value="${escapeHtml(it.fact || '')}" class="adm-input sm:col-span-4 text-xs" />
+            <input type="text" data-row="${i}" data-field="name" required autocomplete="off" autocorrect="off" spellcheck="false" placeholder="الإجابة #${i + 1} (${pts})" value="${escapeHtml(it.name || '')}" class="adm-input sm:col-span-4 text-xs font-semibold" />
+            <input type="text" data-row="${i}" data-field="aliases" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="مرادفات (اختياري)" value="${escapeHtml(aliasesStr)}" class="adm-input sm:col-span-3 text-xs" />
+            <input type="text" data-row="${i}" data-field="fact" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="تلميح / معلومة" value="${escapeHtml(it.fact || '')}" class="adm-input sm:col-span-4 text-xs" />
           `;
           container.appendChild(row);
         }
@@ -792,18 +900,21 @@
           delete payload.date;
         }
 
+        const btn = $('btn-save-question');
+        if (!lockBtn(btn)) return;
+        const gen = sessionGen;
         const titleIsAr = /[\u0600-\u06FF]/.test(title);
         if ((payload.lang === 'ar') !== titleIsAr) {
-          if (!(await window.SullamDialog.confirm('لغة السؤال المختارة ما تطابق عنوان السؤال. متأكد تريد تحفظه هيج؟'))) return;
+          if (!(await window.SullamDialog.confirm('لغة السؤال المختارة ما تطابق عنوان السؤال. متأكد تريد تحفظه هيج؟'))) { unlockBtn(btn); return; }
         }
         if (!state.editingQuestion && state[target] && state[target][id]) {
-          if (!(await window.SullamDialog.confirm(`يوجد سؤال بنفس المعرّف «${id}»: ${state[target][id].title || ''}. الحفظ راح يستبدله. متأكد؟`))) return;
+          if (!(await window.SullamDialog.confirm(`يوجد سؤال بنفس المعرّف «${id}»: ${state[target][id].title || ''}. الحفظ راح يستبدله. متأكد؟`))) { unlockBtn(btn); return; }
         }
-        const btn = $('btn-save-question');
-        btn.disabled = true;
+        if (!genOk(gen)) { unlockBtn(btn); return; }
         btn.textContent = 'جارٍ الحفظ...';
         try {
           await dbRequest(`${target}/${encodeURIComponent(id)}`, 'PUT', payload);
+          if (!genOk(gen)) return;
           state[target][id] = payload;
 
           // Auto-mark originating suggestion as approved
@@ -870,11 +981,14 @@
 
       $('cat-form').addEventListener('submit', async (e) => {
         e.preventDefault();
+        const saveBtn = e.target.querySelector('[type="submit"]');
+        if (saveBtn && !lockBtn(saveBtn)) return;
+        const gen = sessionGen;
         const name = $('mc-name').value.trim();
-        if (!name) return;
+        if (!name) { unlockBtn(saveBtn); return; }
         const id = state.editingCatId || safeKey($('mc-id').value, 'cat');
         if (!state.editingCatId && state.categories[id]) {
-          if (!(await window.SullamDialog.confirm(`يوجد قسم بنفس المعرّف «${id}»: ${state.categories[id].name || ''}. الحفظ راح يستبدله. متأكد؟`))) return;
+          if (!(await window.SullamDialog.confirm(`يوجد قسم بنفس المعرّف «${id}»: ${state.categories[id].name || ''}. الحفظ راح يستبدله. متأكد؟`))) { unlockBtn(saveBtn); return; }
         }
         const originalCat = state.editingCatId ? (state.categories[id] || {}) : {};
         const payload = {
@@ -885,42 +999,49 @@
           icon: $('mc-icon-preset').value || originalCat.icon || '',
           order: Number($('mc-order').value) || 99,
         };
+        if (!genOk(gen)) { unlockBtn(saveBtn); return; }
         try {
           await dbRequest(`categories/${encodeURIComponent(id)}`, 'PUT', payload);
+          if (!genOk(gen)) return;
           state.categories[id] = payload;
           $('modal-cat').classList.add('hidden');
           renderDashboard();
           toast('تم حفظ القسم ✓');
         } catch (err) {
           handleDbError(err);
-        }
+        } finally { unlockBtn(saveBtn); }
       });
 
       /* -------------------------------------------------------------------
          PURGE REJECTED SUGGESTIONS
          ------------------------------------------------------------------- */
-      $('btn-purge-rejected').addEventListener('click', async () => {
+      $('btn-purge-rejected').addEventListener('click', async (ev) => {
+        if (!lockBtn(ev.currentTarget)) return;
+        const gen = sessionGen;
         const rejIds = Object.values(state.suggestions)
           .filter((s) => getSuggStatus(s) === 'rejected')
           .map((s) => s.id);
-        if (!rejIds.length) return;
-        if (!(await window.SullamDialog.confirm(`متأكد تريد حذف كل الاقتراحات المرفوضة (${rejIds.length}) نهائياً؟`, { danger: true }))) return;
+        if (!rejIds.length) { unlockBtn(ev.currentTarget); return; }
+        if (!(await window.SullamDialog.confirm(`متأكد تريد حذف كل الاقتراحات المرفوضة (${rejIds.length}) نهائياً؟`, { danger: true }))) { unlockBtn(ev.currentTarget); return; }
+        if (!genOk(gen)) { unlockBtn(ev.currentTarget); return; }
         try {
           const patch = {};
           rejIds.forEach((id) => { patch[id] = null; });
           await dbRequest('suggestions', 'PATCH', patch);
+          if (!genOk(gen)) return;
           rejIds.forEach((id) => { delete state.suggestions[id]; });
           renderDashboard();
           toast(`تم مسح ${rejIds.length} اقتراح مرفوض`);
         } catch (err) {
           handleDbError(err);
-        }
+        } finally { unlockBtn(ev.currentTarget); }
       });
 
       /* -------------------------------------------------------------------
          DELEGATED LIST ACTIONS (EDIT / DELETE / COPY / SUGGESTIONS)
          ------------------------------------------------------------------- */
       document.addEventListener('click', async (e) => {
+        const gen = sessionGen;
         const closeId = e.target.closest('[data-close]')?.dataset.close;
         if (closeId) {
           $(closeId).classList.add('hidden');
@@ -955,13 +1076,16 @@
           const target = delQ.dataset.target;
           const id = delQ.dataset.delQ;
           const q = state[target][id];
-          if (!q || !(await window.SullamDialog.confirm(`متأكد تريد حذف السؤال: "${q.title}"؟`, { danger: true }))) return;
+          if (!q || !lockBtn(delQ)) return;
+          if (!(await window.SullamDialog.confirm(`متأكد تريد حذف السؤال: "${q.title}"؟`, { danger: true }))) { unlockBtn(delQ); return; }
+          if (!genOk(gen)) { unlockBtn(delQ); return; }
           try {
             await dbRequest(`${target}/${encodeURIComponent(id)}`, 'DELETE');
+            if (!genOk(gen)) return;
             delete state[target][id];
             renderDashboard();
             toast('تم حذف السؤال');
-          } catch (err) { handleDbError(err); }
+          } catch (err) { handleDbError(err); } finally { unlockBtn(delQ); }
           return;
         }
 
@@ -978,17 +1102,19 @@
           const c = state.categories[id];
           const used = Object.values(state.questions).filter((q) => q.category === id).length;
           const usedDaily = Object.values(state.daily).filter((q) => q.category === id).length;
-          if (!c) return;
+          if (!c || !lockBtn(delCat)) return;
           const msg = (used + usedDaily) > 0
             ? `تنبيه: القسم "${c.name}" مرتبط بـ ${used} سؤال و ${usedDaily} سؤال يومي! حذف القسم يخلي هاي الأسئلة بدون قسم. متأكد تريد حذفه؟`
             : `متأكد تريد حذف القسم "${c.name}"؟`;
-          if (!(await window.SullamDialog.confirm(msg))) return;
+          if (!(await window.SullamDialog.confirm(msg))) { unlockBtn(delCat); return; }
+          if (!genOk(gen)) { unlockBtn(delCat); return; }
           try {
             await dbRequest(`categories/${encodeURIComponent(id)}`, 'DELETE');
+            if (!genOk(gen)) return;
             delete state.categories[id];
             renderDashboard();
             toast('تم حذف القسم');
-          } catch (err) { handleDbError(err); }
+          } catch (err) { handleDbError(err); } finally { unlockBtn(delCat); }
           return;
         }
 
@@ -1017,10 +1143,11 @@
         if (statusBtn) {
           const id = statusBtn.dataset.statusSugg;
           const nextStatus = statusBtn.dataset.status;
-          if (!state.suggestions[id]) return;
+          if (!state.suggestions[id] || !genOk(gen)) return;
           try {
             const patch = { status: nextStatus, reviewedAt: { '.sv': 'timestamp' } };
             await dbRequest(`suggestions/${encodeURIComponent(id)}`, 'PATCH', patch);
+            if (!genOk(gen)) return;
             state.suggestions[id] = { ...state.suggestions[id], status: nextStatus, reviewedAt: Date.now() };
             renderDashboard();
             toast(nextStatus === 'rejected' ? 'تم رفض الاقتراح' : 'تم إرجاع الاقتراح إلى الجديدة');
@@ -1032,8 +1159,10 @@
         if (delSugg) {
           const id = delSugg.dataset.delSugg;
           if (!(await window.SullamDialog.confirm('حذف هذا الاقتراح نهائياً؟', { danger: true }))) return;
+          if (!genOk(gen)) return;
           try {
             await dbRequest(`suggestions/${encodeURIComponent(id)}`, 'DELETE');
+            if (!genOk(gen)) return;
             delete state.suggestions[id];
             renderDashboard();
             toast('تم حذف الاقتراح');
@@ -1063,6 +1192,7 @@
       let importing = false;
       async function importFromLocalData(overwrite = false) {
         if (importing) return;
+        const gen = sessionGen;
         importing = true;
         const importBtns = ['btn-seed-now', 'btn-import-merge', 'btn-import-overwrite']
           .map((id) => $(id)).filter(Boolean);
@@ -1157,8 +1287,10 @@
 
           // Sequential writes with per-collection reporting: a partial
           // failure names exactly what succeeded and what did not.
+          if (!genOk(gen)) return;
           const doneLabels = [];
           for (const [label, path, patch] of jobs) {
+            if (!genOk(gen)) return;
             try {
               await dbRequest(path, 'PATCH', patch);
               doneLabels.push(`${label} (${Object.keys(patch).length})`);
@@ -1205,8 +1337,13 @@
          BOOT
          ------------------------------------------------------------------- */
       const saved = loadSession();
-      if (saved) {
+      if (saved && (!saved.lastActivityAt || Date.now() - Number(saved.lastActivityAt) > IDLE_MS)) { // v120: no timestamp = unknown age, discard
+        saveSession(null); // idle-expired while tab was closed/restored
+        showLogin();
+        toast('انتهت الجلسة بسبب عدم النشاط — سجّل الدخول مجدداً');
+      } else if (saved) {
         state.session = saved;
+        lastActivityAt = Number(saved.lastActivityAt) || Date.now();
         showDashboard();
       } else {
         showLogin();
@@ -1248,10 +1385,12 @@
         try { const owner = await dbRequest(`usernames/${encodeURIComponent(key)}`); const ownerUid = owner && typeof owner === 'object' ? (owner.uid || owner.value) : owner; if (ownerUid === uid) await dbRequest(`usernames/${encodeURIComponent(key)}`, 'DELETE'); } catch (e) {}
       }
       async function loadPlayers() {
+        const gen = sessionGen;
         const box = $('list-players');
         box.innerHTML = '<p class="text-sm">جارٍ التحميل…</p>';
         try {
           const players = await dbRequest('players') || {};
+          if (gen !== sessionGen || !state.session) { box.innerHTML = ''; return; }
           const entries = Object.entries(players && typeof players==='object' ? players : {});
           if (!entries.length) {
             box.innerHTML = '<p class="text-sm text-[var(--ink-muted)]">لا يوجد لاعبون مسجلون بعد.</p>';
@@ -1280,16 +1419,18 @@
                 <button data-act="delete" class="sketch-btn btn-paper px-3 py-1.5 text-xs text-[var(--accent)]">حذف بيانات اللاعب</button>
               </div>`;
             card.querySelector('[data-act="ban"]').addEventListener('click', async (ev) => {
-              const btn = ev.currentTarget; if (!(await window.SullamDialog.confirm(pl.banned ? 'رفع الحظر عن هذا الحساب؟' : 'حظر هذا الحساب؟'))) return;
-              btn.disabled = true;
-              try { const cur = await dbRequest(`players/${uid}/banned`); await dbRequest(`players/${uid}/banned`, 'PUT', !cur);
+              const btn = ev.currentTarget; if (!lockBtn(btn)) return;
+              if (!(await window.SullamDialog.confirm(pl.banned ? 'رفع الحظر عن هذا الحساب؟' : 'حظر هذا الحساب؟'))) { unlockBtn(btn); return; }
+              if (!genOk(gen)) { unlockBtn(btn); return; }
+              try { const cur = await dbRequest(`players/${uid}/banned`); if (!genOk(gen)) { unlockBtn(btn); return; } await dbRequest(`players/${uid}/banned`, 'PUT', !cur); if (!genOk(gen)) return;
                 let note = '';
                 if (!cur) { try { await dbRequest(`matchmaking/${uid}`, 'DELETE'); } catch (e) { note = ' — بس ما انحذف من طابور المطابقة (قواعد الأمان بعدها ما تحدثت)'; } }
                 toast((cur ? 'انرفع الحظر' : 'انحظر الحساب') + note); loadPlayers(); }
               catch (e) { btn.disabled = false; handleDbError(e); }
             });
             const resetBtn = card.querySelector('[data-act="reset"]');
-            if (resetBtn) resetBtn.addEventListener('click', async () => { if (!(await window.SullamDialog.confirm('إرسال رابط تغيير الرمز لإيميل اللاعب؟'))) return; resetBtn.disabled = true;
+            if (resetBtn) resetBtn.addEventListener('click', async () => { if (!lockBtn(resetBtn)) return; if (!(await window.SullamDialog.confirm('إرسال رابط تغيير الرمز لإيميل اللاعب؟'))) { unlockBtn(resetBtn); return; }
+              if (!genOk(gen)) { unlockBtn(resetBtn); return; }
               try {
                 const cfg = window.SullamConfig.firebase;
                 const res = await fetchTimeout(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${encodeURIComponent(cfg.apiKey)}`, {
@@ -1303,29 +1444,35 @@
             });
             const pinResetBtn = card.querySelector('[data-act="pin-reset"]');
             if (pinResetBtn) pinResetBtn.addEventListener('click', async () => {
-              if (!(await window.SullamDialog.confirm(`تصفير PIN للاعب ${pl.name || ''}؟ راح يتحرر الـ username ويقدر يسوي حساب جديد بنفس الاسم وPIN جديد، ونقاطه القديمة تنحذف.`))) return;
+              if (!lockBtn(pinResetBtn)) return;
+              if (!(await window.SullamDialog.confirm(`تصفير PIN للاعب ${pl.name || ''}؟ راح يتحرر الـ username ويقدر يسوي حساب جديد بنفس الاسم وPIN جديد، ونقاطه القديمة تنحذف.`))) { unlockBtn(pinResetBtn); return; }
+              if (!genOk(gen)) { unlockBtn(pinResetBtn); return; }
               try {
                 await deleteUsernameClaim(pl, uid);
                 await dbRequest(`players/${uid}`, 'DELETE');
                 const deniedPin = await cleanupPlayerBoards(uid);
                 toast('انصفّر الـ PIN — يقدر يسوي حساب جديد بنفس الاسم' + (deniedPin.length ? ` — ما انحذف من: ${deniedPin.join('، ')} (قواعد الأمان بعدها ما تحدثت)` : ''));
                 loadPlayers();
-              } catch (e) { handleDbError(e); }
+              } catch (e) { handleDbError(e); } finally { unlockBtn(pinResetBtn); }
             });
-            card.querySelector('[data-act="delete"]').addEventListener('click', async () => {
-              if (!(await window.SullamDialog.confirm(`حذف بيانات ${pl.name || 'اللاعب'} من اللعبة نهائياً؟`, { danger: true }))) return;
+            card.querySelector('[data-act="delete"]').addEventListener('click', async (ev) => {
+              const delBtn = ev.currentTarget;
+              if (!lockBtn(delBtn)) return;
+              if (!(await window.SullamDialog.confirm(`حذف بيانات ${pl.name || 'اللاعب'} من اللعبة نهائياً؟`, { danger: true }))) { unlockBtn(delBtn); return; }
+              if (!genOk(gen)) { unlockBtn(delBtn); return; }
               try {
                 await dbRequest(`players/${uid}`, 'DELETE');
                 const denied = await cleanupPlayerBoards(uid);
                 await deleteUsernameClaim(pl, uid);
                 toast('انحذفت بيانات اللاعب' + (denied.length ? ` — ما انحذف من: ${denied.join('، ')} (قواعد الأمان بعدها ما تحدثت)` : ''));
                 loadPlayers();
-              } catch (e) { handleDbError(e); }
+              } catch (e) { handleDbError(e); } finally { unlockBtn(delBtn); }
             });
             box.appendChild(card);
           });
           const ps = $('players-search'); if (ps && ps.value) ps.dispatchEvent(new Event('input'));
         } catch (e) {
+          if (gen !== sessionGen || !state.session) { box.innerHTML = ''; return; }
           box.innerHTML = '<p class="text-sm text-[var(--accent)]">تعذر تحميل اللاعبين — تحقق من قواعد قاعدة البيانات.</p>';
           handleDbError(e);
         }

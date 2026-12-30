@@ -58,8 +58,9 @@
     start: (payload) => call('/api/round/start', payload),
     join: (roundId) => call('/api/round/join', { roundId }),
     guess: (roundId, guess) => call('/api/round/guess', { roundId, guess }),
-    hint: (roundId) => call('/api/round/hint', { roundId }),
-    next: (roundId) => call('/api/round/next', { roundId }),
+    hint: (roundId, questionId) => call('/api/round/hint', { roundId, questionId: questionId || '' }),
+    next: (roundId, fromQuestionId) => call('/api/round/next', { roundId, fromQuestionId: fromQuestionId || '' }),
     finish: (roundId, reveal) => call('/api/round/finish', { roundId, reveal: Boolean(reveal) }),
+    record: (token, streak) => call('/api/result/record', { token, streak: streak || 0 }),
   };
 })();
