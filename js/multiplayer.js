@@ -1015,6 +1015,39 @@
     }
   }
 
+
+  // Leaderboard read with fallback (v125): the ordered query needs a
+  // live .indexOn "score" rule; if live rules lack it (or the ordered
+  // query stalls), RTDB rejects and the board showed a generic
+  // "check your connection" even on a fine connection. Fall back to a
+  // plain read of the same public path and sort client-side (callers
+  // already sort + slice). Repo rules allow public read on all four
+  // board paths and define the index; this keeps the board working
+  // even when live rules lag the repo.
+  async function fetchBoardEntries(path) {
+    const attempts = [
+      () => db.ref(path).orderByChild('score').limitToLast(50).once('value'),
+      () => db.ref(path).once('value'),
+      () => db.ref(path).once('value'),
+    ];
+    let lastErr = null;
+    for (let i = 0; i < attempts.length; i++) {
+      try {
+        const snap = await withTimeout(attempts[i](), 10000, 'leaderboard');
+        const entries = [];
+        snap.forEach((child) => entries.push({ key: child.key, value: child.val() }));
+        return entries;
+      } catch (e) {
+        lastErr = e;
+        const code = String((e && (e.code || e.message)) || '');
+        if (window.console && console.warn) console.warn('leaderboard read failed', path, code);
+        // Permission denied on the plain read too: retrying cannot help.
+        if (i >= 1 && /permission|denied/i.test(code)) break;
+      }
+    }
+    throw lastErr || new Error('leaderboard');
+  }
+
   /* ---------- Daily Challenge leaderboard (leaderboardChallenge) ----------
      One create-only entry per registered player per day, keyed
      by uid, name taken from the profile — no free-text impersonation. */
@@ -1079,13 +1112,12 @@
   async function fetchChallengeLeaderboard(windowId) {
     const wid = /^\d{4}-\d{2}-\d{2}-[0-2]$/.test(String(windowId || '')) ? windowId : challengeWindowId();
     try {
-      const snap = await withRetry(() => db.ref(`leaderboardChallenge/${wid}`).orderByChild('score').limitToLast(20).once('value'), 8000, 'challenge leaderboard');
+      const entries = await fetchBoardEntries(`leaderboardChallenge/${wid}`);
       const rows = [];
-      snap.forEach((child) => {
-        const v = child.val();
+      entries.forEach(({ key, value: v }) => {
         if (!v || typeof v !== 'object') return;
         rows.push({
-          _key: child.key,
+          _key: key,
           name: cleanName(v.name || 'لاعب', 40) || 'لاعب',
           score: Math.max(0, Math.min(130, Math.round(Number(v.score) || 0))),
           found: Math.max(0, Math.min(10, Math.round(Number(v.found) || 0))),
@@ -1121,13 +1153,12 @@
       b.onclick = () => { lbTab = b.dataset.lb; renderGoldenLeaderboard(); };
     });
     list.innerHTML = localStorage.getItem('sullam_lang')==='en' ? '<p class="text-xs text-[var(--ink-muted)]">Loading leaderboard…</p>' : '<p class="text-xs text-[var(--ink-muted)]">جارٍ تحميل الترتيب...</p>';
-    withRetry(() => db.ref(path).orderByChild('score').limitToLast(10).once('value'), 8000, 'leaderboard')
-      .then((snap) => {
+    fetchBoardEntries(path)
+      .then((entries) => {
         if (seq !== lbSeq) return; // a newer tab render superseded this one
         const cap = tabAtStart === 'golden' ? 600 : tabAtStart === 'challenge' ? 130 : 10000000;
         const rows = [];
-        snap.forEach((child) => {
-          const v = child.val();
+        entries.forEach(({ value: v }) => {
           if (!v || typeof v !== 'object') return;
           rows.push({
             name: cleanName(v.name || 'لاعب', 40) || 'لاعب',
@@ -1135,13 +1166,19 @@
           });
         });
         rows.sort((a, b) => b.score - a.score);
+        rows.splice(10);
         list.innerHTML = rows.length
           ? rows.map((r, i) => `<p class="text-sm py-1 border-b border-dashed border-[var(--border)]">${i + 1}. <span class="i18n-skip">${esc(r.name)}</span> — <strong>${r.score}</strong> ${localStorage.getItem('sullam_lang')==='en'?'points':'نقطة'}</p>`).join('')
           : (localStorage.getItem('sullam_lang')==='en' ? '<p class="text-xs text-[var(--ink-muted)]">No results yet — play and be first.</p>' : '<p class="text-xs text-[var(--ink-muted)]">لا نتائج بعد — العب وكن أول المتصدرين.</p>');
       })
-      .catch(() => {
+      .catch((e) => {
         if (seq !== lbSeq) return;
-        list.innerHTML = localStorage.getItem('sullam_lang')==='en' ? '<p class="text-xs text-[var(--accent)] font-semibold">Could not load the leaderboard — check your connection.</p><button type="button" id="lb-retry-btn" class="sketch-btn btn-paper px-3 py-1 text-xs mt-2">Retry</button>' : '<p class="text-xs text-[var(--accent)] font-semibold">تعذر تحميل الترتيب — تحقق من النت.</p><button type="button" id="lb-retry-btn" class="sketch-btn btn-paper px-3 py-1 text-xs mt-2">إعادة المحاولة</button>';
+        const denied = /permission|denied/i.test(String((e && (e.code || e.message)) || ''));
+        const en = localStorage.getItem('sullam_lang')==='en';
+        const msg = denied
+          ? (en ? 'The leaderboard is unavailable right now.' : 'اللوحة غير متاحة حالياً.')
+          : (en ? 'Could not load the leaderboard — check your connection.' : 'تعذر تحميل الترتيب — تحقق من النت.');
+        list.innerHTML = `<p class="text-xs text-[var(--accent)] font-semibold">${msg}</p><button type="button" id="lb-retry-btn" class="sketch-btn btn-paper px-3 py-1 text-xs mt-2">${en ? 'Retry' : 'إعادة المحاولة'}</button>`;
         const rb = $('lb-retry-btn'); if (rb) rb.onclick = () => renderGoldenLeaderboard();
       });
   }

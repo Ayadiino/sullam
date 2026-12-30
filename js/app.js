@@ -296,6 +296,9 @@
       if (res.reason === 'offline') {
         return '<p class="text-xs text-center text-[var(--ink-muted)] py-3">الربط الأونلاين غير مفعّل حالياً.</p>';
       }
+      if (res.reason === 'rules') {
+        return localStorage.getItem('sullam_lang')==='en' ? '<p class="text-xs text-center text-[var(--accent)] font-semibold py-3">The leaderboard is unavailable right now.</p>' : '<p class="text-xs text-center text-[var(--accent)] font-semibold py-3">اللوحة غير متاحة حالياً.</p>';
+      }
       return localStorage.getItem('sullam_lang')==='en' ? '<p class="text-xs text-center text-[var(--accent)] font-semibold py-3">Could not load the leaderboard — check your connection.</p>' : '<p class="text-xs text-center text-[var(--accent)] font-semibold py-3">تعذر تحميل الترتيب حالياً — تأكد من الاتصال بالإنترنت.</p>';
     }
     if (!res.rows.length) {
