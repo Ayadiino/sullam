@@ -17,6 +17,8 @@ import { getBankHealth, getDbAuthToken, loadBank } from './bank.js';
 import { verifyFirebaseToken } from './auth.js';
 
 const ALLOWED_ORIGINS = new Set([
+  'https://sullam.xyz',
+  'https://www.sullam.xyz',
   'https://sullam.mhamadfaruq28.workers.dev',
   'https://feature-multiplayer-gmail-sullam.mhamadfaruq28.workers.dev',
 ]);
