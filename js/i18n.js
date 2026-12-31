@@ -95,6 +95,7 @@
     'متاح': 'Available',
     '© 2026 جميع الحقوق محفوظة — Ayadiino': '© 2026 All rights reserved — Ayadiino',
     'قناة Ayadiino': 'Ayadiino channel',
+    'الخصوصية والشروط': 'Privacy & Terms',
     'فاتتك': 'Missed',
 
 
