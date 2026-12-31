@@ -298,12 +298,19 @@ async function dbFetch(env, dbAuth, makeFetch) {
 }
 export function _resetDbResignForTests() { lastDbResignAt = 0; dbResignInFlight = null; }
 export { dbFetch as _dbFetchForTests };
+// The verifier token must only ever travel to Firebase RTDB: a
+// stray dashboard var must not redirect it to another host.
+export function validDbUrl(env) {
+  const url = String((env && env.FIREBASE_DB_URL) || '').replace(/\/$/, '');
+  return /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)?\.firebasedatabase\.app$/.test(url)
+    || /^https:\/\/[a-z0-9-]+\.firebaseio\.com$/.test(url) ? url : '';
+}
 async function dbGet(env, path, dbAuth, timeoutMs = 8000) {
   // RTDB REST: Firebase ID tokens go in ?auth= (Authorization: Bearer is
   // for Google OAuth2 access tokens and is rejected for ID tokens, which
   // fail-closed the daily ban check in v79).
   const res = await dbFetch(env, dbAuth, (auth) => fetch(
-    `${String(env.FIREBASE_DB_URL).replace(/\/$/, '')}/${path}.json?auth=${encodeURIComponent(auth)}`,
+    `${validDbUrl(env)}/${path}.json?auth=${encodeURIComponent(auth)}`,
     { signal: AbortSignal.timeout(timeoutMs) },
   ));
   if (!res.ok) throw Object.assign(new Error('db_check_failed'), { http: 503 });
@@ -313,7 +320,7 @@ async function dbGet(env, path, dbAuth, timeoutMs = 8000) {
 // a concurrent increment. Returns {value, etag}; put returns false on 412.
 async function dbGetETag(env, path, dbAuth) {
   const res = await dbFetch(env, dbAuth, (auth) => fetch(
-    `${String(env.FIREBASE_DB_URL).replace(/\/$/, '')}/${path}.json?auth=${encodeURIComponent(auth)}`,
+    `${validDbUrl(env)}/${path}.json?auth=${encodeURIComponent(auth)}`,
     { headers: { 'X-Firebase-ETag': 'true' }, signal: AbortSignal.timeout(8000) },
   ));
   if (!res.ok) throw Object.assign(new Error('db_read_failed'), { http: 503 });
@@ -327,7 +334,7 @@ async function dbPutIfMatch(env, path, dbAuth, value, etag) {
   // its retries if ETags never arrive).
   if (!etag) return false;
   const res = await dbFetch(env, dbAuth, (auth) => fetch(
-    `${String(env.FIREBASE_DB_URL).replace(/\/$/, '')}/${path}.json?auth=${encodeURIComponent(auth)}`,
+    `${validDbUrl(env)}/${path}.json?auth=${encodeURIComponent(auth)}`,
     {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'if-match': etag },
@@ -430,7 +437,7 @@ async function authenticate(request, env, opts = {}) {
     return null;
   });
   if (!auth) throw Object.assign(new Error('invalid_token'), { http: 401 });
-  if (!env.FIREBASE_DB_URL) {
+  if (!validDbUrl(env)) {
     if (requireBanCheck && banMode === 'strict') {
       throw Object.assign(new Error('ban_check_failed'), { http: 503 });
     }
@@ -1785,7 +1792,7 @@ async function handleSuggest(request, env, now) {
   if (!auth) return json(request, { error: 'auth_required' }, 401);
   const validated = validateSuggestion(body, auth.uid, Date.now());
   if (!validated.ok) return json(request, { error: validated.error }, 400);
-  if (!env.FIREBASE_DB_URL) return json(request, { error: 'suggest_unavailable', retryable: true }, 503);
+  if (!validDbUrl(env)) return json(request, { error: 'suggest_unavailable', retryable: true }, 503);
   const dbAuth = await getDbAuthToken(env, now).catch(() => '');
   if (!dbAuth) return json(request, { error: 'suggest_unavailable', retryable: true }, 503);
   const value = validated.value;
@@ -1861,7 +1868,7 @@ async function handleSuggest(request, env, now) {
 // before it counts toward the owned bound.
 async function dbQueryUsernamesByOwner(env, uid, dbAuth) {
   const res = await dbFetch(env, dbAuth, (auth) => fetch(
-    `${String(env.FIREBASE_DB_URL).replace(/\/$/, '')}/usernames.json`
+    `${validDbUrl(env)}/usernames.json`
     + `?orderBy=${encodeURIComponent('"$value"')}`
     + `&equalTo=${encodeURIComponent(JSON.stringify(uid))}`
     + `&limitToFirst=4&auth=${encodeURIComponent(auth)}`,
@@ -1916,7 +1923,7 @@ async function handleUsernameClaim(request, env, now) {
   const validated = validateUsernameClaim(body && body.key);
   if (!validated.ok) return json(request, { error: validated.error }, 400);
   const { key, variants } = validated;
-  if (!env.FIREBASE_DB_URL) return json(request, { error: 'username_claim_unavailable', retryable: true }, 503);
+  if (!validDbUrl(env)) return json(request, { error: 'username_claim_unavailable', retryable: true }, 503);
   const dbAuth = await getDbAuthToken(env, now).catch(() => '');
   if (!dbAuth) return json(request, { error: 'username_claim_unavailable', retryable: true }, 503);
   // Serialise claims per uid (owned-count check + write + index sync).
@@ -2083,7 +2090,7 @@ async function handleRecord(request, env, now) {
     // No streak key: a skipped record computed none (round11 placeholder).
     return json(request, { ok: true, skipped: plan.skip, stepsDone: [] });
   }
-  if (!env.FIREBASE_DB_URL) return json(request, { ok: false, error: 'record_unavailable', stepsDone: [] }, 503);
+  if (!validDbUrl(env)) return json(request, { ok: false, error: 'record_unavailable', stepsDone: [] }, 503);
   const dbAuth = await getDbAuthToken(env, now).catch(() => '');
   if (!dbAuth) return json(request, { ok: false, error: 'record_unavailable', stepsDone: [] }, 503);
   // v137 board name ONLY from the claimed username: canonical(username)

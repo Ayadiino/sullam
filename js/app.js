@@ -11,7 +11,7 @@
   const isRealWord = Validation.isRealWord || (() => true);
   const matchesAnswer = Validation.matchesAnswer
     || ((raw, item) => String(raw || '').trim() === String((item && item.name) || '').trim());
-  const Config = window.SullamConfig;
+  const Config = window.SullamConfig || {};
   const getRetention = () => window.SullamRetention || null;
 
   let CATEGORIES = [];
@@ -123,8 +123,8 @@
   // at once. A SullamDialog above them owns Escape itself.
   function topmostOverlayId() {
     if (window.SullamDialog && window.SullamDialog.isOpen && window.SullamDialog.isOpen()) return 'sullam-dialog';
-    const order = ['modal-avatar-unlock', 'modal-suggest', 'modal-leaderboard',
-      'profile-drawer', 'modal-end', 'modal-rules'];
+    const order = ['modal-avatar-unlock', 'modal-suggest', 'modal-end',
+      'modal-leaderboard', 'profile-drawer', 'modal-rules'];
     return order.find((id) => { const el = $(id); return el && !el.classList.contains('hidden'); }) || '';
   }
 
@@ -2315,9 +2315,9 @@
     const label = { easy: 1, medium: 2, hard: 3 }[q.difficultyLabel];
     if (label) return label;
     const items = q.items || [];
-    if (!items.length) return 0;
+    if (!items.length) return 2;
     const avgAliases = items.reduce((sum, it) => sum + ((it.aliases || []).length), 0) / items.length;
-    return -avgAliases;
+    return Math.max(1, Math.min(3, 3 - avgAliases)); // same [1,3] band as worker
   }
 
   function byLang(list) {
@@ -2391,17 +2391,22 @@
   }
 
   async function startSpeedRound() {
-    if (finishGateBlocked()) return;
-    if (verifierOn()) { startServerRound('speed'); return; }
-    if (!(await ensureDataReady())) return;
+    if (state.speedStartBusy) return false;
+    state.speedStartBusy = true;
+    try {
+    if (finishGateBlocked()) return false;
+    if (verifierOn()) { return await startServerRound('speed'); }
+    if (!(await ensureDataReady())) return false;
     state.speedRun = { usedIds: new Set(), questionsDone: 0, correctItems: 0, level: 0 };
     state.score = 0;
     const q = pickSpeedQuestion();
     if (!q) {
       toast(L('لا توجد أسئلة متاحة حالياً', 'No questions available right now'));
-      return;
+      return false;
     }
     loadQuestion(q, 'speed');
+    return true;
+    } finally { state.speedStartBusy = false; }
   }
 
   function advanceSpeedRun() {
@@ -4369,7 +4374,7 @@
     const pool = byLang(QUESTION_BANK.filter((q) => q.category === state.category));
     if (!pool.length) {
       toast(L('لا توجد أسئلة في هذا القسم حالياً', 'No questions in this category right now'));
-      return;
+      return false;
     }
     let fresh = pool.filter((q) => !state.seen.has(q.id));
     if (!fresh.length) {
@@ -4388,6 +4393,7 @@
     }
     const freshLang = byLang(fresh);
     loadQuestion(freshLang[Math.floor(Math.random() * freshLang.length)], 'solo');
+    return true;
   }
 
   function pickTodayDailyQuestion() {
@@ -5131,6 +5137,8 @@
     if (state.finishFailed || state.speedFinishFailed) { finishGateBlocked(); return; }
     if (!state.active) return;
     if (state.verifierRoundId) { serverHint(); return; }
+    if (Date.now() < (state.localHintGuardUntil || 0)) return;
+    state.localHintGuardUntil = Date.now() + 350;
     if (state.hintsUsed >= 3) { toast(L('خلصت التلميحات بهذه الجولة', 'No hints left this round')); return; }
     if (state.mode === 'speed' && state.speedEndAt && Date.now() >= state.speedEndAt) { finishSpeedRun(); return; }
     const missing = state.question.items.map((it, i) => ({ it, i })).filter((x) => !state.found.has(x.i) && !state.hinted.has(x.i));
@@ -5184,6 +5192,8 @@
       }
       if (state.speedEndAt && Date.now() >= state.speedEndAt) { finishSpeedRun(); return; }
       if (state.verifierRoundId) { serverNextSpeed(0, true); return; }
+      if (Date.now() < (state.localSkipGuardUntil || 0)) return;
+      state.localSkipGuardUntil = Date.now() + 350;
       // v137 local skip cap mirrors the server cap (5 per run).
       if (state.speedRun) {
         state.speedRun.skipsUsed = Number(state.speedRun.skipsUsed) || 0;
@@ -5370,12 +5380,11 @@
     state.active = false; showScreen('screen-home');
   });
 
-  on('btn-end-next', 'click', () => {
+  on('btn-end-next', 'click', async () => {
     if (state.finishFailed) { toast(L('أعد إنهاء الجولة أو اضغط «تجاهل النتيجة» أولاً', 'Retry finishing the round or press Discard result first')); return; }
-    $('modal-end').classList.add('hidden');
-    if (state.mode === 'solo') pickNextSolo();
-    else if (state.mode === 'speed' && state.speedFinishFailed && state.verifierRoundId) finishServerSpeed(0);
-    else if (state.mode === 'speed') startSpeedRound();
+    if (state.mode === 'solo') { if (await pickNextSolo()) $('modal-end').classList.add('hidden'); }
+    else if (state.mode === 'speed' && state.speedFinishFailed && state.verifierRoundId) { $('modal-end').classList.add('hidden'); finishServerSpeed(0); }
+    else if (state.mode === 'speed') { if (await startSpeedRound()) $('modal-end').classList.add('hidden'); }
     else if (state.mode === 'daily') {
       const lb = $('daily-leaderboard-card');
       if (lb) lb.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
@@ -5497,14 +5506,14 @@
     const desired = explicit || (suggestCatsLoaded ? sel.value : '');
     if (!CATEGORIES.length) {
       const opts = [`<option value="">${L('جارٍ تحميل الأقسام…', 'Loading categories…')}</option>`,
-        '<option value="new_cat">قسم جديد مقترح</option>'];
+        `<option value="new_cat">${L('قسم جديد مقترح', 'Proposed new category')}</option>`];
       sel.innerHTML = opts.join('');
       sel.value = explicit === 'new_cat' ? 'new_cat' : '';
       return;
     }
     suggestCatsLoaded = true;
-    const opts = CATEGORIES.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`);
-    opts.push('<option value="new_cat">قسم جديد مقترح</option>');
+    const opts = CATEGORIES.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(catDisplayName(c))}</option>`);
+    opts.push(`<option value="new_cat">${L('قسم جديد مقترح', 'Proposed new category')}</option>`);
     const exists = (id) => id === 'new_cat' || CATEGORIES.some((c) => c.id === id);
     if (explicit && !exists(explicit)) {
       // Explicit pick no longer exists: keep it visible as
@@ -5867,12 +5876,12 @@
               <div>
                 <label class="block text-xs font-bold mb-1" for="sugg-cat">القسم *</label>
                 <select id="sugg-cat" class="sugg-input text-xs sm:text-sm"></select>
-                <input id="sugg-new-cat" type="text" maxlength="60" autocomplete="off" placeholder="اسم القسم المقترح" class="sugg-input text-xs sm:text-sm mt-2 hidden" />
+                <input id="sugg-new-cat" type="text" maxlength="60" autocomplete="off" aria-label="اسم القسم المقترح" placeholder="اسم القسم المقترح" class="sugg-input text-xs sm:text-sm mt-2 hidden" />
               </div>
               <div>
                 <label class="block text-xs font-bold mb-1" for="sugg-author">اسمك أو حسابك (اختياري)</label>
                 <p id="sugg-author-note" class="text-xs text-[var(--ink-soft)] leading-relaxed mb-1">${L(SUGGEST_STATIC_TEXT['sugg-author-note'][0], SUGGEST_STATIC_TEXT['sugg-author-note'][1])}</p>
-                <input id="sugg-author" type="text" maxlength="60" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="مثال: @username أو محمد" class="sugg-input text-xs sm:text-sm" />
+                <input id="sugg-author" type="text" maxlength="60" autocomplete="nickname" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="مثال: @username أو محمد" class="sugg-input text-xs sm:text-sm" />
               </div>
             </div>
 
@@ -5942,7 +5951,7 @@
       cta.id = 'home-suggest-cta';
       cta.className = 'mt-7 max-w-xl mx-auto sketch-soft p-3.5 sm:p-4 flex flex-col sm:flex-row items-center justify-between gap-3 border-2 border-dashed border-[var(--border)]/50';
       cta.innerHTML = `
-        <div class="text-center sm:text-right">
+        <div class="text-center sm:text-start">
           <div class="font-bold text-sm">عندك فكرة سؤال أو قائمة من 10 إجابات؟</div>
           <div class="text-[11px] text-[var(--ink-muted)]">اقترحها علينا وراح نراجعها، وإذا ناسبت اللعبة نضيفها.</div>
         </div>
@@ -6173,14 +6182,19 @@
     let reusedId = false;
     try {
       const pending = JSON.parse(sessionStorage.getItem('sullam_sugg_pending') || 'null');
-      if (pending && pending.fingerprint === payloadFingerprint
+      if (pending && (pending.fingerprint === suggestFpHash(payloadFingerprint)
+          || pending.fingerprint === payloadFingerprint)
           && /^s_[A-Za-z0-9_]{4,40}$/.test(String(pending.id || ''))) {
         id = pending.id; reusedId = true;
       }
     } catch (e) {}
     if (!id) {
-      id = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-      try { sessionStorage.setItem('sullam_sugg_pending', JSON.stringify({ id, fingerprint: payloadFingerprint })); } catch (e) {}
+      const rand = (window.crypto && crypto.getRandomValues)
+        ? [...crypto.getRandomValues(new Uint8Array(9))].map((b) => b.toString(36).padStart(2, '0')).join('').slice(0, 14)
+        : Math.random().toString(36).slice(2, 12);
+      id = `s_${Date.now().toString(36)}_${rand}`;
+      // Store only a hash of the payload, never the suggestion text.
+      try { sessionStorage.setItem('sullam_sugg_pending', JSON.stringify({ id, fingerprint: suggestFpHash(payloadFingerprint) })); } catch (e) {}
     }
     const payload = {
       authorUid: suggUid,
@@ -6215,9 +6229,15 @@
       } catch (err) {
         const status = Number(err && err.status) || 0;
         const code = String((err && err.code) || '');
-        // 409 = this id already landed (earlier ambiguous submit):
-        // already sent, count it as success below.
-        if (status !== 409 && code !== 'already_sent' && code !== 'duplicate') throw err;
+        // Only an explicit already-sent verdict is success. A 409
+        // suggestion_conflict means the id belongs to someone else
+        // and this suggestion did NOT land — clear the pending id
+        // so the next submit mints a fresh one, and surface it.
+        if (code === 'suggestion_conflict') {
+          try { sessionStorage.removeItem('sullam_sugg_pending'); } catch (e) {}
+          throw err;
+        }
+        if (code !== 'already_sent' && code !== 'duplicate') throw err;
       }
       try { sessionStorage.removeItem('sullam_sugg_pending'); } catch (e) {}
 
@@ -6256,6 +6276,9 @@
           : waitSecs > 0
             ? suggestWaitPair(waitSecs)
             : L('انتظر دقيقة قبل إرسال اقتراح جديد.', 'Wait a minute before sending a new suggestion.');
+      } else if (code === 'suggestion_conflict') {
+        rollbackSuggestRate(reserved.reservation);
+        msg = L('صار تعارض بالإرسال — اضغط إرسال مرة ثانية وراح يوصل اقتراحك.', 'A send conflict occurred — press send again and your suggestion will go through.');
       } else if (status === 401 || code === 'auth_required' || code === 'invalid_token' || code === 'bad_token') {
         rollbackSuggestRate(reserved.reservation);
         msg = L('انتهت جلسة تسجيل دخولك — سجل دخولك مرة ثانية وحاول.', 'Your sign-in session expired — sign in again and retry.');
@@ -6665,8 +6688,8 @@
     if ((e && e.__sullamDialogHandled)
       || (window.SullamDialog && window.SullamDialog.isOpen && window.SullamDialog.isOpen())
       || window.__sullamDialogSuppressPop) return; // dialog cancels itself on Back
-    const openOverlay = ['modal-end','modal-rules','modal-leaderboard','profile-drawer','modal-avatar-unlock','modal-suggest']
-      .map((id) => $(id)).find((el) => el && !el.classList.contains('hidden'));
+    const openOverlayId = topmostOverlayId();
+    const openOverlay = openOverlayId ? $(openOverlayId) : null;
     if (openOverlay) {
       if (openOverlay.id === 'modal-suggest') { closeSuggestModal(true); return; } // entry already popped; don't push a replacement (v116)
       if (openOverlay.id === 'profile-drawer' && window.SullamMultiplayer && window.SullamMultiplayer.closeProfile) {
@@ -6842,7 +6865,7 @@
   injectSuggestionsUI();
   // Guess cap mirrors the server MAX_GUESS_CHARS (120); set here so
   // it holds even if the input markup has no maxlength attribute.
-  { const gi = $('guess-input'); if (gi && !gi.getAttribute('maxlength')) gi.setAttribute('maxlength', '120'); }
+  { const gi = $('guess-input'); if (gi && !gi.getAttribute('maxlength')) gi.setAttribute('maxlength', '500'); }
   syncThemeIcons();
   showScreen('screen-home');
   startDataLoad();
@@ -6870,8 +6893,8 @@
   const overlayInerted = new Map(); // el -> inert value before we set it
   let overlayInertRetry = null;
   const syncOverlayInert = () => {
-    const order = ['modal-avatar-unlock', 'modal-suggest', 'modal-leaderboard',
-      'profile-drawer', 'modal-end', 'modal-rules']; // topmost first (z-order)
+    const order = ['modal-avatar-unlock', 'modal-suggest', 'modal-end',
+      'modal-leaderboard', 'profile-drawer', 'modal-rules']; // topmost first (z-order)
     const topId = order.find((id) => { const el = $(id); return el && !el.classList.contains('hidden'); });
     const dialogOpen = Boolean(document.querySelector('.sd-backdrop'));
     const gateOpen = document.body.classList.contains('gate-open');
@@ -6983,7 +7006,7 @@
     const gate = $('login-gate');
     const gateOpen = gate && gate.style.display !== 'none'
       && document.body.classList.contains('gate-open');
-    const order = ['modal-suggest', 'modal-avatar-unlock', 'modal-leaderboard', 'profile-drawer', 'modal-end', 'modal-rules'];
+    const order = ['modal-avatar-unlock', 'modal-suggest', 'modal-end', 'modal-leaderboard', 'profile-drawer', 'modal-rules'];
     const topId = order.find((id) => { const el = $(id); return el && !el.classList.contains('hidden'); })
       || (gateOpen ? 'login-gate' : null);
     if (!topId) return;

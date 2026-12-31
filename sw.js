@@ -1,11 +1,11 @@
-/* Sullam service worker v165: precache core shell; versioned css/js
+/* Sullam service worker v171: precache core shell; versioned css/js
    cache-first (immutable ?v= URLs), shells/unversioned assets
    network-first w/ timeout. CACHE and asset ?v= must match
-   index/admin asset versions (v165).
+   index/admin asset versions (v171).
    Publish gate: node scripts/check-publish.mjs (version consistency +
    js/css changed without a bump + ignore-denylist fixtures). */
-const CACHE = 'sullam-v165';
-const V = '?v=165';
+const CACHE = 'sullam-v171';
+const V = '?v=171';
 // v147: CORE_SHELL (the canonical './' + './privacy' shells, every
 // css/js they need, plus manifest) must ALL be cached before this
 // worker may take over — a shell missing e.g. app.js must never
@@ -45,7 +45,7 @@ const CORE_SHELL = ['./', './manifest.webmanifest',
 // whole shell update.
 // Only the default/unlocked hero-01 and the small install icons are
 // precached. The locked avatars (hero-02-student.webp through
-// hero-08-king.webp, ~292KB) and icon-512.png (~76KB) are NOT:
+// hero-08-king.webp, ~56KB) and icon-512.png (~76KB) are NOT:
 // most players never unlock them, and precaching them delayed
 // install/activation for everyone. They runtime-cache (network-
 // first, /assets/ allowlist below) on first real use instead.
