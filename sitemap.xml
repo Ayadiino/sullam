@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Only the two indexable canonical URLs. Deliberately no
+     lastmod/changefreq/priority: nothing in the publish flow
+     keeps a hand-written lastmod truthful, and a stale one
+     teaches crawlers to distrust it (changefreq/priority are
+     ignored by Google). Re-add lastmod only with a publish
+     gate that derives it from the page's actual change date. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://sullam.xyz/</loc>
+  </url>
+  <url>
+    <loc>https://sullam.xyz/privacy</loc>
+  </url>
+</urlset>

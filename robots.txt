@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+
+# /data/ and /auth-action are deliberately left crawlable: they carry
+# X-Robots-Tag: noindex headers, and crawlers must be able to fetch
+# them to see that directive. Blocking them here would hide the
+# noindex and could leave the bare URLs indexed. Private paths are
+# not named in this public file at all; they rely on auth + noindex.
+Sitemap: https://sullam.xyz/sitemap.xml

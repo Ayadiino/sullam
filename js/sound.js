@@ -10,13 +10,28 @@
     let musicStep = 0;
     let musicWanted = false;
 
+    function resumeCtx() {
+      // iOS uses 'interrupted' (calls/Siri/route changes), not just
+      // 'suspended'; both must resume or sound dies until reload.
+      if (ctx && (ctx.state === 'suspended' || ctx.state === 'interrupted') && !document.hidden) {
+        ctx.resume().catch(() => {});
+      }
+    }
     function ensure() {
       if (!ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return null;
         ctx = new AC({ latencyHint: 'interactive' });
+        ctx.addEventListener('statechange', () => {
+          if (ctx.state === 'running') {
+            // Do not schedule into the frozen past after an interruption.
+            nextNoteTime = Math.max(nextNoteTime, ctx.currentTime + 0.05);
+          } else {
+            resumeCtx();
+          }
+        });
       }
-      if (ctx.state === 'suspended' && !document.hidden) ctx.resume().catch(() => {});
+      resumeCtx();
       return ctx;
     }
 
@@ -49,7 +64,10 @@
       { bass: 98.0, pad: [196.0, 246.94, 293.66], arp: [392.0, 493.88, 587.33, 493.88] },
     ];
     function musicBus(c) {
-      if (musicNodes) return musicNodes;
+      // Always return the master AudioNode: callers pass the result to
+      // AudioNode.connect(), which throws on the plain {master, out}
+      // bookkeeping object (that broke music from the second note on).
+      if (musicNodes) return musicNodes.master;
       const master = c.createGain();
       master.gain.value = 0.9;
       const filter = c.createBiquadFilter();
@@ -61,14 +79,20 @@
       feedback.gain.value = 0.32;
       const wet = c.createGain();
       wet.gain.value = 0.35;
+      // Output gain AFTER the echo wet path: muting ramps this (and
+      // master), so the already-fed delay/feedback tail is silenced
+      // too instead of ringing straight to destination.
+      const out = c.createGain();
+      out.gain.value = 0.9;
+      out.connect(c.destination);
       master.connect(filter);
-      filter.connect(c.destination);
+      filter.connect(out);
       filter.connect(delay);
       delay.connect(feedback);
       feedback.connect(delay);
       delay.connect(wet);
-      wet.connect(c.destination);
-      musicNodes = master;
+      wet.connect(out);
+      musicNodes = { master, out };
       return master;
     }
     function musicTone(freq, at, dur, type, gain) {
@@ -89,7 +113,7 @@
     function musicScheduler() {
       if (musicMuted) return;
       const c = ensure();
-      if (!c) return;
+      if (!c || c.state !== 'running') return; // never pile notes into a frozen context
       if (nextNoteTime < c.currentTime) nextNoteTime = c.currentTime + 0.05;
       while (nextNoteTime < c.currentTime + 1.2) {
         const bar = Math.floor(musicStep / 8);
@@ -112,13 +136,16 @@
     }
     function rampMusicGain(target, secs = 0.2) {
       if (!ctx || !musicNodes) return;
-      const g = musicNodes.gain;
       const now = ctx.currentTime;
-      try {
-        g.cancelScheduledValues(now);
-        g.setValueAtTime(Math.max(0.0001, g.value), now);
-        g.linearRampToValueAtTime(Math.max(0.0001, target), now + secs);
-      } catch (e) {}
+      [musicNodes.master, musicNodes.out].forEach((node) => {
+        if (!node) return;
+        const g = node.gain;
+        try {
+          g.cancelScheduledValues(now);
+          g.setValueAtTime(Math.max(0.0001, g.value), now);
+          g.linearRampToValueAtTime(Math.max(0.0001, target), now + secs);
+        } catch (e) {}
+      });
     }
     function startMusic() {
       musicWanted = true;
@@ -203,9 +230,20 @@
         if (ctx) setTimeout(() => { if (document.hidden && ctx) ctx.suspend().catch(() => {}); }, 250);
       },
       _resumeFromHidden() {
+        resumeCtx();
         if (!musicWanted || musicMuted) return;
-        if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
         startMusic();
+      },
+      _syncFromStorage(key, value) {
+        if (key === 'sullam_sfx_muted') { sfxMuted = value === '1'; return; }
+        if (key !== 'sullam_music_muted') return;
+        const next = value === '1';
+        if (next === musicMuted) return;
+        musicMuted = next;
+        if (musicMuted) { musicWanted = false; stopMusic(); }
+        // Unmuted in another tab: only join in if this tab already
+        // unlocked audio with a gesture (running context) and is visible.
+        else if (ctx && ctx.state === 'running' && !document.hidden) startMusic();
       },
       unlock() {
         sfx(() => {
@@ -218,8 +256,35 @@
 
   window.SullamSound = Sound;
 
-  // Music starts on the first interaction (browser autoplay rule), if not muted.
-  document.addEventListener('pointerdown', () => { Sound.unlockAudio(); Sound.startMusic(); }, { capture: true });
+  // Music starts on the first interaction (browser autoplay rule), if
+  // not muted — except when that interaction IS a mute toggle: capture
+  // pointerdown would start music a beat before the click mutes it.
+  // touchend/click also unlock (some WebKit builds do not count
+  // pointerdown as an unlocking gesture).
+  const isMuteToggle = (e) => e.target && e.target.closest
+    && e.target.closest('#gate-btn-mute, #btn-music, #btn-sound');
+  document.addEventListener('pointerdown', (e) => {
+    Sound.unlockAudio();
+    if (!isMuteToggle(e)) Sound.startMusic();
+  }, { capture: true });
+  document.addEventListener('touchend', (e) => {
+    Sound.unlockAudio();
+    if (!isMuteToggle(e)) Sound.startMusic();
+  }, { capture: true, passive: true });
+  // click unlock too: keyboard activation and some WebKit builds
+  // deliver no unlocking pointerdown/touchend. startMusic is
+  // idempotent, and a mute-toggle click still never starts music.
+  document.addEventListener('click', (e) => {
+    Sound.unlockAudio();
+    if (!isMuteToggle(e)) Sound.startMusic();
+  }, { capture: true });
+
+  // Cross-tab mute sync: muting in one tab silences the others.
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'sullam_sfx_muted' || e.key === 'sullam_music_muted') {
+      Sound._syncFromStorage(e.key, e.newValue);
+    }
+  });
 
   // Pause music while the tab is hidden; resume only if it was playing.
   document.addEventListener('visibilitychange', () => {

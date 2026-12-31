@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<!-- Bilingual by design: data-bilingual tells theme-init.js not to
+     flip lang/dir for EN players (Arabic blocks are lang="ar" below,
+     English blocks lang="en"); served at arbitrary depths, so the
+     marker must be on <html>, not inferred from the path. -->
+<html lang="ar" dir="rtl" data-bilingual>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>سُلَّم — الصفحة غير موجودة | Sullam</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="description" content="هذه الصفحة غير موجودة في لعبة سُلَّم. This page does not exist on Sullam." />
+  <!-- Absolute paths only: Cloudflare serves this page at arbitrary
+       nested depths (/a/b/nope) with a real 404 status
+       (wrangler.jsonc not_found_handling: "404-page"), where the
+       ./-relative convention used by the other pages would break. -->
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/icon-180.png" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FAF5EB" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17181c" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/tailwind.css?v=165" />
+  <link rel="stylesheet" href="/css/styles.css?v=165" />
+  <script src="/js/theme-init.js?v=165"></script>
+</head>
+<body>
+  <main class="safe-main min-h-full flex flex-col items-center justify-center px-4 py-10 text-center">
+    <img src="/assets/icon-192.png" width="112" height="112" alt="" class="w-28 h-28 rounded-[28px] shadow-lg mb-3" />
+    <p class="font-hand text-5xl font-bold leading-[1.45] mb-1" lang="ar" dir="rtl">سُلَّم</p>
+    <h1 class="font-hand text-3xl font-bold leading-snug mb-2" lang="ar" dir="rtl">هذه الدرجة غير موجودة</h1>
+    <p class="text-sm text-[var(--ink-soft)] leading-relaxed mb-1" lang="ar" dir="rtl">الصفحة التي تبحث عنها غير موجودة أو تغيّر رابطها.</p>
+    <p class="text-sm text-[var(--ink-muted)] leading-relaxed mb-1" lang="en" dir="ltr">This page does not exist, or its link has changed.</p>
+    <p class="text-xs text-[var(--ink-muted)] leading-relaxed mb-6" lang="ar" dir="rtl">إذا كنت غير متصل بالإنترنت، فقد تكون الصفحة موجودة — أعد المحاولة بعد رجوع الاتصال. <span lang="en" dir="ltr">If you are offline, the page may exist — retry once reconnected.</span></p>
+    <div class="flex flex-wrap items-center justify-center gap-2">
+      <a href="/" lang="ar" dir="rtl" class="sketch-btn btn-blue px-5 py-2.5 text-sm inline-flex items-center min-h-[44px]">العودة إلى اللعبة · <span lang="en" dir="ltr">Back to the game</span></a>
+      <a href="/privacy" lang="ar" dir="rtl" class="sketch-btn btn-paper px-5 py-2.5 text-sm inline-flex items-center min-h-[44px]">الخصوصية والشروط · <span lang="en" dir="ltr">Privacy &amp; Terms</span></a>
+    </div>
+  </main>
+</body>
+</html>

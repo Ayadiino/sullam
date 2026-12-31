@@ -1,35 +1,101 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-i18n-shell="privacy">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>سُلَّم — الخصوصية والشروط | Sullam</title>
-  <meta name="description" content="سياسة الخصوصية وشروط استخدام لعبة سُلَّم. Sullam privacy policy and terms of use." />
+  <meta name="description" data-en-description="Sullam privacy policy and terms of use." content="سياسة الخصوصية وشروط استخدام لعبة سُلَّم. Sullam privacy policy and terms of use." />
+  <link rel="canonical" href="https://sullam.xyz/privacy" />
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/icon-180.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <meta name="theme-color" content="#17181c" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FAF5EB" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#181613" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="سُلَّم | Sullam" />
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <meta property="og:title" content="سُلَّم — الخصوصية والشروط | Sullam" />
+  <meta property="og:description" content="سياسة الخصوصية وشروط استخدام لعبة سُلَّم. Sullam privacy policy and terms of use." />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="ar_IQ" />
+  <meta property="og:site_name" content="سُلَّم | Sullam" />
+  <meta property="og:url" content="https://sullam.xyz/privacy" />
+  <meta property="og:image" content="https://sullam.xyz/assets/og-banner.jpg" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1600" />
+  <meta property="og:image:height" content="700" />
+  <meta property="og:image:alt" content="سُلَّم — تحدي العشرة الكبار" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="سُلَّم — الخصوصية والشروط | Sullam" />
+  <meta name="twitter:description" content="سياسة الخصوصية وشروط استخدام لعبة سُلَّم. Sullam privacy policy and terms of use." />
+  <meta name="twitter:image" content="https://sullam.xyz/assets/og-banner.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/tailwind.css?v=141" />
-  <link rel="stylesheet" href="./css/styles.css?v=141" />
-  <script src="./js/theme-init.js?v=141"></script>
-  <script src="./js/privacy.js?v=141" defer></script>
+  <link rel="stylesheet" href="./css/tailwind.css?v=165" />
+  <link rel="stylesheet" href="./css/styles.css?v=165" />
+  <script src="./js/theme-init.js?v=165"></script>
+  <script src="./js/privacy.js?v=165" defer></script>
 </head>
 <body>
-  <main class="min-h-full px-4 py-8">
+  <main class="safe-main min-h-full px-4 py-8">
     <div class="max-w-2xl mx-auto">
       <div class="flex items-center justify-between gap-3 mb-4">
-        <a id="privacy-home" href="./index.html" class="sketch-btn btn-paper min-h-[44px] px-4 text-sm font-bold inline-flex items-center"></a>
-        <button id="privacy-lang" type="button" class="sketch-btn btn-paper min-h-[44px] px-4 text-sm font-bold"></button>
+        <a id="privacy-home" href="./" class="sketch-btn btn-paper min-h-[44px] px-4 text-sm font-bold inline-flex items-center">→ الرجوع للعبة</a>
+        <button id="privacy-lang" type="button" lang="en" aria-label="Switch to English" class="sketch-btn btn-paper min-h-[44px] px-4 text-sm font-bold">EN</button>
       </div>
       <div class="flex flex-col items-center text-center mb-5">
-        <img src="./assets/icon-192.png" width="88" height="88" alt="سُلَّم" class="w-[88px] h-[88px] rounded-[22px] shadow-lg mb-2" />
-        <h1 class="font-hand text-4xl font-bold leading-[1.45]">سُلَّم</h1>
-        <p id="privacy-updated" class="text-xs text-[var(--ink-muted)]"></p>
+        <!-- Static AR defaults (crawlable / no-JS); js/privacy.js
+             render(lang) replaces them per language, including
+             #privacy-logo alt and the #privacy-title h1 text. -->
+        <img id="privacy-logo" src="./assets/icon-192.png" width="88" height="88" alt="" class="w-[88px] h-[88px] rounded-[22px] shadow-lg mb-2" />
+        <h1 id="privacy-title" class="font-hand text-4xl font-bold leading-[1.45]">سُلَّم — الخصوصية والشروط</h1>
+        <p id="privacy-updated" class="text-xs text-[var(--ink-muted)]">آخر تحديث: 31 كانون الأول 2026</p>
       </div>
-      <article id="privacy-content" class="sketch-card p-5 sm:p-7 text-sm sm:text-base leading-relaxed text-[var(--ink-soft)]"></article>
+      <article id="privacy-content" class="sketch-card p-5 sm:p-7 text-sm sm:text-base leading-relaxed text-[var(--ink-soft)]">
+        <!-- Static summary for crawlers and no-JS visitors; js/privacy.js
+             replaces this with the full bilingual text on load. Keep it
+             in sync with the CONTENT in js/privacy.js. -->
+        <h2 class="font-hand text-3xl font-bold text-[var(--ink)]">سياسة الخصوصية</h2>
+        <p class="mt-3">«سُلَّم» لعبة قوائم وتخمين من إعداد Ayadiino. هذه الصفحة ملخص لسياسة الخصوصية وشروط الاستخدام، والنص الكامل بالعربية والإنجليزية يظهر عند تفعيل الجافاسكربت. An English summary follows below.</p>
+        <h3 class="font-bold text-[var(--ink)] mt-5 mb-1.5">البيانات التي نجمعها وكيف نستخدمها</h3>
+        <ul class="list-disc list-inside space-y-1.5">
+          <li>بيانات الحساب: البريد الإلكتروني واسم المستخدم الذي تختاره؛ كلمة المرور تُحفظ على شكل بصمة تجزئة (hash) لدى مزوّد خدمة تسجيل الدخول ولا نراها ولا نخزّنها بأنفسنا.</li>
+          <li>بيانات اللعب: نقاطك ونتائج جولاتك وسلسلة أيام لعبك وإنجازاتك وموضعك في لوحات المتصدرين، وطريقة تسجيل الدخول وصورة الحساب أو الأفاتار إن وجدت ووقت آخر ظهور أو نشاط. أثناء الجولة تُحفظ على الخادم أيضاً تخميناتك بصيغتها المُطبَّعة وحالة المحاولات والتلميحات ومعرّفات الأسئلة (ومنها التي رأيتها مؤخراً) ومعرّف حسابك.</li>
+          <li>اللعب كضيف: اسم مستخدم تختاره ومعرّف حساب مجهول مؤقت، من دون بريد إلكتروني. واقتراحات الأسئلة التي ترسلها إن اخترت إرسالها، مرتبطة بمعرّف حسابك وبأي اسم أو ملاحظة تكتبها فيها.</li>
+          <li>بيانات محلية على جهازك فقط: اللغة والمظهر والصوت وتقدّمك المحلي، والاسم الاختياري مع اقتراح سؤال، ومؤقّت منع تكرار رسائل البريد ببصمة تجزئة لبريدك أو معرّف حسابك مع وقت الطلب (لا البريد نفسه، ويُحذف بعد انتهائه عند طلب لاحق)، ورمز رابط التأكيد أو إعادة التعيين مؤقتاً في تخزين جلسة التبويب حتى 15 دقيقة.</li>
+          <li>يبقيك Firebase Auth مسجّلاً للدخول بين الزيارات بحفظ بيانات ورموز الجلسة في تخزين متصفحك على جهازك (لا كلمة المرور نفسها)؛ سجّل الخروج أو امسح بيانات الموقع لإزالتها. وتُحفظ محلياً أيضاً حالة الجولة الجارية (معرّف الحساب والنمط ومعرّف الجولة والفئة وأوقات الانتهاء/النشاط ونقاط الخبرة) لاستئنافها بعد تحديث الصفحة، ومعرّفات آخر 1000 سؤال رأيته على الجهاز لتقليل التكرار، ونتيجة معلّقة عند تعذّر التسجيل تشمل رمز نتيجة صادراً عن الخادم ومعرّفات الحساب/الجولة/النافذة والنقاط ووقت الحفظ (وقد يحمل سجل تحدي اليوم المحلي رمز نتيجته)، تُعاد محاولتها عند عودة الاتصال أو تسجيل الدخول وتُمسح عند النجاح أو التجاهل أو بعد 7 أيام كحد أقصى. ويخزّن عامل الخدمة (Service Worker) نسخاً من ملفات اللعبة العامة فقط (الصفحات وCSS/JavaScript وملف التطبيق والأيقونات والأفاتارات) في Cache Storage للسرعة والعمل دون اتصال والتحديث، من دون بيانات حسابك أو لعبك أو ردود Firebase/التحقق، حتى يستبدلها تحديث أو تمسح بيانات الموقع.</li>
+          <li>نستخدم البيانات لتشغيل حسابك وحفظ نقاطك، وعرض اسم المستخدم والنقاط في لوحات المتصدرين العامة، وإرسال رسائل تأكيد البريد وإعادة تعيين كلمة المرور عند طلبك، وحماية اللعبة من الغش والإساءة. تنبيه: صفوف اللوحات قابلة للقراءة علناً عبر الإنترنت حتى من دون تسجيل دخول وتشمل معرّف الحساب وأوقات النتائج وأعداد اللعب؛ أما سجل اسم مستخدم بعينه فلا يقرأه إلا حساب مسجّل الدخول.</li>
+          <li>لا نبيع بياناتك، ولا نستخدمها للإعلانات، ولا نشاركها لأغراض تسويقية.</li>
+        </ul>
+        <h3 class="font-bold text-[var(--ink)] mt-5 mb-1.5">مزوّدو الخدمة والاحتفاظ والحذف</h3>
+        <p>نعتمد على Google Firebase (تسجيل الدخول وقاعدة البيانات) وCloudflare (استضافة الموقع والتحقق من النتائج)، وتُحمَّل خطوط Google Fonts من خوادم Google ما يكشف عنوان IP ومتصفحك لها؛ وقد تُعالج بياناتك على خوادم خارج بلدك. وقد تُنشئ Cloudflare وGoogle/Firebase سجلات تشغيلية وأمنية عند معالجة الطلبات (قد تشمل عنوان IP ووقت الطلب وعنوانه وبيانات المتصفح/الجهاز وحالة الاستجابة أو الخطأ ومعرّفات حساب أو طلب عند الاقتضاء) للتشغيل والتأمين وتصحيح الأعطال ومنع الإساءة، تُحتفظ بها وفق سياسات المزوّدين وإعداداتهم ولا نتحكم بمدتها الدقيقة. وقد يحمّل مساعد Firebase Auth سكربتاً أو إطاراً من apis.google.com (ومعالج الدخول من firebaseapp.com)، وإن كانت لحسابك صورة ملف Google فقد تُحمَّل من *.googleusercontent.com، ما يكشف عنوان IP ومتصفحك/جهازك ووقت الطلب لـGoogle. خدمة التحقق على Cloudflare تستلم عنوان IP وتعالجه لحدود المعدّل ومنع الإساءة: يُحتفظ بالعنوان كما هو مؤقتاً في ذاكرة الخدمة كمفتاح لحدود المعدّل مع أوقات الطلبات لنافذة دقيقة واحدة وقد يبقى حتى يُنظَّف، ولا يُكتب في تخزين دائم بهذه الصورة؛ أما الحدود الدائمة لبعض الطلبات وهوية جولات الضيف من دون رمز دخول فتستخدم بصمة HMAC منه. حالة الجولة غير المنتهية تُحذف بعد انتهائها بساعتين تقريباً والمنتهية حتى 7 أيام. يمكنك طلب الاطّلاع أو تصحيح اسم المستخدم أو حذف بيانات لعبك بالتواصل مع صاحب اللعبة عبر قناة Ayadiino على يوتيوب؛ ابدأ بتعليق عام يذكر اسم المستخدم فقط ولا تنشر بريدك أو كلمة مرورك أبداً، وقد نطلب تحققاً إضافياً. أداة الحذف الحالية لا تحذف حساب تسجيل الدخول نفسه لدى Firebase Auth فقد تبقى بيانات الاعتماد ويظل الدخول بملف فارغ ممكناً، وقد تبقى سجلات محدودة (منع رجوع الحساب المحذوف، الحظر الدائم إن وجد، فهرس ربط الاسم) ونسخ احتياطية سابقة من الاقتراحات حتى تُحذف. تسجيل خروج الضيف الطوعي يحاول حذف حساب الضيف وملفه وحجز اسمه وبياناته المحلية وينهي نقاطه، لكنه ليس مضموناً بالكامل: قد تبقى إحصاءات بدون اسم وصفوف لوحات قديمة قد تحمل اسمك السابق واقتراحاتك وفهرس الاسم مرتبطة بمعرّف مجهول، وعند الخروج القسري بسبب الحظر لا يُحذف الحساب ولا الملف ولا الحجز (حسابات الضيف القديمة برمز PIN استثناء: الخروج لا ينهي الحساب ولا النقاط ولا يحرر الاسم).</p>
+        <h3 class="font-bold text-[var(--ink)] mt-5 mb-1.5">الأطفال والأمان</h3>
+        <p>اللعبة موجّهة لجمهور عام؛ إن كنت دون السن القانونية في بلدك فاستخدمها بموافقة وليّ أمرك ولا تشارك بيانات شخصية في اسم المستخدم أو الاقتراحات. نتخذ إجراءات تقنية معقولة لحماية البيانات، منها التحقق من النتائج على الخادم وتقييد الوصول إلى قاعدة البيانات، لكن لا توجد وسيلة نقل أو تخزين آمنة بنسبة 100%.</p>
+        <h2 class="font-hand text-3xl font-bold text-[var(--ink)] mt-8">شروط الاستخدام</h2>
+        <ul class="list-disc list-inside space-y-1.5 mt-3">
+          <li>باستخدامك «سُلَّم» فأنت توافق على هذه الشروط وسياسة الخصوصية؛ إن لم توافق فتوقّف عن استخدام اللعبة. أنت مسؤول عن نشاط حسابك وسرية كلمة المرور، وتحدي اليوم ولوحات المتصدرين تتطلب بريداً إلكترونياً مؤكداً، واللعب كضيف للفردي والدقيقة الذهبية وقد تُفقد نقاطه عند الخروج أو مسح بيانات المتصفح.</li>
+          <li>يُمنع الغش بكل صوره والتلاعب بالنقاط أو استغلال الثغرات أو الأدوات الآلية والحسابات المتعددة للتحايل، ويُمنع اختيار أسماء مستخدمين مسيئة أو منتحلة؛ ويحق لنا حذف النتائج المخالفة وحظر الحساب المخالف.</li>
+          <li>أسئلة اللعبة وقوائمها اجتهادية وقد تتغير ترتيباتها، ولا نضمن خلوّها الكامل من الخطأ؛ وبإرسالك اقتراح سؤال تمنحنا حق استخدامه وتعديله داخل اللعبة من دون مقابل.</li>
+          <li>قد تتوقف اللعبة مؤقتاً للصيانة وقد نعدّل المزايا أو قواعد النقاط أو هذه الشروط مع تحديث تاريخ هذه الصفحة. تُقدَّم اللعبة «كما هي» من دون ضمانات، ولا نتحمل مسؤولية فقدان النقاط الناتج عن أعطال تقنية أو مسح بيانات جهازك أو إغلاق حساب مخالف.</li>
+        </ul>
+        <div dir="ltr" lang="en" class="text-left">
+          <h2 class="font-hand text-3xl font-bold text-[var(--ink)] mt-8">Privacy &amp; Terms — English summary</h2>
+          <p class="mt-3">Sullam is a list-guessing game by Ayadiino. This is a summary; the full text in Arabic and English appears when JavaScript is enabled.</p>
+          <ul class="list-disc list-inside space-y-1.5 mt-3">
+            <li>We collect your email and chosen username (your password is stored only as a hash by the sign-in provider), gameplay scores/results/streak/leaderboard positions, sign-in method, avatar, and last-active time. During a round, your normalised guesses, attempt/hint state, question IDs (including recently seen ones), and account ID are stored server-side. Guest play uses a username and a temporary anonymous ID with no email. Question suggestions are linked to your account ID and any name/note you include.</li>
+            <li>On your device only: language, theme, sound, local progress, the optional suggestion name, a mail cooldown keyed by a hash of your email/account ID (not the address itself, pruned after expiry), and the one-time link code in tab session storage for up to 15 minutes.</li>
+            <li>Firebase Auth keeps you signed in between visits by storing session credentials/tokens in your browser storage on your device (not your password itself); sign out or clear site data to remove it. Also stored locally: active-round state (account ID, mode, round ID/category, expiry/activity times, XP credited) to resume after a refresh, the IDs of the last 1,000 questions seen on the device to reduce repeats, and — if recording a result fails — a pending result including a server-issued result token, account/round/window IDs, score, and save time (the local Daily record may also hold its result token), retried on reconnect/sign-in and cleared on success, discard, or after at most 7 days. The service worker caches only the game’s public files (pages, CSS/JavaScript, manifest, icons, avatars) in Cache Storage for speed, offline use, and updates — not your account/gameplay data or Firebase/verification responses — until an update replaces them or you clear site data.</li>
+            <li>Leaderboard rows are publicly readable online even without signing in (including account ID and result times/counts); an individual username record is readable only by a signed-in account. We do not sell your data or use it for advertising.</li>
+            <li>Providers: Google Firebase and Cloudflare; Google Fonts loading reveals your IP/browser to Google, and data may be processed abroad. Cloudflare and Google/Firebase may generate operational/security logs when processing requests (possibly including IP address, request time/URL, browser/device info, response/error status, and account/request identifiers where applicable) for operation, security, debugging, and abuse prevention, retained under the providers’ policies/settings with no exact period controlled by us. The Firebase Auth helper may load a script/frame from apis.google.com (sign-in handler from firebaseapp.com), and a Google profile photo, if your account has one, may load from *.googleusercontent.com — revealing your IP, browser/device, and request time to Google. The Cloudflare verifier holds your raw IP transiently in memory as a rate-limit key for the one-minute window (not written to durable storage in that form); durable limits and tokenless guest-round identity use an HMAC hash instead.</li>
+            <li>Unfinished round state is deleted about 2 hours after expiry, finished state within 7 days. You may request access, username correction, or deletion of gameplay data via the Ayadiino YouTube channel (public comment with username only — never post your email/password). The current deletion tool does not delete the Firebase Auth sign-in account itself, so credentials may remain; limited anti-abuse records, the username-owner index, and earlier suggestion backups may also remain until deleted. Voluntary guest sign-out attempts deletion but is not a guaranteed wipe — nameless stats, old leaderboard rows that may carry your former name, suggestions, and the owner index may remain; a forced ban sign-out deletes none of it. Legacy guest-PIN accounts persist across sign-out.</li>
+            <li>Terms: by playing you accept these terms; you are responsible for your account/password; Daily and leaderboards require a verified email; cheating, automation, multiple accounts, and offensive/impersonating usernames are prohibited and may lead to removal/ban; questions are best-effort; suggestions may be used/edited in the game without payment; the game is provided “as is” and may change or pause for maintenance.</li>
+          </ul>
+        </div>
+        <noscript><p class="mt-5 font-bold">الجافاسكربت معطّلة في متصفحك، لذا يظهر هذا الملخص فقط بالعربية والإنجليزية. فعّل الجافاسكربت لقراءة النص الكامل، أو تواصل مع صاحب اللعبة عبر قناة Ayadiino على يوتيوب أسفل الصفحة. / JavaScript is disabled, so only this Arabic/English summary is shown. Enable JavaScript for the full text, or contact the owner via the Ayadiino YouTube channel below.</p></noscript>
+      </article>
+      <p class="text-center mt-5"><a id="privacy-contact" href="https://youtube.com/@ayadiino" target="_blank" rel="noopener" class="sketch-btn btn-yt px-4 py-2 text-xs sm:text-sm inline-flex items-center min-h-[44px]">قناة Ayadiino على يوتيوب</a></p>
       <p class="text-center text-xs text-[var(--ink-muted)] mt-5">© 2026 Ayadiino</p>
     </div>
   </main>
