@@ -1,4 +1,11 @@
 .dev.vars
 worker/.dev.vars
 worker/.wrangler/
+.wrangler/
 node_modules/
+.env
+.env.*
+.DS_Store
+.firebase/
+backups/
+*.bak
