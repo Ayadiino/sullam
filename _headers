@@ -19,7 +19,7 @@
 #   update this origin and js/verifier-config.js together.
 /*
   X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
+  Referrer-Policy: no-referrer
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains
@@ -30,10 +30,21 @@
   Cache-Control: no-cache
 /index.html
   Cache-Control: no-cache
-/admin.html
+/management-ayad-7x9k.html
   Cache-Control: no-cache
+  X-Robots-Tag: noindex, nofollow
+/management-ayad-7x9k
+  Cache-Control: no-cache
+  X-Robots-Tag: noindex, nofollow
+/privacy.html
+  Cache-Control: no-cache
+
 /auth-action.html
   Cache-Control: no-store
   Referrer-Policy: no-referrer
 /
   Cache-Control: no-cache
+
+/auth-action
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer

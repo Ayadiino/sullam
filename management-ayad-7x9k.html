@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>لوحة التحكم — سُلَّم | Ayadiino</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./css/tailwind.css?v=142" />
+  <link rel="stylesheet" href="./css/styles.css?v=142" />
+
+  <style>/* critical toast: inline so stale cached CSS cannot clip messages */
+#toast{position:fixed!important;left:12px!important;right:12px!important;margin-inline:auto!important;width:max-content!important;max-width:min(480px,calc(100vw - 24px))!important;transform:none!important;text-align:center!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word;box-sizing:border-box;z-index:200!important;bottom:calc(20px + env(safe-area-inset-bottom))!important}
+</style>
+  <script src="./js/theme-init.js?v=142"></script>
+
+  <style>
+    .adm-input {
+      width: 100%;
+      background: var(--bg-paper);
+      color: var(--ink);
+      border: 1.8px solid var(--border);
+      border-radius: 10px;
+      padding: 0.52rem 0.75rem;
+      font-size: 0.875rem;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .adm-input:focus {
+      outline: none;
+      border-color: var(--accent-2);
+      box-shadow: 0 0 0 2px rgba(30, 78, 110, 0.2);
+    }
+    .adm-tab {
+      padding: 0.55rem 0.9rem;
+      font-size: 0.82rem;
+      white-space: nowrap;
+    }
+    .adm-tab.active {
+      background: var(--accent-2);
+      color: #FAF5EB;
+    }
+    .adm-tab:not(.active) {
+      background: var(--bg-card);
+      color: var(--ink);
+    }
+    .sugg-filter-btn {
+      padding: 0.35rem 0.75rem;
+      font-size: 0.75rem;
+    }
+    .sugg-filter-btn.active {
+      background: var(--ink);
+      color: var(--bg-paper);
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(2px);
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 1rem;
+      overflow-y: auto;
+    }
+    .modal-backdrop.hidden { display: none; }
+    .badge-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 0.18rem 0.55rem;
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      background: var(--bg-soft);
+      color: var(--ink-soft);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOP BAR -->
+  <header class="sticky top-0 z-30 border-b-2 border-[var(--border)] bg-[var(--bg-paper)]/95 backdrop-blur-sm">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+        <span class="w-10 h-10 rounded-xl border-2 border-[var(--border)] bg-[var(--bg-card)] shadow-[2px_2px_0_var(--shadow)] flex items-center justify-center shrink-0">
+          <svg viewBox="0 0 32 32" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 26c7-.4 15-.4 22 0" />
+            <path d="M7 26v-5h6v-5h6v-5h6v15" />
+            <path d="M19 6l3-3 3 3" stroke="var(--accent)" stroke-width="2" />
+            <line x1="22" y1="3" x2="22" y2="8.5" stroke="var(--accent)" stroke-width="2" />
+          </svg>
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="font-hand text-lg sm:text-2xl font-bold leading-tight truncate">لوحة تحكم «سُلَّم»</div>
+          <div class="text-[11px] text-[var(--ink-muted)] leading-tight truncate" dir="ltr" id="header-user-email">تسجيل دخول المدير</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <a href="./index.html" class="sketch-btn btn-paper px-3 h-9 hidden sm:flex items-center text-xs" target="_blank" rel="noopener">عرض الموقع</a>
+        <button id="btn-theme" class="sketch-btn btn-paper w-9 h-9 flex items-center justify-center" title="تبديل الوضع الليلي والنهاري" aria-label="تبديل الوضع الليلي">
+          <svg id="icon-moon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg id="icon-sun" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+        </button>
+        <button id="btn-logout" class="hidden sketch-btn btn-red px-3 h-9 text-xs">خروج</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast -->
+  <div id="toast" class="pointer-events-none opacity-0 transition-opacity duration-200 sketch-card px-4 py-2 text-xs sm:text-sm font-bold" role="status" aria-live="polite"></div>
+
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 pt-7 pb-14">
+
+    <!-- ==================== LOGIN SCREEN ==================== -->
+    <section id="view-login" class="max-w-md mx-auto pt-6">
+      <div class="sketch-card p-6 sm:p-7">
+        <div class="washi-tape"></div>
+        <div class="text-center mb-5">
+          <span class="badge-pill mb-3">إدارة خاصة — محمية بقواعد Firebase</span>
+          <h1 class="font-hand text-3xl font-bold mb-1">دخول المدير</h1>
+          <p class="text-xs text-[var(--ink-muted)]">أدخل إيميل وكلمة مرور حساب المدير اللي أنشأته في Firebase.</p>
+        </div>
+
+        <form id="login-form" method="post" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold mb-1.5" for="login-email">البريد الإلكتروني</label>
+            <input id="login-email" type="email" dir="ltr" required autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="admin@example.com" class="adm-input" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1.5" for="login-password">كلمة المرور</label>
+            <input id="login-password" type="password" dir="ltr" required autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="••••••••" class="adm-input" />
+          </div>
+          <div id="login-error" class="hidden text-xs font-bold px-3 py-2 rounded-lg border-2 border-dashed border-[var(--accent)] text-[var(--accent)] bg-[var(--accent)]/10"></div>
+          <button id="btn-login-submit" type="submit" class="sketch-btn btn-blue w-full py-2.5 text-sm">تسجيل الدخول</button>
+        </form>
+
+        <div class="mt-5 pt-4 border-t border-dashed border-[var(--border)]/40 text-center">
+          <p class="text-[11px] text-[var(--ink-muted)]">المشروع المتصل: <span id="login-project-id" class="font-mono font-bold text-[var(--ink-soft)]">...</span></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== DASHBOARD ==================== -->
+    <section id="view-dash" class="hidden space-y-5">
+
+      <!-- Permission / error banner -->
+      <div id="db-alert" class="hidden sketch-card p-4 border-[var(--accent)] text-xs sm:text-sm leading-relaxed">
+        <div class="font-bold text-[var(--accent)] mb-1">تنبيه صلاحيات قاعدة البيانات</div>
+        <div id="db-alert-text" class="text-[var(--ink-soft)]"></div>
+      </div>
+
+      <!-- Empty DB First-Time Seed Banner -->
+      <div id="seed-banner" class="hidden sketch-card p-5 text-center sm:text-right flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div class="washi-tape"></div>
+        <div>
+          <h2 class="font-hand text-2xl font-bold text-[var(--accent-2)] mb-1">قاعدة البيانات فارغة حالياً — خطوة وحدة بس!</h2>
+          <p class="text-xs sm:text-sm text-[var(--ink-soft)]">اضغط الزر حتى نرفع بياناتك الحالية (الأقسام الـ 11، والأسئلة الفردية، وتحدي اليوم) من مجلد <code class="font-mono">data/</code> إلى Firebase مباشرة.</p>
+        </div>
+        <button id="btn-seed-now" disabled title="معطّل بعد قفل الإجابات: ملفات data محجوبة ولا تحتوي الإجابات" class="sketch-btn btn-blue px-5 py-2.5 text-sm shrink-0">استيراد الأسئلة الآن</button>
+      </div>
+
+      <!-- Stats Strip -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="sketch-card p-3.5 text-center">
+          <div class="text-[11px] text-[var(--ink-muted)]">الأقسام</div>
+          <div id="stat-cats" class="font-hand text-3xl font-bold text-[var(--accent-2)]">0</div>
+        </div>
+        <div class="sketch-card p-3.5 text-center">
+          <div class="text-[11px] text-[var(--ink-muted)]">الأسئلة الفردية</div>
+          <div id="stat-qs" class="font-hand text-3xl font-bold text-[var(--sage)]">0</div>
+        </div>
+        <div class="sketch-card p-3.5 text-center">
+          <div class="text-[11px] text-[var(--ink-muted)]">تحدي اليوم</div>
+          <div id="stat-daily" class="font-hand text-3xl font-bold text-[var(--brass)]">0</div>
+        </div>
+        <div class="sketch-card p-3.5 text-center">
+          <div class="text-[11px] text-[var(--ink-muted)]">اقتراحات جديدة</div>
+          <div id="stat-sugg" class="font-hand text-3xl font-bold text-[var(--accent)]">0</div>
+        </div>
+      </div>
+
+      <!-- Player & content stats (v127, from existing data only) -->
+      <div class="sketch-card p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-hand text-2xl font-bold">إحصائيات اللاعبين والمحتوى</h2>
+          <span id="stats-note" class="text-[11px] text-[var(--ink-muted)]">من البيانات الموجودة حالياً — تتحدث مع زر تحديث</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="sketch-soft p-3.5 text-center">
+            <div class="text-[11px] text-[var(--ink-muted)]">كل اللاعبين</div>
+            <div id="stat-players" class="font-hand text-3xl font-bold text-[var(--accent-2)]">0</div>
+            <div id="stat-players-sub" class="text-[11px] text-[var(--ink-muted)]"></div>
+          </div>
+          <div class="sketch-soft p-3.5 text-center">
+            <div class="text-[11px] text-[var(--ink-muted)]">ضيوف / مسجلون</div>
+            <div class="font-hand text-3xl font-bold"><span id="stat-guests" class="text-[var(--brass)]">0</span><span class="text-[var(--ink-muted)]"> / </span><span id="stat-registered" class="text-[var(--sage)]">0</span></div>
+            <div class="text-[11px] text-[var(--ink-muted)]">ضيف / إيميل</div>
+          </div>
+          <div class="sketch-soft p-3.5 text-center">
+            <div class="text-[11px] text-[var(--ink-muted)]">محظورون</div>
+            <div id="stat-banned" class="font-hand text-3xl font-bold text-[var(--accent)]">0</div>
+          </div>
+          <div class="sketch-soft p-3.5 text-center">
+            <div class="text-[11px] text-[var(--ink-muted)]">أفضل دقيقة ذهبية</div>
+            <div id="stat-best-golden" class="font-hand text-3xl font-bold text-[var(--brass)]">0</div>
+            <div id="stat-best-golden-name" class="text-[11px] text-[var(--ink-muted)] truncate"></div>
+          </div>
+          <div class="sketch-soft p-3.5 text-center">
+            <div class="text-[11px] text-[var(--ink-muted)]">مجموع الجولات</div>
+            <div id="stat-games" class="font-hand text-3xl font-bold text-[var(--accent-2)]">0</div>
+          </div>
+          <div class="sketch-soft p-3.5 text-center">
+            <div class="text-[11px] text-[var(--ink-muted)]">مجموع النقاط</div>
+            <div id="stat-score" class="font-hand text-3xl font-bold text-[var(--sage)]">0</div>
+          </div>
+          <div class="sketch-soft p-3.5 text-center">
+            <div class="text-[11px] text-[var(--ink-muted)]">الأسئلة عربي / English</div>
+            <div class="font-hand text-3xl font-bold"><span id="stat-qs-ar" class="text-[var(--accent-2)]">0</span><span class="text-[var(--ink-muted)]"> / </span><span id="stat-qs-en" class="text-[var(--brass)]">0</span></div>
+            <div class="text-[11px] text-[var(--ink-muted)]">فردي + يومي</div>
+          </div>
+          <div class="sketch-soft p-3.5 text-center">
+            <div class="text-[11px] text-[var(--ink-muted)]">تغطية تحدي اليوم</div>
+            <div id="stat-daily-coverage" class="font-hand text-3xl font-bold text-[var(--sage)]">0/7</div>
+            <div id="stat-daily-coverage-sub" class="text-[11px] text-[var(--ink-muted)]"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabs Bar -->
+      <div class="flex flex-wrap gap-2 items-center justify-between">
+        <div class="flex flex-wrap gap-2">
+          <button data-tab="questions" class="sketch-btn adm-tab active">الأسئلة الفردية</button>
+          <button data-tab="daily" class="sketch-btn adm-tab">تحدي اليوم</button>
+          <button data-tab="categories" class="sketch-btn adm-tab">الأقسام</button>
+          <button data-tab="suggestions" class="sketch-btn adm-tab inline-flex items-center gap-1.5">
+            <span>اقتراحات الجمهور</span>
+            <span id="tab-sugg-badge" class="hidden min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--accent)] text-[#FAF5EB] text-[10px] font-bold flex items-center justify-center">0</span>
+          </button>
+          <button data-tab="players" class="sketch-btn adm-tab">اللاعبون</button>
+          <button data-tab="tools" class="sketch-btn adm-tab">أدوات ونسخ احتياطي</button>
+        </div>
+        <button id="btn-refresh" class="sketch-btn btn-paper px-3 py-1.5 text-xs">تحديث ↻</button>
+      </div>
+
+      <!-- TAB 1: SOLO QUESTIONS -->
+      <div id="tab-questions" class="tab-pane space-y-4">
+        <div class="sketch-card p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+          <div class="flex flex-col sm:flex-row gap-2.5 flex-1">
+            <select id="filter-cat" class="adm-input sm:w-48"></select>
+            <input id="filter-search" type="search" aria-label="بحث الأسئلة" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="ابحث بعنوان السؤال أو الكود..." class="adm-input flex-1" />
+          </div>
+          <button id="btn-add-question" class="sketch-btn btn-blue px-4 py-2 text-sm shrink-0">+ سؤال فردي جديد</button>
+        </div>
+        <div id="list-questions" class="space-y-3"></div>
+      </div>
+
+      <!-- TAB 2: DAILY QUESTIONS -->
+      <div id="tab-daily" class="tab-pane hidden space-y-4">
+        <div class="sketch-card p-4 flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
+          <div>
+            <div class="font-bold text-sm">أسئلة تحدي اليوم</div>
+            <div class="text-xs text-[var(--ink-muted)]">تاريخ اليوم بتوقيت بغداد: <span id="today-baghdad" class="font-mono font-bold text-[var(--ink)]"></span> — إذا حددت تاريخ لسؤال راح يظهر بذلك اليوم تلقائياً.</div>
+          </div>
+          <button id="btn-add-daily" class="sketch-btn btn-blue px-4 py-2 text-sm shrink-0">+ سؤال يومي جديد</button>
+        </div>
+        <div id="list-daily" class="space-y-3"></div>
+      </div>
+
+      <!-- TAB 3: CATEGORIES -->
+      <div id="tab-categories" class="tab-pane hidden space-y-4">
+        <div class="sketch-card p-4 flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-sm">إدارة الأقسام</div>
+            <div class="text-xs text-[var(--ink-muted)]">رتّب الأقسام أو عدّل أسماءها أو أضف قسماً جديداً.</div>
+          </div>
+          <button id="btn-add-cat" class="sketch-btn btn-blue px-4 py-2 text-sm shrink-0">+ قسم جديد</button>
+        </div>
+        <div id="list-categories" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </div>
+
+      <!-- TAB 4: SUGGESTIONS -->
+      <div id="tab-suggestions" class="tab-pane hidden space-y-4">
+        <div class="sketch-card p-4 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-sm">صندوق اقتراحات المتابعين</div>
+              <div class="text-xs text-[var(--ink-muted)] mt-0.5">أي اقتراح يوصلك من الموقع يظهر هنا مباشرة — أول ما تحوّله لسؤال وتحفظه، يتحوّل تلقائياً إلى «معتمد».</div>
+            </div>
+            <button id="btn-purge-rejected" class="hidden sketch-btn btn-paper px-3 py-1.5 text-xs text-[var(--accent)] shrink-0">مسح المرفوضة</button>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+            <div class="flex flex-wrap gap-1.5">
+              <button data-sugg-filter="new" class="sketch-btn btn-paper sugg-filter-btn active">جديدة (<span id="sugg-cnt-new">0</span>)</button>
+              <button data-sugg-filter="approved" class="sketch-btn btn-paper sugg-filter-btn">معتمدة (<span id="sugg-cnt-approved">0</span>)</button>
+              <button data-sugg-filter="rejected" class="sketch-btn btn-paper sugg-filter-btn">مرفوضة (<span id="sugg-cnt-rejected">0</span>)</button>
+              <button data-sugg-filter="all" class="sketch-btn btn-paper sugg-filter-btn">الكل (<span id="sugg-cnt-all">0</span>)</button>
+            </div>
+            <input id="sugg-search" type="search" aria-label="بحث الاقتراحات" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="ابحث بالعنوان أو الاسم..." class="adm-input sm:w-56 text-xs" />
+          </div>
+        </div>
+        <div id="list-suggestions" class="space-y-3"></div>
+      </div>
+
+      <!-- TAB 5: TOOLS & BACKUP -->
+      <div id="tab-players" class="tab-pane hidden space-y-4">
+        <div class="sketch-card p-5">
+          <h2 class="font-hand text-2xl font-bold mb-1">اللاعبون المسجلون</h2>
+          <p class="text-xs text-[var(--ink-muted)] mb-4">كل من سجل دخول بالإيميل أو كضيف. الحظر يمنع الحساب من اللعب، والحذف يمسح بياناته من اللعبة. رابط تغيير الرمز يوصل لإيميل اللاعب نفسه.</p>
+          <div class="flex flex-wrap gap-2 mb-4">
+            <input id="players-search" type="search" aria-label="بحث اللاعبين" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="ابحث عن لاعب بالاسم أو الإيميل..." class="flex-1 min-w-[200px] bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-sm focus:outline-none" />
+            <button id="btn-load-players" class="sketch-btn btn-blue px-4 py-2 text-sm">تحديث قائمة اللاعبين</button>
+          </div>
+          <p id="players-search-empty" class="hidden text-sm text-[var(--ink-muted)] mb-3">ما لقيت لاعب يطابق البحث.</p>
+          <div id="list-players" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <div id="tab-tools" class="tab-pane hidden space-y-4">
+        <div class="sketch-card p-5 space-y-3">
+          <h3 class="font-hand text-2xl font-bold">استيراد أسئلة JSON دفعة وحدة</h3>
+          <p class="text-xs text-[var(--ink-soft)] leading-relaxed">اختر ملف بصيغة <code class="font-mono" dir="ltr">{ "questions": [...], "daily": [...] }</code>. تنضاف الأسئلة الجديدة فقط؛ أي سؤال موجود بنفس المعرّف أو العنوان ينترك بدون استبدال، وتنزل نسخة احتياطية قبل الكتابة.</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="json-import-file" type="file" aria-label="ملف استيراد JSON" accept=".json,application/json" class="text-xs max-w-full" />
+            <button id="btn-import-json" disabled class="sketch-btn btn-blue px-4 py-2 text-xs">استيراد الأسئلة الجديدة</button>
+          </div>
+          <p id="json-import-status" class="text-xs text-[var(--ink-muted)]" role="status"></p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="sketch-card p-5 space-y-3">
+            <h3 class="font-hand text-2xl font-bold">استيراد من ملفات data/ (معطّل)</h3>
+            <p class="text-xs text-[var(--ink-soft)] leading-relaxed">معطّل بعد قفل الإجابات: ملفات <code class="font-mono">data/</code> محجوبة (عناوين فقط، بدون إجابات) حتى لا تُمسح الأسئلة. أضف الأسئلة من محرر الأسئلة.</p>
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-import-merge" disabled title="معطّل بعد قفل الإجابات: ملفات data محجوبة ولا تحتوي الإجابات" class="sketch-btn btn-blue px-4 py-2 text-xs">إضافة الناقص فقط (آمن)</button>
+              <button id="btn-import-overwrite" disabled title="معطّل بعد قفل الإجابات: ملفات data محجوبة ولا تحتوي الإجابات" class="sketch-btn btn-paper px-4 py-2 text-xs text-[var(--accent)]">استبدال الكل من data/</button>
+            </div>
+          </div>
+
+          <div class="sketch-card p-5 space-y-3">
+            <h3 class="font-hand text-2xl font-bold">نسخة احتياطية (Backup)</h3>
+            <p class="text-xs text-[var(--ink-soft)] leading-relaxed">نزّل نسخة كاملة من كل الأقسام والأسئلة والاقتراحات من Firebase بملف JSON واحد وحفظها بجهازك.</p>
+            <button id="btn-export-json" class="sketch-btn btn-paper px-4 py-2 text-xs">تحميل نسخة احتياطية JSON</button>
+          </div>
+        </div>
+
+        <div class="sketch-card p-5 space-y-2 text-xs">
+          <h3 class="font-hand text-2xl font-bold mb-1">بيانات الحساب والربط</h3>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[var(--ink-muted)]">Project ID:</span>
+            <code id="info-project" class="font-mono font-bold bg-[var(--bg-soft)] px-2 py-0.5 rounded"></code>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[var(--ink-muted)]">حساب المدير:</span>
+            <code id="info-email" class="font-mono font-bold bg-[var(--bg-soft)] px-2 py-0.5 rounded"></code>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[var(--ink-muted)]">Your UID (للتحقق من قواعد الأمان):</span>
+            <code id="info-uid" class="font-mono font-bold bg-[var(--bg-soft)] px-2 py-0.5 rounded break-all"></code>
+            <button id="btn-copy-uid" class="sketch-btn btn-paper px-2.5 py-1 text-[11px]">نسخ UID</button>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- ==================== MODAL: QUESTION EDITOR ==================== -->
+  <div id="modal-question" class="modal-backdrop hidden">
+    <div class="sketch-card max-w-3xl w-full p-5 sm:p-6 my-6">
+      <div class="flex items-center justify-between gap-2 mb-4 pb-2 border-b border-dashed border-[var(--border)]/40">
+        <h2 id="mq-heading" class="font-hand text-2xl sm:text-3xl font-bold">إضافة سؤال جديد</h2>
+        <button data-close="modal-question" class="sketch-btn btn-paper w-8 h-8 flex items-center justify-center text-sm">✕</button>
+      </div>
+
+      <div id="mq-sugg-banner" class="hidden mb-3 text-xs px-3 py-2 rounded-lg border-2 border-dashed border-[var(--sage)] text-[var(--sage)] bg-[var(--sage)]/10 font-bold"></div>
+
+      <form id="question-form" method="post" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-bold mb-1" for="mq-type">نوع السؤال</label>
+            <select id="mq-type" class="adm-input">
+              <option value="questions">سؤال فردي</option>
+              <option value="daily">تحدي اليوم</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1" for="mq-cat">القسم</label>
+            <select id="mq-cat" class="adm-input"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1" for="mq-lang">لغة السؤال</label>
+            <select id="mq-lang" class="adm-input">
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1" for="mq-id">كود السؤال (اختياري)</label>
+            <input id="mq-id" type="text" dir="ltr" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="يتولّد تلقائياً" class="adm-input font-mono text-xs" />
+          </div>
+        </div>
+
+        <div id="mq-date-wrap" class="hidden">
+          <label class="block text-xs font-bold mb-1" for="mq-date">تاريخ الظهور بتوقيت بغداد (اختياري — اتركه فارغاً للدوران التلقائي)</label>
+          <input id="mq-date" type="date" dir="ltr" class="adm-input sm:w-56" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold mb-1" for="mq-title">عنوان السؤال *</label>
+          <input id="mq-title" type="text" required autocomplete="off" autocorrect="off" spellcheck="false" placeholder="مثال: أشهر 10 لاعبين عرب في التاريخ" class="adm-input font-semibold" />
+        </div>
+
+        <!-- Quick Bulk Paste Toggle -->
+        <div class="sketch-soft p-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold">تعبئة سريعة (لصق 10 سطور دفعة واحدة)</span>
+            <button id="btn-toggle-paste" type="button" class="sketch-btn btn-paper px-3 py-1 text-[11px]">فتح / إغلاق</button>
+          </div>
+          <div id="paste-box" class="hidden mt-2.5 space-y-2">
+            <p class="text-[11px] text-[var(--ink-muted)]">اكتب كل إجابة بسطر بالشكل: <code class="font-mono">الإجابة | مرادف1, مرادف2 | التلميح</code> (أو الاسم وحده).</p>
+            <textarea id="paste-textarea" rows="5" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" class="adm-input text-xs" placeholder="المسكوف | مسكوف | سمك مشوي عراقي&#10;الدولمة | دولمه | محاشي مشكلة"></textarea>
+            <button id="btn-apply-paste" type="button" class="sketch-btn btn-blue px-3.5 py-1.5 text-xs">تعبئة الخانات الـ 10</button>
+          </div>
+        </div>
+
+        <!-- 10 Items -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-xs font-bold">الإجابات العشرة (من #1 إلى #10) *</label>
+            <span class="text-[11px] text-[var(--ink-muted)]">المرادفات افصلها بفاصلة ( , )</span>
+          </div>
+          <div id="mq-items-container" class="space-y-2"></div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold mb-1" for="mq-pool">كلمات حقيقية إضافية خارج الـ 10 (اختياري — مفصولة بفاصلة)</label>
+          <textarea id="mq-pool" rows="2" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" class="adm-input text-xs" placeholder="مثال: مصر, العراق, فرنسا, تركيا"></textarea>
+        </div>
+
+        <div class="flex flex-wrap gap-2 pt-2 border-t border-dashed border-[var(--border)]/40">
+          <button id="btn-save-question" type="submit" class="sketch-btn btn-blue flex-1 py-2.5 text-sm">حفظ السؤال في Firebase</button>
+          <button type="button" data-close="modal-question" class="sketch-btn btn-paper px-5 py-2.5 text-sm">إلغاء</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CATEGORY EDITOR ==================== -->
+  <div id="modal-cat" class="modal-backdrop hidden">
+    <div class="sketch-card max-w-lg w-full p-5 sm:p-6 my-8">
+      <div class="flex items-center justify-between gap-2 mb-4 pb-2 border-b border-dashed border-[var(--border)]/40">
+        <h2 id="mc-heading" class="font-hand text-2xl font-bold">إضافة قسم جديد</h2>
+        <button data-close="modal-cat" class="sketch-btn btn-paper w-8 h-8 flex items-center justify-center text-sm">✕</button>
+      </div>
+
+      <form id="cat-form" method="post" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold mb-1" for="mc-name">اسم القسم *</label>
+            <input id="mc-name" type="text" required autocomplete="off" autocorrect="off" spellcheck="false" placeholder="مثال: رياضة" class="adm-input" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1" for="mc-id">كود القسم بالإنجليزي (ID)</label>
+            <input id="mc-id" type="text" dir="ltr" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="sports" class="adm-input font-mono text-xs" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold mb-1" for="mc-color">اللون</label>
+            <select id="mc-color" class="adm-input">
+              <option value="var(--accent-2)">أزرق حبر</option>
+              <option value="var(--accent)">أحمر طيني</option>
+              <option value="var(--sage)">أخضر هادئ</option>
+              <option value="var(--brass)">ذهبي نحاسي</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1" for="mc-order">الترتيب</label>
+            <input id="mc-order" type="number" min="1" max="999" value="11" class="adm-input" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold mb-1" for="mc-icon-preset">اختر أيقونة جاهزة</label>
+          <select id="mc-icon-preset" class="adm-input">
+            <option value='<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>'>علامة استفهام (عام)</option>
+            <option value='<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>'>نجمة (مميز / رياضة / أنمي)</option>
+            <option value='<circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/><line x1="2" y1="12" x2="22" y2="12"/>'>كرة أرضية (دول / جغرافيا)</option>
+            <option value='<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'>كتاب (ثقافة / أدب / دين)</option>
+            <option value='<path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/>'>كوب (أكل / مشروبات)</option>
+            <option value='<rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/>'>فيلم (سينما / مسلسلات)</option>
+            <option value='<rect x="2" y="6" width="20" height="12" rx="6"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="15" y1="13" x2="15.01" y2="13"/>'>يد تحكم (ألعاب)</option>
+            <option value='<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>'>كأس (بطولات / رياضة)</option>
+          </select>
+        </div>
+
+        <div class="flex gap-2 pt-2 border-t border-dashed border-[var(--border)]/40">
+          <button type="submit" class="sketch-btn btn-blue flex-1 py-2.5 text-sm">حفظ القسم</button>
+          <button type="button" data-close="modal-cat" class="sketch-btn btn-paper px-5 py-2.5 text-sm">إلغاء</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Firebase Config (same file used by index.html) -->
+  <script src="./js/dialog.js?v=142"></script>
+  <script src="./js/config.js?v=142"></script>
+
+  <script src="./js/admin.js?v=142"></script>
+</body>
+</html>
