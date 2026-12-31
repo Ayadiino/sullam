@@ -1,0 +1,21 @@
+# Cloudflare Workers static-assets redirects (path-level only).
+# Domain-level redirects (www -> apex, http -> https, workers.dev ->
+# apex) are NOT supported here; they are dashboard Redirect Rules —
+# see docs/INFRASTRUCTURE.md. Do not add absolute-host rules: Workers
+# static assets rejects them and the deploy fails validation.
+#
+# html_handling=auto-trailing-slash already 307s the .html forms to
+# the canonical clean URLs; these rules upgrade that to a permanent
+# 301 so search engines consolidate on / and /privacy.
+# Deliberately absent:
+# - /auth-action.html: links carry a one-time oobCode query; never
+#   put a redirect hop in front of it.
+# - the old /admin path: it must 404 after publish, never redirect
+#   (a redirect would leak the replacement panel path).
+# - the panel path itself: not named in any publicly served file.
+/index.html / 301
+/privacy.html /privacy 301
+/index / 301
+/privacy/ /privacy 301
+/index/ / 301
+/favicon.ico /assets/icon-192.png 301

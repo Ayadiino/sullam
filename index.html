@@ -1,25 +1,90 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-i18n-shell="index">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>سُلَّم — تحدي العشرة الكبار | Ayadiino</title>
-  <meta name="description" content="اخمّن أفضل 10 إجابات، اصعد السُلَّم درجة بدرجة، ونافس على لوحة المتصدرين في لعبة القوائم العربية من Ayadiino." />
+  <title>سُلَّم — تحدي العشرة الكبار</title>
+  <meta name="description" data-en-description="Guess the top 10 answers, climb the ladder step by step, and compete on the leaderboard in Ayadiino's Top 10 list game." content="خمّن أفضل 10 إجابات، اصعد السُلَّم درجة بدرجة، ونافس على لوحة المتصدرين في لعبة القوائم العربية من Ayadiino." />
+  <link rel="canonical" href="https://sullam.xyz/" />
 
   <!-- Open Graph / المشاركة على واتساب وتيليكرام -->
-  <meta property="og:title" content="سُلَّم — تحدي العشرة الكبار | Ayadiino" />
-  <meta property="og:description" content="اخمّن أفضل 10 إجابات في 10 أقسام مختلفة، وجرّب تحدي اليوم والدقيقة الذهبية." />
+  <meta property="og:title" content="سُلَّم — تحدي العشرة الكبار" />
+  <meta property="og:description" content="خمّن أفضل 10 إجابات، اصعد السُلَّم درجة بدرجة، ونافس على لوحة المتصدرين في لعبة القوائم العربية من Ayadiino." />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="ar_IQ" />
 
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/icon-180.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <meta name="theme-color" content="#17181c" />
-  <meta property="og:url" content="https://sullam.mhamadfaruq28.workers.dev/" />
-  <meta property="og:image" content="https://sullam.mhamadfaruq28.workers.dev/assets/og-banner.jpg" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FAF5EB" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#181613" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="سُلَّم | Sullam" />
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <meta property="og:site_name" content="سُلَّم | Sullam" />
+  <meta property="og:url" content="https://sullam.xyz/" />
+  <meta property="og:image" content="https://sullam.xyz/assets/og-banner.jpg" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1600" />
+  <meta property="og:image:height" content="700" />
+  <meta property="og:image:alt" content="شعار لعبة سُلَّم — تحدي العشرة الكبار" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content="https://sullam.mhamadfaruq28.workers.dev/assets/og-banner.jpg" />
+  <meta name="twitter:title" content="سُلَّم — تحدي العشرة الكبار" />
+  <meta name="twitter:description" content="خمّن أفضل 10 إجابات، اصعد السُلَّم درجة بدرجة، ونافس على لوحة المتصدرين في لعبة القوائم العربية من Ayadiino." />
+  <meta name="twitter:image" content="https://sullam.xyz/assets/og-banner.jpg" />
+  <meta name="twitter:image:alt" content="شعار لعبة سُلَّم — تحدي العشرة الكبار" />
+
+  <!-- Structured data: WebSite + the game itself. application/ld+json
+       is a data block, not executable script, so the script-src CSP
+       does not block it. -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://sullam.xyz/#website",
+        "url": "https://sullam.xyz/",
+        "name": "سُلَّم | Sullam",
+        "alternateName": "Sullam",
+        "description": "خمّن أفضل 10 إجابات، اصعد السُلَّم درجة بدرجة، ونافس على لوحة المتصدرين في لعبة القوائم العربية من Ayadiino.",
+        "inLanguage": ["ar", "en"],
+        "publisher": { "@id": "https://sullam.xyz/#ayadiino" }
+      },
+      {
+        "@type": ["VideoGame", "WebApplication"],
+        "@id": "https://sullam.xyz/#game",
+        "url": "https://sullam.xyz/",
+        "name": "سُلَّم — تحدي العشرة الكبار",
+        "alternateName": "Sullam",
+        "description": "خمّن أفضل 10 إجابات، اصعد السُلَّم درجة بدرجة، ونافس على لوحة المتصدرين في لعبة القوائم العربية من Ayadiino.",
+        "inLanguage": ["ar", "en"],
+        "genre": ["Trivia", "Word game"],
+        "gamePlatform": "Web browser",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Any (web browser)",
+        "browserRequirements": "Requires JavaScript",
+        "image": "https://sullam.xyz/assets/og-banner.jpg",
+        "author": { "@id": "https://sullam.xyz/#ayadiino" },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "IQD",
+          "availability": "https://schema.org/InStock"
+        },
+        "isPartOf": { "@id": "https://sullam.xyz/#website" }
+      },
+      {
+        "@type": "Person",
+        "@id": "https://sullam.xyz/#ayadiino",
+        "name": "Ayadiino",
+        "sameAs": ["https://youtube.com/@ayadiino"]
+      }
+    ]
+  }
+  </script>
 
   <!-- Arabic Fonts: Amiri + IBM Plex Sans Arabic -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -27,46 +92,49 @@
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <!-- Tailwind CSS (self-hosted compiled build, see tailwind.config.js) -->
-  <link rel="stylesheet" href="./css/tailwind.css?v=142" />
+  <link rel="stylesheet" href="./css/tailwind.css?v=165" />
 
   <!-- Custom Sketchbook Theme -->
-  <link rel="stylesheet" href="./css/styles.css?v=142" />
-  <link rel="stylesheet" href="./css/retention.css?v=142" />
+  <link rel="stylesheet" href="./css/styles.css?v=165" />
+  <link rel="stylesheet" href="./css/retention.css?v=165" />
 
   <!-- Sync theme immediately to prevent white flash -->
   <style>/* critical toast: inline so stale cached CSS cannot clip messages */
-#toast{position:fixed!important;left:12px!important;right:12px!important;margin-inline:auto!important;width:max-content!important;max-width:min(480px,calc(100vw - 24px))!important;transform:none!important;text-align:center!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word;box-sizing:border-box;z-index:200!important}
+#toast{position:fixed!important;left:max(12px,env(safe-area-inset-left))!important;right:max(12px,env(safe-area-inset-right))!important;margin-inline:auto!important;width:max-content!important;max-width:min(480px,calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)))!important;transform:none!important;text-align:center!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word;box-sizing:border-box;z-index:200!important}
 #toast{bottom:calc(92px + env(safe-area-inset-bottom) + var(--kb-offset,0px))!important}
   </style>
-  <script src="./js/theme-init.js?v=142"></script>
+  <script src="./js/theme-init.js?v=165"></script>
 </head>
 <body class="gate-open">
 
   <!-- LOGIN GATE: first screen on site open -->
-  <div id="login-gate" class="fixed inset-0 z-[90] bg-[var(--bg-paper)] overflow-y-auto">
+  <div id="login-gate" role="dialog" aria-modal="true" aria-labelledby="gate-title" class="fixed inset-0 z-[90] bg-[var(--bg-paper)] overflow-y-auto">
     <div class="absolute top-3 inset-x-3 flex items-center justify-between z-10">
       <button id="gate-btn-lang" type="button" class="sketch-btn btn-paper h-9 px-3 text-xs font-bold">EN</button>
-      <button id="gate-btn-mute" type="button" class="sketch-btn btn-paper h-9 px-3 text-xs font-bold" aria-label="كتم الصوت">الصوت: شغال</button>
+      <button id="gate-btn-mute" type="button" class="sketch-btn btn-paper h-9 px-3 text-xs font-bold" aria-label="الصوت: شغال" aria-pressed="false">الصوت: شغال</button>
     </div>
     <div class="min-h-full flex flex-col items-center justify-center px-4 py-10">
-      <img src="./assets/icon-192.png" width="112" height="112" alt="سُلَّم" class="w-28 h-28 rounded-[28px] shadow-lg mb-3" />
-      <h1 class="font-hand text-5xl font-bold leading-[1.45] mb-1">سُلَّم</h1>
+      <img src="./assets/icon-192.png" width="112" height="112" alt="" class="w-28 h-28 rounded-[28px] shadow-lg mb-3" />
+      <p id="gate-title" tabindex="-1" class="font-hand text-4xl font-bold leading-[1.45] mb-1">سُلَّم</p>
       <p class="text-sm text-[var(--ink-soft)] mb-6 text-center">سجل دخولك حتى تنحفظ بياناتك ونقاطك، وبعدها العب.</p>
       <div class="sketch-soft p-3.5 mb-4 w-full max-w-xl text-xs sm:text-sm leading-relaxed">
         <p class="font-bold mb-1">شلون تلعب؟</p>
-        <p>خمّن إجابات القائمة العشرة: الأول +30، الثاني +20، والباقي +10. عندك 5 محاولات، والتلميح بـ -20 نقطة.</p>
-        <p class="mt-1.5 text-[var(--ink-muted)]">الدخول كضيف: تلعب فردي والدقيقة الذهبية، بس تحدي اليوم ولوحة المتصدرين للإيميل المؤكد، وتسجيل الخروج ينهي حساب الضيف ونقاطه.</p>
+        <p>خمّن إجابات القائمة العشرة: الأول +30، الثاني +20، والباقي +10. عندك 5 محاولات، والتلميح يكلّف 20 نقطة.</p>
+        <p class="mt-1.5 text-[var(--ink-muted)]">الدخول كضيف: تلعب فردي والدقيقة الذهبية، بس تحدي اليوم ولوحة المتصدرين للإيميل المؤكد، وتسجيل الخروج يحذف حساب الضيف وملفه وحجز اسمه وبياناته المحلية وينهي نقاطه ويحرر اسمك (قد تبقى إحصاءات بدون اسم وصفوف لوحات قديمة واقتراحات أرسلتها مرتبطة بمعرّف مجهول).</p>
       </div>
+      <noscript><div class="sketch-soft p-3.5 mb-4 w-full max-w-xl text-xs sm:text-sm leading-relaxed text-center"><p class="font-bold mb-1">سُلَّم تحتاج جافاسكربت حتى تشتغل.</p><p>فعّل الجافاسكربت في متصفحك وبعدها حدّث الصفحة للعب. <span lang="en" dir="ltr">Sullam needs JavaScript to run — enable it and reload to play.</span></p></div></noscript>
       <div id="login-gate-card" class="w-full max-w-xl"><p class="text-center text-sm" style="text-align:center">جارٍ التحقق من تسجيل الدخول…</p></div>
+      <p class="text-[11px] text-[var(--ink-muted)] mt-4"><a href="./privacy" class="underline font-bold inline-flex items-center min-h-[44px] px-2">الخصوصية والشروط</a></p>
     </div>
   </div>
 
   <!-- TOP BAR -->
   <header class="sticky top-0 z-30 border-b-2 border-[var(--border)] bg-[var(--bg-paper)]/95 backdrop-blur-sm">
     <div class="max-w-4xl mx-auto px-3 py-2.5 flex items-center justify-between gap-2">
-      <button id="btn-home-logo" class="flex items-center gap-3 text-right focus:outline-none group shrink-0">
+      <!-- No focus:outline-none: the global :focus-visible ring in css/styles.css must show for keyboard users (v147). rounded-xl is already in the compiled Tailwind build. -->
+      <button id="btn-home-logo" class="flex items-center gap-3 text-right rounded-xl group shrink-0">
         <span class="w-11 h-11 rounded-xl border-2 border-[var(--border)] bg-[var(--bg-card)] shadow-[2px_2px_0_var(--shadow)] flex items-center justify-center group-hover:-rotate-3 transition-transform shrink-0">
-          <img src="./assets/icon-192.png" alt="سُلَّم" class="w-9 h-9 rounded-lg" />
+          <img src="./assets/icon-192.png" alt="" class="w-9 h-9 rounded-lg" />
         </span>
         <span class="flex flex-col justify-center">
           <span class="font-hand text-2xl font-bold leading-[1.3] block">سُلَّم</span>
@@ -80,16 +148,16 @@
           <img id="account-avatar" class="w-full h-full object-cover hidden" alt="" />
           <span id="account-label" class="text-sm font-bold">؟</span>
         </button>
-        <button id="btn-sound" class="sketch-btn btn-paper w-9 h-9 flex items-center justify-center" title="الصوت" aria-label="تبديل الصوت">
+        <button id="btn-sound" class="sketch-btn btn-paper w-9 h-9 flex items-center justify-center" title="الصوت" aria-label="كتم الصوت" aria-pressed="false">
           <svg id="icon-sound-on" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
           <svg id="icon-sound-off" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
         </button>
 
-        <button id="btn-music" class="sketch-btn btn-paper w-9 h-9 flex items-center justify-center" title="الموسيقى" aria-label="تبديل الموسيقى">
+        <button id="btn-music" class="sketch-btn btn-paper w-9 h-9 flex items-center justify-center" title="الموسيقى" aria-label="كتم الموسيقى" aria-pressed="false">
           <svg id="icon-music-on" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
           <svg id="icon-music-off" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><line x1="3" y1="3" x2="21" y2="21"/></svg>
         </button>
-        <button id="btn-theme" class="sketch-btn btn-paper w-9 h-9 flex items-center justify-center" title="الوضع الليلي / النهاري" aria-label="تبديل الوضع الليلي والنهاري">
+        <button id="btn-theme" class="sketch-btn btn-paper w-9 h-9 flex items-center justify-center" title="الوضع الليلي / النهاري" aria-label="الوضع الليلي" aria-pressed="false">
           <svg id="icon-moon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           <svg id="icon-sun" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
         </button>
@@ -103,9 +171,9 @@
   <!-- MAIN CONTAINER -->
   <main class="flex-1 min-w-0 max-w-4xl w-full mx-auto px-4 pt-7 pb-10">
 
-    <!-- Warning if opened locally via file:// without a server -->
-    <div id="data-error-banner" class="hidden sketch-soft p-3.5 mb-5 text-center text-xs sm:text-sm border-[var(--accent)] text-[var(--accent)] font-semibold">
-      تنبيه: ملفات الأسئلة منفصلة داخل مجلد <code class="font-mono">data/</code>؛ لتشغيلها محلياً استخدم Live Server أو ارفع المشروع على GitHub و Cloudflare Pages.
+    <!-- Shown when the questions fail to load (see loadGameData in js/app.js) -->
+    <div id="data-error-banner" role="alert" class="hidden sketch-soft p-3.5 mb-5 text-center text-xs sm:text-sm border-[var(--accent)] text-[var(--accent)] font-semibold">
+      تعذّر تحميل الأسئلة حالياً. تأكد من اتصالك بالإنترنت، وبعدها حدّث الصفحة وحاول مرة ثانية.
     </div>
 
     <!-- SCREEN 1: HOME -->
@@ -115,14 +183,14 @@
           لعبة القوائم العربية
         </span>
 
-        <h1 class="font-hand text-6xl sm:text-7xl font-bold leading-[1.45] tracking-normal mb-2">سُلَّم</h1>
+        <h1 id="home-title" tabindex="-1" class="font-hand text-6xl sm:text-7xl font-bold leading-[1.45] tracking-normal mb-2">سُلَّم</h1>
 
         <svg viewBox="0 0 220 14" class="w-40 sm:w-48 h-3.5 mx-auto mb-4 text-[var(--accent)]" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round">
           <path d="M4 9 Q 55 2, 110 8 T 216 6" />
         </svg>
 
         <p class="text-sm sm:text-base text-[var(--ink-soft)] leading-relaxed">
-          اخمّن أفضل 10 إجابات، اصعد السُلَّم درجة بدرجة، ونافس على لوحة المتصدرين.
+          خمّن أفضل 10 إجابات، اصعد السُلَّم درجة بدرجة، ونافس على لوحة المتصدرين.
         </p>
       </div>
 
@@ -136,12 +204,12 @@
             <div class="w-12 h-12 rounded-xl border-2 border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center mb-4 text-[var(--accent-2)]">
               <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
             </div>
-            <h2 class="font-hand text-3xl font-bold leading-snug mb-1.5">اللعب الفردي</h2>
-            <p class="text-xs sm:text-sm text-[var(--ink-soft)] leading-relaxed">اختر قسمك المفضل من 10 أقسام وابدأ تحدي العشرة الكبار.</p>
+            <span class="font-hand text-2xl font-bold leading-snug mb-1.5 block">اللعب الفردي</span>
+            <p class="text-xs sm:text-sm text-[var(--ink-soft)] leading-relaxed">اختر قسمك المفضل من 11 قسماً وابدأ تحدي العشرة الكبار.</p>
           </div>
           <div class="flex items-center gap-1.5 text-xs font-bold text-[var(--accent-2)] mt-5">
             <span>اختر القسم</span>
-            <svg class="w-4 h-4 transition-transform group-hover:-translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg>
+            <svg class="dir-arrow w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg>
           </div>
         </button>
 
@@ -152,14 +220,14 @@
               <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 15l2 2 4-4"/></svg>
             </div>
             <div class="flex items-center justify-between gap-2 mb-1.5">
-              <h2 class="font-hand text-3xl font-bold leading-snug">تحدي اليوم</h2>
+              <span class="font-hand text-2xl font-bold leading-snug">تحدي اليوم</span>
               <span id="home-daily-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--bg-soft)] text-[var(--sage)]">متاح</span>
             </div>
-            <p class="text-xs sm:text-sm text-[var(--ink-soft)] leading-relaxed">تحدي موحّد للجميع يتجدد كل يوم منتصف الليل — أكمله مرة واحدة باليوم.</p>
+            <p class="text-xs sm:text-sm text-[var(--ink-soft)] leading-relaxed">تحدي بسؤال موحّد لكل لاعبي نفس اللغة، يتجدد كل يوم منتصف الليل — وبدء التحدي ينحسب محاولة اليوم.</p>
           </div>
           <div class="flex items-center gap-1.5 text-xs font-bold text-[var(--brass)] mt-5">
             <span id="home-daily-cta">ادخل التحدي</span>
-            <svg class="w-4 h-4 transition-transform group-hover:-translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg>
+            <svg class="dir-arrow w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg>
           </div>
         </button>
 
@@ -170,26 +238,27 @@
               <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9 2h6"/><path d="M12 2v3"/></svg>
             </div>
             <div class="flex items-center justify-between gap-2 mb-1.5">
-              <h2 class="font-hand text-3xl font-bold leading-snug">الدقيقة الذهبية</h2>
+              <span class="font-hand text-2xl font-bold leading-snug">الدقيقة الذهبية</span>
               <span id="home-speed-best" class="text-[10px] font-bold px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--bg-soft)] text-[var(--amber)] shrink-0">60 ثانية</span>
             </div>
             <p class="text-xs sm:text-sm text-[var(--ink-soft)] leading-relaxed">حل سؤال ورا سؤال خلال 60 ثانية! كل ما تحل أكثر، تصعب الأسئلة أكثر.</p>
           </div>
           <div class="flex items-center gap-1.5 text-xs font-bold text-[var(--sage)] mt-5">
             <span>ابدأ السباق</span>
-            <svg class="w-4 h-4 transition-transform group-hover:-translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg>
+            <svg class="dir-arrow w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg>
           </div>
         </button>
       </div>
     <div class="sketch-card p-5 mt-6 max-w-xl mx-auto">
         <h2 class="font-hand text-2xl font-bold mb-2">لوحة المتصدرين</h2>
-        <div class="flex gap-2 mb-3">
-          <button data-lb="daily" class="sketch-btn btn-blue flex-1 py-1.5 text-xs">اليوم</button>
-          <button data-lb="weekly" class="sketch-btn btn-paper flex-1 py-1.5 text-xs">الأسبوع</button>
-          <button data-lb="challenge" class="sketch-btn btn-paper flex-1 py-1.5 text-xs">تحدي اليوم</button>
-          <button data-lb="golden" class="sketch-btn btn-paper flex-1 py-1.5 text-xs">الدقيقة الذهبية</button>
+        <div class="flex gap-2 mb-3" role="group" aria-label="لوحة المتصدرين">
+          <button data-lb="daily" class="sketch-btn btn-blue flex-1 py-1.5 text-xs" aria-pressed="true">اليوم</button>
+          <button data-lb="weekly" class="sketch-btn btn-paper flex-1 py-1.5 text-xs" aria-pressed="false">الأسبوع</button>
+          <button data-lb="challenge" class="sketch-btn btn-paper flex-1 py-1.5 text-xs" aria-pressed="false">تحدي اليوم</button>
+          <button data-lb="golden" class="sketch-btn btn-paper flex-1 py-1.5 text-xs" aria-pressed="false">الدقيقة الذهبية</button>
         </div>
         <p id="lb-guest-note" class="hidden text-[11px] font-bold text-[var(--brass)] mb-2">أنت ضيف أو إيميلك غير مؤكد — نقاطك ما تنحسب بلوحة المتصدرين.</p>
+        <p id="lb-status-summary" class="visually-hidden i18n-skip" role="status" aria-live="polite">جارٍ تحميل لوحة المتصدرين…</p>
         <div id="golden-leaderboard-list"><p class="text-xs text-[var(--ink-muted)]">جارٍ التحميل…</p></div>
       </div>
       <div class="flex gap-2 mt-4 max-w-xl mx-auto">
@@ -202,9 +271,9 @@
     <section id="screen-categories" class="screen">
       <div class="flex items-center justify-between gap-3 mb-6">
         <button class="btn-back-home sketch-btn btn-paper px-3.5 py-1.5 text-xs flex items-center gap-1.5">
-          <span>→</span><span>الرئيسية</span>
+          <span class="dir-arrow" aria-hidden="true">→</span><span>الرئيسية</span>
         </button>
-        <h1 class="font-hand text-3xl font-bold">اختر القسم</h1>
+        <h2 class="font-hand text-2xl font-bold">اختر القسم</h2>
         <span class="w-16"></span>
       </div>
 
@@ -214,10 +283,10 @@
     </section>
 
     <div id="profile-drawer" class="hidden fixed inset-0 z-[85] bg-black/50 backdrop-blur-[2px]">
-      <div class="absolute top-0 right-0 h-full w-[min(360px,92vw)] overflow-y-auto bg-[var(--bg-paper)] border-l-2 border-[var(--border)] p-5 shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-labelledby="profile-title" class="absolute top-0 right-0 h-full w-[min(360px,92vw)] overflow-y-auto bg-[var(--bg-paper)] border-l-2 border-[var(--border)] p-5 shadow-2xl">
         <div class="flex items-center justify-between mb-4">
-          <h2 class="font-hand text-3xl font-bold">حسابي</h2>
-          <button id="btn-close-profile" class="text-lg font-bold px-2">✕</button>
+          <h2 id="profile-title" class="font-hand text-2xl font-bold">حسابي</h2>
+          <button id="btn-close-profile" class="text-lg font-bold px-2" aria-label="إغلاق">✕</button>
         </div>
         <div id="profile-body"></div>
       </div>
@@ -226,7 +295,7 @@
     <section id="screen-play" class="screen">
       <div class="flex items-center justify-between gap-2 mb-4">
         <button id="btn-play-back" class="sketch-btn btn-paper px-3 py-1.5 text-xs flex items-center gap-1.5">
-          <span>→</span><span id="play-back-label">تغيير القسم</span>
+          <span class="dir-arrow" aria-hidden="true">→</span><span id="play-back-label">تغيير القسم</span>
         </button>
         <span id="play-mode-pill" class="text-xs font-bold px-3 py-1 rounded-full border border-dashed border-[var(--border)] bg-[var(--bg-soft)]">اللعب الفردي</span>
         <button id="btn-play-rules" class="sketch-btn btn-paper px-3 py-1.5 text-xs text-[var(--ink-muted)]">القوانين</button>
@@ -250,23 +319,23 @@
 
         <div id="speed-timer-wrap" class="hidden mb-4 max-w-xl mx-auto">
           <div class="flex items-center justify-between text-xs font-bold mb-1.5">
-            <span class="flex items-center gap-1.5 text-[var(--amber)]"><span>⏱</span><span>الوقت المتبقي</span></span>
+            <span class="flex items-center gap-1.5 text-[var(--amber)]"><span aria-hidden="true">⏱</span><span>الوقت المتبقي</span></span>
             <span id="speed-time-text" class="font-mono text-sm font-extrabold text-[var(--ink)]">60 ث</span>
           </div>
-          <div class="speed-track">
+          <div class="speed-track" role="progressbar" aria-label="الوقت المتبقي" aria-valuemin="0" aria-valuemax="60" aria-valuenow="60">
             <div id="speed-bar-fill" class="speed-fill" style="width:100%"></div>
           </div>
         </div>
 
         <div class="text-center mb-5">
-          <h1 id="q-title" class="font-hand text-2xl sm:text-3xl font-bold leading-relaxed">...</h1>
+          <h2 id="q-title" class="font-hand text-xl sm:text-2xl font-bold leading-relaxed break-words" dir="auto">...</h2>
           <svg viewBox="0 0 260 12" class="w-48 sm:w-64 h-3 mx-auto mt-1 text-[var(--accent)]" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
             <path d="M4 7 Q 65 2, 130 7 T 256 6" />
           </svg>
         </div>
 
         <form id="guess-form" method="post" class="flex gap-2 w-full min-w-0 max-w-xl mx-auto" autocomplete="off">
-          <input id="guess-input" type="text" aria-label="اكتب إجابتك" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send" placeholder="اكتب إجابتك هنا..." class="flex-1 min-w-0 w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3.5 sm:px-4 py-2.5 text-base font-semibold focus:outline-none focus:ring-2 focus:ring-[var(--accent-2)]/30" />
+          <input id="guess-input" dir="auto" type="text" maxlength="120" aria-label="اكتب إجابتك" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send" placeholder="اكتب إجابتك هنا..." class="flex-1 min-w-0 w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3.5 sm:px-4 py-2.5 text-base font-semibold focus:ring-2 focus:ring-[var(--accent-2)]/30" />
           <button id="btn-guess" type="submit" class="sketch-btn btn-blue px-4 sm:px-6 py-2.5 text-sm sm:text-base shrink-0">تحقق</button>
         </form>
 
@@ -292,7 +361,7 @@
       <div id="daily-done-card" class="hidden sketch-card p-5 mt-6 text-center">
         <p class="text-xs font-bold text-[var(--sage)] mb-1">أكملت تحدي اليوم</p>
         <h2 class="font-hand text-2xl font-bold mb-1">نتيجتك: <span id="daily-done-score" class="text-[var(--accent-2)]">0</span> نقطة</h2>
-        <p id="daily-done-note" class="text-xs text-[var(--ink-muted)] mb-4">يتجدد التحدي بسؤال جديد كل يوم منتصف الليل بتوقيت بغداد — نفس السؤال لكل اللاعبين.</p>
+        <p id="daily-done-note" class="text-xs text-[var(--ink-muted)] mb-4">يتجدد التحدي بسؤال جديد كل يوم منتصف الليل بتوقيت بغداد — نفس السؤال لكل لاعبي نفس اللغة.</p>
         <div id="daily-chart-holder" class="max-w-md mx-auto"></div>
         <div id="ret-result-card" class="mt-4"></div>
         <div id="daily-leaderboard-card" class="lb-card"></div>
@@ -305,11 +374,11 @@
   <footer class="border-t-2 border-[var(--border)] bg-[var(--bg-card)]/70 py-5 px-4 mt-auto">
     <div class="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-right">
       <p class="text-xs sm:text-sm font-semibold text-[var(--ink-soft)]">
-        © 2026 جميع الحقوق محفوظة — <span class="text-[var(--ink)] font-bold">Ayadiino</span>
+        © 2026 جميع الحقوق محفوظة — <span class="text-[var(--ink)] font-bold">Ayadiino</span> <span class="text-[10px] text-[var(--ink-muted)] font-normal" dir="ltr">v2.0</span>
       </p>
-      <a href="./privacy.html" class="text-xs sm:text-sm font-semibold text-[var(--ink-soft)] underline underline-offset-4 min-h-[44px] inline-flex items-center px-2">الخصوصية والشروط</a>
-      <a href="https://youtube.com/@ayadiino?si=KtgJZnidI6sBU5Hg" target="_blank" rel="noopener"
-         class="sketch-btn btn-yt px-4 py-2 text-xs sm:text-sm flex items-center gap-2">
+      <a href="./privacy" class="text-xs sm:text-sm font-semibold text-[var(--ink-soft)] underline underline-offset-4 min-h-[44px] inline-flex items-center px-2">الخصوصية والشروط</a>
+      <a href="https://youtube.com/@ayadiino" target="_blank" rel="noopener"
+         class="sketch-btn btn-yt px-4 py-2 text-xs sm:text-sm flex items-center gap-2 min-h-[44px]">
         <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor">
           <path d="M23.498 6.186a2.994 2.994 0 0 0-2.107-2.117C19.532 3.562 12 3.562 12 3.562s-7.532 0-9.391.507A2.994 2.994 0 0 0 .502 6.186C0 8.055 0 12 0 12s0 3.945.502 5.814a2.994 2.994 0 0 0 2.107 2.117c1.859.507 9.391.507 9.391.507s7.532 0 9.391-.507a2.994 2.994 0 0 0 2.107-2.117C24 15.945 24 12 24 12s0-3.945-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
         </svg>
@@ -320,27 +389,27 @@
 
   <!-- MODAL: RULES -->
   <div id="modal-rules" class="hidden fixed inset-0 z-[80] bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4">
-    <div class="sketch-card max-w-md w-full p-6 max-h-[calc(100dvh-2rem)] overflow-y-auto">
+    <div role="dialog" aria-modal="true" aria-labelledby="rules-title" class="sketch-card max-w-md w-full p-6 max-h-[calc(100dvh-2rem)] overflow-y-auto">
       <div class="flex items-center justify-between mb-3">
-        <h2 class="font-hand text-2xl font-bold">قوانين «سُلَّم»</h2>
-        <button data-close="modal-rules" class="text-lg font-bold px-2">✕</button>
+        <h2 id="rules-title" class="font-hand text-2xl font-bold">قوانين «سُلَّم»</h2>
+        <button data-close="modal-rules" class="text-lg font-bold px-2" aria-label="إغلاق">✕</button>
       </div>
       <ul class="text-sm text-[var(--ink-soft)] space-y-2.5 leading-relaxed list-disc list-inside">
         <li><strong>النقاط:</strong> الأول (+30)، الثاني (+20)، المراكز 3 إلى 10 (+10).</li>
         <li><strong>كلمة غير مفهومة / عشوائية:</strong> يظهر تنبيه أصفر <strong>ولا تُخصم محاولة</strong>.</li>
         <li><strong>كلمة حقيقية خارج الـ 10:</strong> تنخصم محاولة واحدة من الـ 5.</li>
-        <li><strong>التلميح:</strong> يكشف حرفاً ومعلومة إن وجدت مقابل <strong>-20 نقطة</strong>، بحد أقصى 3 بالجولة.</li>
-        <li><strong>الدقيقة الذهبية:</strong> أسئلة متتالية خلال 60 ثانية، الخطأ ما يخصم وقت، والصعوبة تزيد كل 10 إجابات صحيحة.</li>
-        <li><strong>تحدي اليوم:</strong> للمسجلين بالإيميل فقط، نفس السؤال لكل اللاعبين بنفس اللغة، ويتجدد كل يوم منتصف الليل بتوقيت بغداد.</li>
+        <li><strong>التلميح:</strong> يكشف أول حرف مميز من إجابة مخفية (بدون «ال» التعريف) مقابل <strong>20 نقطة</strong>، بحد أقصى 3 بالجولة.</li>
+        <li><strong>الدقيقة الذهبية:</strong> أسئلة متتالية خلال 60 ثانية، الخطأ ما يخصم وقت، والصعوبة تزيد كل 10 إجابات صحيحة حتى حدها الأقصى، وتگدر تتخطى 5 أسئلة بالجولة.</li>
+        <li><strong>تحدي اليوم:</strong> للإيميل المؤكد فقط، نفس السؤال لكل اللاعبين بنفس اللغة، ويتجدد كل يوم منتصف الليل بتوقيت بغداد.</li>
       </ul>
     </div>
   </div>
 
   <!-- MODAL: ROUND END -->
   <div id="modal-end" class="hidden fixed inset-0 z-[80] bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4">
-    <div class="sketch-card max-w-md w-full p-6 text-center">
+    <div role="dialog" aria-modal="true" aria-labelledby="end-title" class="sketch-card max-w-md w-full p-6 text-center">
       <p id="end-kicker" class="text-xs font-bold text-[var(--accent)] mb-1">انتهت الجولة</p>
-      <h2 id="end-title" class="font-hand text-3xl font-bold mb-3">عاشت إيدك!</h2>
+      <h2 id="end-title" class="font-hand text-2xl font-bold mb-3">عاشت إيدك!</h2>
       <div class="grid grid-cols-2 gap-3 mb-4">
         <div class="sketch-soft p-3">
           <p class="text-[11px] text-[var(--ink-muted)]">النقاط</p>
@@ -366,15 +435,16 @@
 
   <!-- MODAL: DAILY LEADERBOARD -->
   <div id="modal-leaderboard" class="hidden fixed inset-0 z-[85] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
-    <div class="sketch-card max-w-md w-full p-5 sm:p-6 my-6">
+    <div role="dialog" aria-modal="true" aria-labelledby="modal-lb-title" class="sketch-card max-w-md w-full p-5 sm:p-6 my-6">
       <div class="washi-tape"></div>
       <div class="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-dashed border-[var(--border)]/40">
         <div>
-          <h2 class="font-hand text-2xl sm:text-3xl font-bold leading-tight">🏆 متصدرو تحدي اليوم</h2>
+          <h2 id="modal-lb-title" class="font-hand text-xl sm:text-2xl font-bold leading-tight"><span aria-hidden="true">🏆</span> متصدرو تحدي اليوم</h2>
           <p id="modal-lb-date" class="text-[11px] text-[var(--ink-muted)] font-mono"></p>
         </div>
         <button data-close="modal-leaderboard" class="sketch-btn btn-paper w-8 h-8 flex items-center justify-center text-sm shrink-0" aria-label="إغلاق">✕</button>
       </div>
+      <p id="modal-lb-status-summary" class="visually-hidden i18n-skip" role="status" aria-live="polite"></p>
       <div id="modal-lb-body"></div>
       <div class="mt-4 flex gap-2">
         <button id="btn-lb-modal-refresh" type="button" class="sketch-btn btn-paper flex-1 py-2 text-xs">تحديث</button>
@@ -384,18 +454,18 @@
   </div>
 
   <!-- Scripts (in dependency order) -->
-  <script src="./js/dialog.js?v=142"></script>
-  <script src="./js/config.js?v=142"></script>
-  <script src="./js/sound.js?v=142"></script>
-  <script src="./js/validation.js?v=142"></script>
-  <script src="./js/retention.js?v=142"></script>
-  <script src="./js/vendor/firebase-app-compat.js?v=142"></script>
-  <script src="./js/vendor/firebase-auth-compat.js?v=142"></script>
-  <script src="./js/vendor/firebase-database-compat.js?v=142"></script>
-  <script src="./js/verifier-config.js?v=142"></script>
-  <script src="./js/verifier.js?v=142"></script>
-  <script src="./js/app.js?v=142"></script>
-  <script src="./js/multiplayer.js?v=142"></script>
-  <script src="./js/i18n.js?v=142"></script>
+  <script src="./js/dialog.js?v=165"></script>
+  <script src="./js/config.js?v=165"></script>
+  <script src="./js/sound.js?v=165"></script>
+  <script src="./js/validation.js?v=165"></script>
+  <script src="./js/retention.js?v=165"></script>
+  <script src="./js/vendor/firebase-app-compat.js?v=165"></script>
+  <script src="./js/vendor/firebase-auth-compat.js?v=165"></script>
+  <script src="./js/vendor/firebase-database-compat.js?v=165"></script>
+  <script src="./js/verifier-config.js?v=165"></script>
+  <script src="./js/verifier.js?v=165"></script>
+  <script src="./js/app.js?v=165"></script>
+  <script src="./js/multiplayer.js?v=165"></script>
+  <script src="./js/i18n.js?v=165"></script>
 </body>
 </html>

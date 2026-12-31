@@ -1,1 +1,37 @@
-{"background_color":"#17181c","description":"اخمّن أفضل 10 إجابات، اصعد السُلَّم درجة بدرجة، ونافس أصدقاءك أو العالم.","dir":"rtl","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"./assets/icon-192.png","type":"image/png"},{"purpose":"any","sizes":"512x512","src":"./assets/icon-512.png","type":"image/png"}],"lang":"ar","name":"سُلَّم — تحدي العشرة الكبار","scope":"./","short_name":"سُلَّم","start_url":"./","theme_color":"#17181c"}
+{
+  "background_color": "#FAF5EB",
+  "description": "خمّن أفضل 10 إجابات، اصعد السُلَّم درجة بدرجة، ونافس على لوحة المتصدرين في لعبة القوائم العربية من Ayadiino. / Guess the top 10 answers, climb the ladder step by step, and compete on the leaderboard in Ayadiino’s Top 10 list game.",
+  "dir": "rtl",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "./assets/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "./assets/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "./assets/icon-maskable-512.png",
+      "type": "image/png"
+    }
+  ],
+  "id": "./",
+  "lang": "ar",
+  "name": "سُلَّم — تحدي العشرة الكبار",
+  "scope": "./",
+  "short_name": "سُلَّم",
+  "start_url": "./",
+  "theme_color": "#FAF5EB",
+  "categories": [
+    "games",
+    "entertainment"
+  ]
+}

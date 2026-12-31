@@ -9,44 +9,50 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/icon-180.png" />
   <meta name="theme-color" content="#17181c" />
+  <meta name="color-scheme" content="light dark" />
+  <!-- Critical canvas + dark contrast before CSS/fonts arrive: no
+       white flash for dark players on this cold-load page, and the
+       lightened dark accent gets dark text (~2.7:1 with white). -->
+  <style>:root{color-scheme:light;background:#FAF5EB}html.dark{color-scheme:dark;background:#181613}html.dark #auth-confirm,html.dark #auth-reset-submit{color:#181613}</style>
+  <!-- Theme/lang/dir + oobCode strip before first paint; main logic
+       runs on DOMContentLoaded after the Firebase scripts below. -->
+  <script src="./js/auth-action.js?v=165"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/tailwind.css?v=142" />
-  <link rel="stylesheet" href="./css/styles.css?v=142" />
-  <!-- Sets theme + language/dir before first paint; main logic runs on
-       DOMContentLoaded after the Firebase scripts below. -->
-  <script src="./js/auth-action.js?v=142"></script>
+  <link rel="stylesheet" href="./css/tailwind.css?v=165" />
+  <link rel="stylesheet" href="./css/styles.css?v=165" />
 </head>
 <body>
-  <main class="min-h-full flex flex-col items-center justify-center px-4 py-10">
-    <img src="./assets/icon-192.png" width="112" height="112" alt="سُلَّم" class="w-28 h-28 rounded-[28px] shadow-lg mb-3" />
+  <main class="safe-main min-h-full flex flex-col items-center justify-center px-4 py-10">
+    <img src="./assets/icon-192.png" width="112" height="112" alt="" class="w-28 h-28 rounded-[28px] shadow-lg mb-3" />
     <h1 class="font-hand text-5xl font-bold leading-[1.45] mb-4">سُلَّم</h1>
 
-    <section class="sketch-card p-5 w-full max-w-md" aria-live="polite">
+    <section class="sketch-card p-5 w-full max-w-md">
       <h2 id="auth-title" class="font-hand text-3xl font-bold leading-snug mb-2 text-center">جارٍ التحقق…</h2>
-      <p id="auth-message" class="text-sm text-[var(--ink-soft)] leading-relaxed text-center"></p>
-      <p id="auth-email" class="hidden text-sm font-bold text-center mt-2" dir="ltr"></p>
+      <p id="auth-message" class="text-sm text-[var(--ink-soft)] leading-relaxed text-center" aria-live="polite"></p>
+      <p id="auth-email" class="hidden text-sm font-bold text-center mt-2" dir="auto"></p>
 
-      <button id="auth-confirm" type="button" class="sketch-btn hidden w-full min-h-[48px] mt-4 px-4 text-base font-bold bg-[var(--accent-2)] text-white"></button>
+      <button id="auth-confirm" type="button" class="sketch-btn hidden w-full min-h-[48px] mt-4 px-4 text-base font-bold bg-[var(--accent-2)] text-white">تأكيد إيميلي</button>
 
-      <form id="auth-reset-form" method="post" class="hidden mt-4" novalidate>
-        <label id="auth-new-label" for="auth-new-password" class="block text-sm font-bold mb-1"></label>
-        <input id="auth-new-password" type="password" autocomplete="new-password" minlength="6"
+      <form id="auth-reset-form" method="post" class="hidden mt-4" novalidate aria-describedby="auth-error">
+        <label id="auth-new-label" for="auth-new-password" class="block text-sm font-bold mb-1">كلمة المرور الجديدة</label>
+        <input id="auth-new-password" type="password" autocomplete="new-password" minlength="6" aria-describedby="auth-password-hint auth-error"
                class="w-full min-h-[48px] px-3 rounded-xl border-2 border-[var(--border)] bg-[var(--bg-card)] text-[var(--ink)]" />
-        <label id="auth-confirm-label" for="auth-confirm-password" class="block text-sm font-bold mt-3 mb-1"></label>
-        <input id="auth-confirm-password" type="password" autocomplete="new-password" minlength="6"
+        <p id="auth-password-hint" class="text-xs text-[var(--ink-muted)] mt-1">6 رموز على الأقل، وبيها حرف كبير وحرف صغير ورقم.</p>
+        <label id="auth-confirm-label" for="auth-confirm-password" class="block text-sm font-bold mt-3 mb-1">أعد كتابة كلمة المرور</label>
+        <input id="auth-confirm-password" type="password" autocomplete="new-password" minlength="6" aria-describedby="auth-password-hint auth-error"
                class="w-full min-h-[48px] px-3 rounded-xl border-2 border-[var(--border)] bg-[var(--bg-card)] text-[var(--ink)]" />
-        <button id="auth-reset-submit" type="submit" class="sketch-btn w-full min-h-[48px] mt-4 px-4 text-base font-bold bg-[var(--accent-2)] text-white"></button>
+        <button id="auth-reset-submit" type="submit" class="sketch-btn w-full min-h-[48px] mt-4 px-4 text-base font-bold bg-[var(--accent-2)] text-white">حفظ كلمة المرور</button>
       </form>
 
       <p id="auth-error" class="hidden text-sm font-bold text-[var(--accent)] leading-relaxed text-center mt-3" role="alert"></p>
-      <a id="auth-home" href="./index.html" class="sketch-btn hidden w-full min-h-[48px] mt-4 px-4 text-base font-bold bg-[var(--bg-soft)] text-[var(--ink)] items-center justify-center text-center"></a>
+      <a id="auth-home" href="./" class="sketch-btn hidden w-full min-h-[48px] mt-4 px-4 text-base font-bold bg-[var(--bg-soft)] text-[var(--ink)] items-center justify-center text-center">الرجوع للعبة</a>
     </section>
   </main>
 
-  <script src="./js/config.js?v=142"></script>
-  <script src="./js/vendor/firebase-app-compat.js?v=142"></script>
-  <script src="./js/vendor/firebase-auth-compat.js?v=142"></script>
+  <script src="./js/config.js?v=165"></script>
+  <script src="./js/vendor/firebase-app-compat.js?v=165"></script>
+  <script src="./js/vendor/firebase-auth-compat.js?v=165"></script>
 </body>
 </html>

@@ -8,43 +8,146 @@
 #   admin login MUST be re-tested on the preview after this header ships;
 #   if either breaks, check the browser console for the blocked origin
 #   before loosening anything.
-# - img-src data: is for the locally generated room QR code; Google
-#   profile photos come from *.googleusercontent.com. No third-party QR
-#   service is used anymore.
+# - img-src has no data: anymore: rooms (and their locally generated
+#   QR code) were removed and no own code emits data:image URLs
+#   (grep-verified round11). Google profile photos come from
+#   *.googleusercontent.com.
 # - connect-src covers RTDB (https + wss), Identity Toolkit and Secure
 #   Token, plus the EXACT answer-verifier Worker origin below
 #   (sullam-verifier, separate Worker by decision — Phase 1 isolation;
 #   same-worker /api/* migration documented in docs/SERVER_VERIFIER.md).
 #   If the verifier is deployed under a different account/subdomain,
 #   update this origin and js/verifier-config.js together.
+# - round11 tightening (grep-verified, no own/vendor code uses them):
+#   connect-src dropped https://www.googleapis.com, img-src dropped
+#   data:, base-uri 'self' -> 'none' (no <base> anywhere). Kept on
+#   purpose: apis.google.com script/frame (Firebase Auth compat may
+#   load gapi; re-test login on preview before removing), the
+#   *.firebasedatabase.app wildcard (RTDB shard host is config, not
+#   code), style-src 'unsafe-inline' (inline <style>/style= are
+#   load-bearing), COOP same-origin-allow-popups (auth popups).
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   X-Frame-Options: DENY
-  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), serial=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=(), clipboard-write=(self), web-share=(self)
   Strict-Transport-Security: max-age=31536000; includeSubDomains
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://sullam-verifier.mhamadfaruq28.workers.dev https://*.firebasedatabase.app wss://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src https://sullam-c9522.firebaseapp.com https://apis.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com; connect-src 'self' https://sullam-verifier.mhamadfaruq28.workers.dev https://sullam-c9522-default-rtdb.europe-west1.firebasedatabase.app wss://sullam-c9522-default-rtdb.europe-west1.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-src https://sullam-c9522.firebaseapp.com https://apis.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
   Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Cross-Origin-Resource-Policy: same-origin
 
 /sw.js
   Cache-Control: no-cache
-/index.html
-  Cache-Control: no-cache
-/management-ayad-7x9k.html
-  Cache-Control: no-cache
-  X-Robots-Tag: noindex, nofollow
-/management-ayad-7x9k
-  Cache-Control: no-cache
-  X-Robots-Tag: noindex, nofollow
-/privacy.html
-  Cache-Control: no-cache
-
-/auth-action.html
-  Cache-Control: no-store
-  Referrer-Policy: no-referrer
 /
   Cache-Control: no-cache
-
+/index.html
+  Cache-Control: no-cache
+/privacy
+  Cache-Control: no-cache
+/privacy.html
+  Cache-Control: no-cache
+/management-ayad-7x9k
+  Cache-Control: no-store
+  X-Robots-Tag: noindex, nofollow
+/management-ayad-7x9k.html
+  Cache-Control: no-store
+  X-Robots-Tag: noindex, nofollow
 /auth-action
   Cache-Control: no-store
   Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow
+/auth-action.html
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow
+/404
+  Cache-Control: no-cache
+  X-Robots-Tag: noindex, nofollow
+/404.html
+  Cache-Control: no-cache
+  X-Robots-Tag: noindex, nofollow
+# Versioned code assets: every js/css reference carries ?v=NN and NN is
+# bumped each release, so a given URL's bytes never change. _headers
+# patterns match the path only (no query-string matching, single splat),
+# so this also covers bare /js/* and /css/* URLs: never reference them
+# without ?v=NN, and never ship changed js/css without bumping NN, or
+# browsers will keep the old file for up to a year.
+/css/*
+  Cache-Control: public, max-age=31536000, immutable
+  X-Robots-Tag: noindex
+/js/*
+  Cache-Control: public, max-age=31536000, immutable
+  X-Robots-Tag: noindex
+# Panel script exception: sw.js deliberately bypasses /js/admin.js
+# (always fresh), so the immutable splat above is its ONLY cache
+# and a negative-cached 404 (partial deploy, future ?v=NN) could
+# strand the no-store panel shell without its script for a year
+# with no SW self-heal. Detach + no-cache: revalidate every load
+# (one admin, negligible cost); X-Robots-Tag: noindex from /js/*
+# still applies. Detach syntax is "! Header-Name" (space required).
+# Workers static assets evaluates matching rules in UTF-8 byte
+# order of pattern, not file order: /js/* ('*' = 0x2A) sorts
+# before /js/admin.js ('a' = 0x61), so the detach runs after the
+# splat set the value and removes it; placed after the splat in
+# the file too, so file-order matchers agree. Verify on preview:
+# curl -I /js/admin.js?v=NN must show Cache-Control: no-cache
+# ALONE (no joined immutable value).
+/js/admin.js
+  ! Cache-Control
+  Cache-Control: no-cache
+# Answer data must not be indexed if discovered (a91). NOTE:
+# negative-cache poisoning (a91/a95): the immutable splats above
+# match by PATH ONLY, so they also land on 404/5xx responses for
+# missing or not-yet-deployed asset URLs, and a browser may then
+# cache that error for the immutable year. _headers cannot fix
+# this: patterns have no status-code or query-string matching.
+# Enumerating exact /js//css/ paths instead of splats would not
+# fix it either — the dangerous case is a FUTURE ?v=NN on an
+# EXISTING path (new shell served before its assets, partial
+# deploy), which an enumerated path still matches — and a stale
+# enumeration silently drops immutable caching for new files.
+# Mitigation in sw.js: precache and cache-first versioned-asset
+# fetches validate the response and, on rejection (404/5xx/wrong
+# type/stale shell), retry once with cache:'reload' bypassing the
+# HTTP cache, so a poisoned entry self-heals once the SW controls
+# the page. Remaining exposure is a first-ever load before SW
+# control (or no SW) — except /js/admin.js above, which the SW
+# bypasses by design, so it drops immutable entirely instead.
+# The real fix for the rest is a Worker in front of the
+# assets, or a dashboard Cache Rule, stripping Cache-Control
+# immutable from non-200 responses — outside this file.
+/data/*
+  X-Robots-Tag: noindex
+  Cache-Control: no-cache
+
+/manifest.webmanifest
+  Cache-Control: no-cache
+/robots.txt
+  Cache-Control: public, max-age=3600
+/sitemap.xml
+  Cache-Control: public, max-age=3600
+# Unversioned images: a day, not immutable — replacing an icon/avatar
+# in place must not strand browsers (SW runtime-caches them
+# network-first; only versioned css/js are cache-first).
+/assets/*
+  Cache-Control: public, max-age=86400
+
+# Trailing-slash / extensionless variants (infra audit 2026-12-31):
+# these 307 to the canonical forms; without these rules the redirect
+# response itself carried only the /* headers (no no-store/noindex).
+/index
+  Cache-Control: no-cache
+/index/
+  Cache-Control: no-cache
+/privacy/
+  Cache-Control: no-cache
+/auth-action/
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow
+/management-ayad-7x9k/
+  Cache-Control: no-store
+  X-Robots-Tag: noindex, nofollow
+/404/
+  Cache-Control: no-cache
+  X-Robots-Tag: noindex, nofollow
