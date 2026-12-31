@@ -2,77 +2,93 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>سُلَّم — تحدي العشرة الكبار | Ayadiino</title>
-  <meta name="description" content="اخمّن أفضل 10 إجابات، اصعد السُلَّم درجة بدرجة، ونافس أصدقاءك أو العالم في لعبة القوائم العربية من Ayadiino." />
+  <meta name="description" content="اخمّن أفضل 10 إجابات، اصعد السُلَّم درجة بدرجة، ونافس على لوحة المتصدرين في لعبة القوائم العربية من Ayadiino." />
 
   <!-- Open Graph / المشاركة على واتساب وتيليكرام -->
   <meta property="og:title" content="سُلَّم — تحدي العشرة الكبار | Ayadiino" />
-  <meta property="og:description" content="اخمّن أفضل 10 إجابات في 10 أقسام مختلفة، وجرّب تحدي اليوم وغرف الأصدقاء." />
+  <meta property="og:description" content="اخمّن أفضل 10 إجابات في 10 أقسام مختلفة، وجرّب تحدي اليوم والدقيقة الذهبية." />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="ar_IQ" />
 
-  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icon-180.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#17181c" />
+  <meta property="og:url" content="https://sullam.mhamadfaruq28.workers.dev/" />
+  <meta property="og:image" content="https://sullam.mhamadfaruq28.workers.dev/assets/og-banner.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://sullam.mhamadfaruq28.workers.dev/assets/og-banner.jpg" />
 
   <!-- Arabic Fonts: Amiri + IBM Plex Sans Arabic -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tailwind CSS (self-hosted compiled build, see tailwind.config.js) -->
+  <link rel="stylesheet" href="./css/tailwind.css?v=140" />
 
   <!-- Custom Sketchbook Theme -->
-  <link rel="stylesheet" href="./css/styles.css" />
-  <link rel="stylesheet" href="./css/retention.css" />
+  <link rel="stylesheet" href="./css/styles.css?v=140" />
+  <link rel="stylesheet" href="./css/retention.css?v=140" />
 
   <!-- Sync theme immediately to prevent white flash -->
-  <script>
-    (function () {
-      try {
-        const t = localStorage.getItem('sullam_theme');
-        if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-          document.documentElement.classList.add('dark');
-        }
-      } catch (e) {}
-    })();
-  </script>
+  <style>/* critical toast: inline so stale cached CSS cannot clip messages */
+#toast{position:fixed!important;left:12px!important;right:12px!important;margin-inline:auto!important;width:max-content!important;max-width:min(480px,calc(100vw - 24px))!important;transform:none!important;text-align:center!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word;box-sizing:border-box;z-index:200!important}
+#toast{bottom:calc(92px + env(safe-area-inset-bottom) + var(--kb-offset,0px))!important}
+  </style>
+  <script src="./js/theme-init.js?v=140"></script>
 </head>
-<body>
+<body class="gate-open">
+
+  <!-- LOGIN GATE: first screen on site open -->
+  <div id="login-gate" class="fixed inset-0 z-[90] bg-[var(--bg-paper)] overflow-y-auto">
+    <div class="absolute top-3 inset-x-3 flex items-center justify-between z-10">
+      <button id="gate-btn-lang" type="button" class="sketch-btn btn-paper h-9 px-3 text-xs font-bold">EN</button>
+      <button id="gate-btn-mute" type="button" class="sketch-btn btn-paper h-9 px-3 text-xs font-bold" aria-label="كتم الصوت">الصوت: شغال</button>
+    </div>
+    <div class="min-h-full flex flex-col items-center justify-center px-4 py-10">
+      <img src="./assets/icon-192.png" width="112" height="112" alt="سُلَّم" class="w-28 h-28 rounded-[28px] shadow-lg mb-3" />
+      <h1 class="font-hand text-5xl font-bold leading-[1.45] mb-1">سُلَّم</h1>
+      <p class="text-sm text-[var(--ink-soft)] mb-6 text-center">سجل دخولك حتى تنحفظ بياناتك ونقاطك، وبعدها العب.</p>
+      <div class="sketch-soft p-3.5 mb-4 w-full max-w-xl text-xs sm:text-sm leading-relaxed">
+        <p class="font-bold mb-1">شلون تلعب؟</p>
+        <p>خمّن إجابات القائمة العشرة: الأول +30، الثاني +20، والباقي +10. عندك 5 محاولات، والتلميح بـ -20 نقطة.</p>
+        <p class="mt-1.5 text-[var(--ink-muted)]">الدخول كضيف: تلعب فردي والدقيقة الذهبية، بس تحدي اليوم ولوحة المتصدرين للإيميل المؤكد، وتسجيل الخروج ينهي حساب الضيف ونقاطه.</p>
+      </div>
+      <div id="login-gate-card" class="w-full max-w-xl"><p class="text-center text-sm" style="text-align:center">جارٍ التحقق من تسجيل الدخول…</p></div>
+    </div>
+  </div>
 
   <!-- TOP BAR -->
   <header class="sticky top-0 z-30 border-b-2 border-[var(--border)] bg-[var(--bg-paper)]/95 backdrop-blur-sm">
-    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+    <div class="max-w-4xl mx-auto px-3 py-2.5 flex items-center justify-between gap-2">
       <button id="btn-home-logo" class="flex items-center gap-3 text-right focus:outline-none group shrink-0">
         <span class="w-11 h-11 rounded-xl border-2 border-[var(--border)] bg-[var(--bg-card)] shadow-[2px_2px_0_var(--shadow)] flex items-center justify-center group-hover:-rotate-3 transition-transform shrink-0">
-          <svg viewBox="0 0 32 32" class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M5 26c7-.4 15-.4 22 0" />
-            <path d="M7 26v-5h6v-5h6v-5h6v15" />
-            <path d="M19 6l3-3 3 3" stroke="var(--accent)" stroke-width="2" />
-            <line x1="22" y1="3" x2="22" y2="8.5" stroke="var(--accent)" stroke-width="2" />
-          </svg>
+          <img src="./assets/icon-192.png" alt="سُلَّم" class="w-9 h-9 rounded-lg" />
         </span>
         <span class="flex flex-col justify-center">
           <span class="font-hand text-2xl font-bold leading-[1.3] block">سُلَّم</span>
-          <span class="text-[11px] text-[var(--ink-muted)] leading-tight mt-0.5 block">تحدي العشرة الكبار</span>
+          <span class="hidden sm:block text-[11px] text-[var(--ink-muted)] leading-tight mt-0.5">تحدي العشرة الكبار</span>
         </span>
       </button>
 
-      <div class="flex items-center gap-2 shrink-0">
-        <a href="https://youtube.com/@ayadiino?si=KtgJZnidI6sBU5Hg" target="_blank" rel="noopener"
-           class="sketch-btn btn-yt px-2.5 h-9 flex items-center gap-1.5 text-xs"
-           title="قناة Ayadiino على يوتيوب">
-          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M23.498 6.186a2.994 2.994 0 0 0-2.107-2.117C19.532 3.562 12 3.562 12 3.562s-7.532 0-9.391.507A2.994 2.994 0 0 0 .502 6.186C0 8.055 0 12 0 12s0 3.945.502 5.814a2.994 2.994 0 0 0 2.107 2.117c1.859.507 9.391.507 9.391.507s7.532 0 9.391-.507a2.994 2.994 0 0 0 2.107-2.117C24 15.945 24 12 24 12s0-3.945-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
-          </svg>
-          <span class="hidden sm:inline font-bold">Ayadiino</span>
-        </a>
+      <div class="flex items-center gap-1.5 shrink-0">
 
+        <button id="btn-account" class="w-9 h-9 rounded-full border-2 border-[var(--border)] overflow-hidden shrink-0 flex items-center justify-center bg-[var(--bg-soft)]" title="حسابي" aria-label="حسابي">
+          <img id="account-avatar" class="w-full h-full object-cover hidden" alt="" />
+          <span id="account-label" class="text-sm font-bold">؟</span>
+        </button>
         <button id="btn-sound" class="sketch-btn btn-paper w-9 h-9 flex items-center justify-center" title="الصوت" aria-label="تبديل الصوت">
           <svg id="icon-sound-on" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
           <svg id="icon-sound-off" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
         </button>
 
+        <button id="btn-music" class="sketch-btn btn-paper w-9 h-9 flex items-center justify-center" title="الموسيقى" aria-label="تبديل الموسيقى">
+          <svg id="icon-music-on" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          <svg id="icon-music-off" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><line x1="3" y1="3" x2="21" y2="21"/></svg>
+        </button>
         <button id="btn-theme" class="sketch-btn btn-paper w-9 h-9 flex items-center justify-center" title="الوضع الليلي / النهاري" aria-label="تبديل الوضع الليلي والنهاري">
           <svg id="icon-moon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           <svg id="icon-sun" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
@@ -82,7 +98,7 @@
   </header>
 
   <!-- Toast Notification -->
-  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[100] pointer-events-none opacity-0 transition-opacity duration-200 sketch-card px-4 py-2 text-xs sm:text-sm font-bold max-w-[calc(100vw-24px)] text-center"></div>
+  <div id="toast" class="pointer-events-none opacity-0 transition-opacity duration-200 sketch-card px-4 py-2 text-xs sm:text-sm font-bold" role="status" aria-live="polite"></div>
 
   <!-- MAIN CONTAINER -->
   <main class="flex-1 min-w-0 max-w-4xl w-full mx-auto px-4 pt-7 pb-10">
@@ -106,7 +122,7 @@
         </svg>
 
         <p class="text-sm sm:text-base text-[var(--ink-soft)] leading-relaxed">
-          اخمّن أفضل 10 إجابات، اصعد السُلَّم درجة بدرجة، ونافس أصدقاءك أو العالم.
+          اخمّن أفضل 10 إجابات، اصعد السُلَّم درجة بدرجة، ونافس على لوحة المتصدرين.
         </p>
       </div>
 
@@ -139,10 +155,10 @@
               <h2 class="font-hand text-3xl font-bold leading-snug">تحدي اليوم</h2>
               <span id="home-daily-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--bg-soft)] text-[var(--sage)]">متاح</span>
             </div>
-            <p class="text-xs sm:text-sm text-[var(--ink-soft)] leading-relaxed">تحدي موحّد للجميع يتجدد كل 8 ساعات — أكمله مرة واحدة بكل فترة.</p>
+            <p class="text-xs sm:text-sm text-[var(--ink-soft)] leading-relaxed">تحدي موحّد للجميع يتجدد كل يوم منتصف الليل — أكمله مرة واحدة باليوم.</p>
           </div>
           <div class="flex items-center gap-1.5 text-xs font-bold text-[var(--brass)] mt-5">
-            <span>ادخل التحدي</span>
+            <span id="home-daily-cta">ادخل التحدي</span>
             <svg class="w-4 h-4 transition-transform group-hover:-translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg>
           </div>
         </button>
@@ -164,28 +180,21 @@
             <svg class="w-4 h-4 transition-transform group-hover:-translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg>
           </div>
         </button>
-
-        <button id="go-friends" class="sketch-card sketch-card-hover p-6 text-right flex flex-col justify-between min-h-[205px] group">
-          <div class="washi-tape"></div>
-          <div>
-            <div class="w-12 h-12 rounded-xl border-2 border-[var(--border)] bg-[var(--bg-soft)] flex items-center justify-center mb-4 text-[var(--accent)]">
-              <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-            </div>
-            <h2 class="font-hand text-3xl font-bold leading-snug mb-1.5">الأصدقاء والعالم</h2>
-            <p class="text-xs sm:text-sm text-[var(--ink-soft)] leading-relaxed">أنشئ غرفة بكود وباركود QR، أو ادخل مواجهة عشوائية.</p>
-          </div>
-          <div class="flex items-center gap-1.5 text-xs font-bold text-[var(--accent)] mt-5">
-            <span>العب جماعياً</span>
-            <svg class="w-4 h-4 transition-transform group-hover:-translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg>
-          </div>
-        </button>
       </div>
-
-      <div class="mt-5 flex justify-center">
-        <button id="btn-open-lb-home" type="button" class="sketch-btn btn-paper px-4 py-2 text-xs sm:text-sm flex items-center gap-2">
-          <span>🏆</span>
-          <span>لوحة متصدري تحدي اليوم</span>
-        </button>
+    <div class="sketch-card p-5 mt-6 max-w-xl mx-auto">
+        <h2 class="font-hand text-2xl font-bold mb-2">لوحة المتصدرين</h2>
+        <div class="flex gap-2 mb-3">
+          <button data-lb="daily" class="sketch-btn btn-blue flex-1 py-1.5 text-xs">اليوم</button>
+          <button data-lb="weekly" class="sketch-btn btn-paper flex-1 py-1.5 text-xs">الأسبوع</button>
+          <button data-lb="challenge" class="sketch-btn btn-paper flex-1 py-1.5 text-xs">تحدي اليوم</button>
+          <button data-lb="golden" class="sketch-btn btn-paper flex-1 py-1.5 text-xs">الدقيقة الذهبية</button>
+        </div>
+        <p id="lb-guest-note" class="hidden text-[11px] font-bold text-[var(--brass)] mb-2">أنت ضيف أو إيميلك غير مؤكد — نقاطك ما تنحسب بلوحة المتصدرين.</p>
+        <div id="golden-leaderboard-list"><p class="text-xs text-[var(--ink-muted)]">جارٍ التحميل…</p></div>
+      </div>
+      <div class="flex gap-2 mt-4 max-w-xl mx-auto">
+        <button id="btn-install-home" type="button" class="sketch-btn btn-paper flex-1 py-2.5 text-sm">تثبيت اللعبة كتطبيق</button>
+        <button id="btn-share-home" type="button" class="sketch-btn btn-paper flex-1 py-2.5 text-sm">مشاركة اللعبة</button>
       </div>
     </section>
 
@@ -204,91 +213,16 @@
       <div id="category-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4"></div>
     </section>
 
-    <!-- SCREEN 3: FRIENDS & WORLD MULTIPLAYER -->
-    <section id="screen-friends" class="screen">
-      <div class="flex items-center justify-between gap-3 mb-5">
-        <button class="btn-back-home sketch-btn btn-paper px-3.5 py-1.5 text-xs flex items-center gap-1.5">
-          <span>→</span><span>الرئيسية</span>
-        </button>
-        <h1 class="font-hand text-2xl sm:text-3xl font-bold">الأصدقاء والعالم</h1>
-        <button id="btn-open-fb" class="sketch-btn btn-paper px-3 py-1.5 text-xs flex items-center gap-1.5" title="ربط قاعدة البيانات">
-          <span id="fb-dot" class="w-2 h-2 rounded-full bg-[var(--amber)]"></span>
-          <span>ربط أونلاين</span>
-        </button>
-      </div>
-
-      <div class="sketch-soft p-3.5 mb-5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-soft)]">
-        <strong class="text-[var(--ink)]">حساب النقاط:</strong>
-        <span>المركز الأول: <strong>+30</strong></span>
-        <span>الثاني: <strong>+20</strong></span>
-        <span>المراكز 3–10: <strong>+10</strong></span>
-        <span>التلميح: <strong class="text-[var(--accent)]">-50</strong></span>
-      </div>
-
-      <div class="flex gap-2 mb-5">
-        <button id="tab-create" class="sketch-btn btn-blue flex-1 min-w-0 px-2 py-2.5 text-xs sm:text-sm">إنشاء غرفة (دعوة أصدقاء)</button>
-        <button id="tab-join" class="sketch-btn btn-paper flex-1 min-w-0 px-2 py-2.5 text-xs sm:text-sm">الانضمام / مواجهة عشوائية</button>
-      </div>
-
-      <div id="pane-create" class="sketch-card p-6 max-w-xl mx-auto text-center">
-        <div class="washi-tape"></div>
-        <p class="text-xs text-[var(--ink-muted)] mb-3">أرسل الكود أو امسح الباركود للدخول مع أصدقائك.</p>
-        <img id="qr-image" class="qr-img mb-4" alt="باركود الغرفة" src="" />
-        <div class="inline-flex flex-wrap justify-center items-center gap-2 sm:gap-3 sketch-soft px-4 sm:px-5 py-2 mb-4 max-w-full">
-          <span class="text-xs text-[var(--ink-muted)]">كود الغرفة:</span>
-          <span id="room-code-display" class="font-mono text-2xl font-extrabold tracking-widest text-[var(--accent-2)]">SL42A</span>
+    <div id="profile-drawer" class="hidden fixed inset-0 z-[85] bg-black/50 backdrop-blur-[2px]">
+      <div class="absolute top-0 right-0 h-full w-[min(360px,92vw)] overflow-y-auto bg-[var(--bg-paper)] border-l-2 border-[var(--border)] p-5 shadow-2xl">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="font-hand text-3xl font-bold">حسابي</h2>
+          <button id="btn-close-profile" class="text-lg font-bold px-2">✕</button>
         </div>
-        <div class="flex flex-wrap justify-center gap-2 mb-5">
-          <button id="btn-copy-code" class="sketch-btn btn-paper px-3.5 py-1.5 text-xs">نسخ الكود</button>
-          <button id="btn-copy-link" class="sketch-btn btn-paper px-3.5 py-1.5 text-xs">نسخ رابط الدعوة</button>
-          <button id="btn-regen-code" class="sketch-btn btn-paper px-3.5 py-1.5 text-xs">كود جديد</button>
-        </div>
-        <div class="text-right sketch-soft p-3.5 mb-5">
-          <p class="text-xs font-bold mb-2">اللاعبون في الغرفة (<span id="lobby-count">1</span>):</p>
-          <div id="lobby-players" class="flex flex-wrap gap-1.5"></div>
-        </div>
-        <button id="btn-start-created-room" class="sketch-btn btn-blue w-full py-3 text-base">ابدأ الجولة الآن</button>
+        <div id="profile-body"></div>
       </div>
-
-      <div id="pane-join" class="hidden max-w-xl mx-auto space-y-5">
-        <div class="sketch-card p-6">
-          <h2 class="font-hand text-2xl font-bold mb-1">ادخل غرفة صديقك</h2>
-          <p class="text-xs text-[var(--ink-muted)] mb-4">اكتب اسمك وكود الغرفة المرسل لك.</p>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-            <input id="input-player-name" type="text" maxlength="18" placeholder="اسمك..." class="w-full min-w-0 bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3.5 py-2.5 text-sm font-semibold focus:outline-none" />
-            <input id="input-join-code" type="text" maxlength="6" placeholder="SL42A" class="w-full min-w-0 bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3.5 py-2.5 text-center font-mono text-lg uppercase tracking-widest focus:outline-none" />
-          </div>
-          <button id="btn-join-room" class="sketch-btn btn-red w-full py-2.5 text-sm">انضمام إلى الغرفة</button>
-        </div>
-
-        <div class="sketch-card p-6 text-center">
-          <h2 class="font-hand text-2xl font-bold mb-1">مواجهة عشوائية (3–6 لاعبين)</h2>
-          <p class="text-xs text-[var(--ink-muted)] mb-4">نافس لاعبين آخرين مباشرة على نفس السؤال.</p>
-          <button id="btn-random-world" class="sketch-btn btn-blue w-full py-3 text-base">ابحث عن خصوم وابدأ فوراً</button>
-        </div>
-      </div>
-
-      <div id="fb-modal" class="hidden fixed inset-0 z-[80] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
-        <div class="sketch-card max-w-md w-full p-6">
-          <div class="flex items-center justify-between mb-3">
-            <h3 class="font-hand text-2xl font-bold">ربط Firebase Realtime DB</h3>
-            <button data-close="fb-modal" class="text-lg font-bold px-2">✕</button>
-          </div>
-          <ol class="text-xs text-[var(--ink-soft)] space-y-1.5 list-decimal list-inside mb-4 leading-relaxed">
-            <li>ادخل إلى <strong>console.firebase.google.com</strong> وأنشئ مشروعاً.</li>
-            <li>من القائمة الجانبية اختر <strong>Build → Realtime Database</strong> ثم <strong>Create Database</strong>.</li>
-            <li>اضبط قواعد الأمان وانسخ رابط القاعدة الظاهر بالأعلى.</li>
-          </ol>
-          <input id="input-fb-url" type="url" dir="ltr" placeholder="https://your-game-default-rtdb.firebaseio.com" class="w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3 py-2 text-xs font-mono mb-3 focus:outline-none" />
-          <div class="flex gap-2">
-            <button id="btn-save-fb" class="sketch-btn btn-blue flex-1 py-2 text-xs">حفظ الرابط</button>
-            <button id="btn-clear-fb" class="sketch-btn btn-paper flex-1 py-2 text-xs">الوضع المحلي</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- SCREEN 4: GAMEPLAY -->
+    </div>
+    <!-- SCREEN 3: GAMEPLAY -->
     <section id="screen-play" class="screen">
       <div class="flex items-center justify-between gap-2 mb-4">
         <button id="btn-play-back" class="sketch-btn btn-paper px-3 py-1.5 text-xs flex items-center gap-1.5">
@@ -331,47 +265,39 @@
           </svg>
         </div>
 
-        <form id="guess-form" class="flex gap-2 w-full min-w-0 max-w-xl mx-auto" autocomplete="off">
-          <input id="guess-input" type="text" placeholder="اكتب إجابتك هنا..." class="flex-1 min-w-0 w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3.5 sm:px-4 py-2.5 text-base font-semibold focus:outline-none focus:ring-2 focus:ring-[var(--accent-2)]/30" />
-          <button type="submit" class="sketch-btn btn-blue px-4 sm:px-6 py-2.5 text-sm sm:text-base shrink-0">تحقق</button>
+        <form id="guess-form" method="post" class="flex gap-2 w-full min-w-0 max-w-xl mx-auto" autocomplete="off">
+          <input id="guess-input" type="text" aria-label="اكتب إجابتك" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send" placeholder="اكتب إجابتك هنا..." class="flex-1 min-w-0 w-full bg-[var(--bg-paper)] border-2 border-[var(--border)] rounded-xl px-3.5 sm:px-4 py-2.5 text-base font-semibold focus:outline-none focus:ring-2 focus:ring-[var(--accent-2)]/30" />
+          <button id="btn-guess" type="submit" class="sketch-btn btn-blue px-4 sm:px-6 py-2.5 text-sm sm:text-base shrink-0">تحقق</button>
         </form>
 
-        <div id="feedback-note" class="hidden mt-3 max-w-xl mx-auto text-center text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl border-2 border-dashed break-words"></div>
+        <div id="feedback-note" role="status" aria-live="polite" class="i18n-skip hidden mt-3 max-w-xl mx-auto text-center text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl border-2 border-dashed break-words"></div>
 
         <div class="flex flex-wrap items-center justify-center gap-2 mt-4">
           <button id="btn-hint" type="button" class="sketch-btn btn-paper px-3.5 py-1.5 text-xs flex items-center gap-1.5">
-            <span>تلميح (-50 نقطة)</span>
+            <span id="hint-label">تلميح (-20 نقطة)</span>
           </button>
           <button id="btn-new-q" type="button" class="sketch-btn btn-paper px-3.5 py-1.5 text-xs">سؤال غيره</button>
           <button id="btn-reveal" type="button" class="sketch-btn btn-paper px-3.5 py-1.5 text-xs text-[var(--accent)]">كشف الإجابات</button>
         </div>
 
-        <div id="hint-box" class="hidden mt-3 max-w-xl mx-auto text-center text-xs sm:text-sm px-3.5 py-2 rounded-lg bg-[var(--bg-soft)] border border-dashed border-[var(--brass)] text-[var(--ink-soft)] break-words"></div>
+        <div id="hint-box" role="status" aria-live="polite" class="i18n-skip hidden mt-3 max-w-xl mx-auto text-center text-xs sm:text-sm px-3.5 py-2 rounded-lg bg-[var(--bg-soft)] border border-dashed border-[var(--brass)] text-[var(--ink-soft)] break-words"></div>
 
         <div id="wrong-wrap" class="hidden mt-4 pt-3 border-t border-dashed border-[var(--border)]/40 text-center">
           <p class="text-[11px] text-[var(--ink-muted)] mb-1.5">إجابات حقيقية لكنها ليست من الـ 10:</p>
           <div id="wrong-list" class="flex flex-wrap justify-center gap-1.5"></div>
         </div>
       </div>
-
       <div id="ladder" class="flex flex-col gap-2"></div>
 
       <div id="daily-done-card" class="hidden sketch-card p-5 mt-6 text-center">
         <p class="text-xs font-bold text-[var(--sage)] mb-1">أكملت تحدي اليوم</p>
         <h2 class="font-hand text-2xl font-bold mb-1">نتيجتك: <span id="daily-done-score" class="text-[var(--accent-2)]">0</span> نقطة</h2>
-        <p class="text-xs text-[var(--ink-muted)] mb-4">يتجدد التحدي بسؤال جديد عند منتصف الليل بتوقيت بغداد.</p>
+        <p id="daily-done-note" class="text-xs text-[var(--ink-muted)] mb-4">يتجدد التحدي بسؤال جديد كل يوم منتصف الليل بتوقيت بغداد — نفس السؤال لكل اللاعبين.</p>
         <div id="daily-chart-holder" class="max-w-md mx-auto"></div>
         <div id="ret-result-card" class="mt-4"></div>
         <div id="daily-leaderboard-card" class="lb-card"></div>
       </div>
 
-      <div id="room-live-board" class="hidden sketch-card p-4 mt-6">
-        <div class="flex items-center justify-between mb-2.5">
-          <span class="font-hand text-xl font-bold">لوحة المتصدرين</span>
-          <span id="active-room-code" class="font-mono text-xs font-bold px-2.5 py-0.5 rounded bg-[var(--bg-soft)] border border-[var(--border)]">-----</span>
-        </div>
-        <div id="room-live-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
-      </div>
     </section>
   </main>
 
@@ -393,7 +319,7 @@
 
   <!-- MODAL: RULES -->
   <div id="modal-rules" class="hidden fixed inset-0 z-[80] bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4">
-    <div class="sketch-card max-w-md w-full p-6">
+    <div class="sketch-card max-w-md w-full p-6 max-h-[calc(100dvh-2rem)] overflow-y-auto">
       <div class="flex items-center justify-between mb-3">
         <h2 class="font-hand text-2xl font-bold">قوانين «سُلَّم»</h2>
         <button data-close="modal-rules" class="text-lg font-bold px-2">✕</button>
@@ -402,8 +328,9 @@
         <li><strong>النقاط:</strong> الأول (+30)، الثاني (+20)، المراكز 3 إلى 10 (+10).</li>
         <li><strong>كلمة غير مفهومة / عشوائية:</strong> يظهر تنبيه أصفر <strong>ولا تُخصم محاولة</strong>.</li>
         <li><strong>كلمة حقيقية خارج الـ 10:</strong> تنخصم محاولة واحدة من الـ 5.</li>
-        <li><strong>التلميح:</strong> يكشف حرفاً ومعلومة مقابل <strong>-50 نقطة</strong>.</li>
-        <li><strong>الدقيقة الذهبية:</strong> سؤال واحد خلال 60 ثانية؛ عند إكمال العشرة قبل نهاية الوقت تربح <strong>+2 نقطة عن كل ثانية متبقية</strong>.</li>
+        <li><strong>التلميح:</strong> يكشف حرفاً ومعلومة إن وجدت مقابل <strong>-20 نقطة</strong>، بحد أقصى 3 بالجولة.</li>
+        <li><strong>الدقيقة الذهبية:</strong> أسئلة متتالية خلال 60 ثانية، الخطأ ما يخصم وقت، والصعوبة تزيد كل 10 إجابات صحيحة.</li>
+        <li><strong>تحدي اليوم:</strong> للمسجلين بالإيميل فقط، نفس السؤال لكل اللاعبين بنفس اللغة، ويتجدد كل يوم منتصف الليل بتوقيت بغداد.</li>
       </ul>
     </div>
   </div>
@@ -426,13 +353,18 @@
       <p id="end-extra-note" class="hidden text-xs font-bold px-3 py-2 mb-4 rounded-xl bg-[var(--bg-soft)] border border-dashed border-[var(--brass)] text-[var(--ink-soft)] leading-relaxed"></p>
       <div class="flex flex-wrap gap-2">
         <button id="btn-end-next" class="sketch-btn btn-blue flex-1 min-w-[110px] py-2.5 text-sm">سؤال ثاني</button>
+        <button id="btn-share-result" class="sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">مشاركة النتيجة</button>
         <button data-close="modal-end" class="sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">مراجعة السُلَّم</button>
+        <button id="btn-end-reveal" class="hidden sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">كشف الإجابات</button>
+        <button id="btn-end-discard" class="hidden sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">تجاهل النتيجة</button>
+        <button id="btn-end-retry" class="hidden sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">إعادة إنهاء الجولة</button>
+        <button id="btn-end-home" class="sketch-btn btn-paper flex-1 min-w-[110px] py-2.5 text-sm">الرئيسية</button>
       </div>
     </div>
   </div>
 
   <!-- MODAL: DAILY LEADERBOARD -->
-  <div id="modal-leaderboard" class="hidden fixed inset-0 z-[85] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
+  <div id="modal-leaderboard" class="hidden fixed inset-0 z-[85] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
     <div class="sketch-card max-w-md w-full p-5 sm:p-6 my-6">
       <div class="washi-tape"></div>
       <div class="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-dashed border-[var(--border)]/40">
@@ -451,10 +383,18 @@
   </div>
 
   <!-- Scripts (in dependency order) -->
-  <script src="./js/config.js"></script>
-  <script src="./js/sound.js"></script>
-  <script src="./js/validation.js"></script>
-  <script src="./js/retention.js"></script>
-  <script src="./js/app.js"></script>
+  <script src="./js/dialog.js?v=140"></script>
+  <script src="./js/config.js?v=140"></script>
+  <script src="./js/sound.js?v=140"></script>
+  <script src="./js/validation.js?v=140"></script>
+  <script src="./js/retention.js?v=140"></script>
+  <script src="./js/vendor/firebase-app-compat.js?v=140"></script>
+  <script src="./js/vendor/firebase-auth-compat.js?v=140"></script>
+  <script src="./js/vendor/firebase-database-compat.js?v=140"></script>
+  <script src="./js/verifier-config.js?v=140"></script>
+  <script src="./js/verifier.js?v=140"></script>
+  <script src="./js/app.js?v=140"></script>
+  <script src="./js/multiplayer.js?v=140"></script>
+  <script src="./js/i18n.js?v=140"></script>
 </body>
 </html>

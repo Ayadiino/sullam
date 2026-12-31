@@ -1,0 +1,33 @@
+# sullam verifier Worker — template. No secrets in this file.
+# Deploy: see worker/README.md. Secrets are set with `wrangler secret put`.
+name = "sullam-verifier"
+main = "src/index.js"
+compatibility_date = "2026-12-17"
+
+[vars]
+# Public values only.
+SITE_ORIGIN = "https://sullam.mhamadfaruq28.workers.dev"
+FIREBASE_DB_URL = "https://sullam-c9522-default-rtdb.europe-west1.firebasedatabase.app"
+
+# Public var (not a secret): the Firebase web API key, needed for the
+# verifier-user Identity Toolkit sign-in. Set before deploy:
+# FIREBASE_API_KEY = "<web api key from js/config.js>"
+
+# Secrets (wrangler secret put <NAME>), never commit values:
+#   RESULT_SIGNING_SECRET  - long random string, signs result tokens
+#   VERIFIER_EMAIL         - dedicated verifier Auth user (PREFERRED bank
+#   VERIFIER_PASSWORD        credential; rules grant it read-only on
+#                            questions/daily + players/*/banned only)
+#   FIREBASE_DB_SECRET     - INTERIM FALLBACK ONLY. A database secret is
+#                            FULL-ADMIN equivalent (bypasses all rules).
+#                            Do not set it once the verifier user works;
+#                            if it was ever set, rotate it in Firebase
+#                            console. See docs/SERVER_VERIFIER.md.
+
+[[durable_objects.bindings]]
+name = "ROUNDS"
+class_name = "RoundDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoundDO"]
