@@ -3,26 +3,32 @@
 name = "sullam-verifier"
 main = "src/index.js"
 compatibility_date = "2026-12-17"
+# Preserve dashboard-set vars that are not in this file on deploy.
+keep_vars = true
+# Explicit public-URL posture (wrangler preview_urls defaults have
+# changed across 4.x): the verifier is reached at its workers.dev
+# origin (site CSP connect-src), but per-version preview URLs must
+# NOT stay invocable against prod bindings/secrets/DO.
+workers_dev = true
+preview_urls = false
 
 [vars]
 # Public values only.
-SITE_ORIGIN = "https://sullam.mhamadfaruq28.workers.dev"
 FIREBASE_DB_URL = "https://sullam-c9522-default-rtdb.europe-west1.firebasedatabase.app"
-
-# Public var (not a secret): the Firebase web API key, needed for the
-# verifier-user Identity Toolkit sign-in. Set before deploy:
-# FIREBASE_API_KEY = "<web api key from js/config.js>"
+# Public Firebase web API key (same value shipped in js/config.js;
+# not a secret): needed for verifier-user Identity Toolkit sign-in.
+# In [vars] so `wrangler deploy` cannot wipe it from the dashboard.
+FIREBASE_API_KEY = "AIzaSyAprcqLQpahc3uVYHqfyTNnp3gJmiDKyXs"
 
 # Secrets (wrangler secret put <NAME>), never commit values:
-#   RESULT_SIGNING_SECRET  - long random string, signs result tokens
-#   VERIFIER_EMAIL         - dedicated verifier Auth user (PREFERRED bank
-#   VERIFIER_PASSWORD        credential; rules grant it read-only on
-#                            questions/daily + players/*/banned only)
-#   FIREBASE_DB_SECRET     - INTERIM FALLBACK ONLY. A database secret is
-#                            FULL-ADMIN equivalent (bypasses all rules).
-#                            Do not set it once the verifier user works;
-#                            if it was ever set, rotate it in Firebase
-#                            console. See docs/SERVER_VERIFIER.md.
+#   RESULT_SIGNING_SECRET  - long random string (>=32 chars), signs result tokens
+#   VERIFIER_EMAIL         - dedicated verifier Auth user (bank +
+#   VERIFIER_PASSWORD        recording + suggest/username-create
+#                            credential; rules pin its grants by uid)
+# There is NO database-secret fallback: a database secret is
+# full-admin equivalent and must never be configured on this
+# Worker. Verifier sign-in failure fails closed (503s).
+# RESULT_SIGNING_SECRET must be at least 32 chars (fail-closed).
 
 [[durable_objects.bindings]]
 name = "ROUNDS"
