@@ -2728,7 +2728,7 @@ export default {
         if (rateLimited(`health:${hip}`, 30, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
         // Surface bank source + verifier-auth status (booleans/counts only,
         // never secret values) so a silent static fallback is visible.
-        try { await loadBank(env, now); } catch { /* health reports none */ }
+        if (url.searchParams.get('deep') === '1') { try { await loadBank(env, now); } catch { /* health reports none */ } } // default health is zero-work (Gemini audit CPU fix); ?deep=1 loads bank
         const h = getBankHealth();
         // Only a fetch-partial/missing bank (a source failed/empty,
         // e.g. Daily silently empty) or no bank at all is down:
