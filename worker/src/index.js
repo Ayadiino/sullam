@@ -1728,9 +1728,15 @@ async function handleStart(request, env, now) {
     for (let daysAgo = 1; daysAgo <= 7; daysAgo++) {
       windows.push([baghdadDailyWindow(win.expiresAt - daysAgo * 24 * 3600 * 1000 - 1).id, true]);
     }
-    for (const [windowId, isRecovery] of windows) {
-      const peek = await doCall(env, `daily-claim:${windowId}:${identity.uid}`, '/claim-view', {})
-        .catch(() => null);
+    // Peek all 8 windows in parallel (read-only): sequential DO
+    // calls + a cold bank load could exceed the client's 8s start
+    // timeout. Processing below stays in window order.
+    const peeks = await Promise.all(windows.map(([windowId]) =>
+      doCall(env, `daily-claim:${windowId}:${identity.uid}`, '/claim-view', {})
+        .catch(() => null)));
+    for (let wi = 0; wi < windows.length; wi++) {
+      const [windowId, isRecovery] = windows[wi];
+      const peek = peeks[wi];
       if (!peek || !peek.body.claimed) continue;
       if (isRecovery && discarded.has(String(peek.body.roundId))) continue;
       const view = await doCall(env, `round:${peek.body.roundId}`, '/view', { playerKey: identity.key })
@@ -2774,11 +2780,16 @@ export default {
         // rejected counts, still visible) with ok=true + 200 — the
         // loaded bank is complete and serving, and one bad record
         // must not pin health at 503 permanently.
-        const unavailable = h.bankSource === 'none' || Boolean(h.partial)
+        // v181: a cold isolate that never loaded the bank is
+        // UNKNOWN, not down — zero-work health must not 503 on
+        // every fresh isolate. Only a checked failure is down.
+        const coldUnknown = !h.checked && h.bankSource === 'none';
+        const unavailable = (!coldUnknown && h.bankSource === 'none') || Boolean(h.partial)
           || (h.missing || []).length > 0
-          || !signingSecretConfigured(env.RESULT_SIGNING_SECRET) || h.verifierAuth === false;
+          || !signingSecretConfigured(env.RESULT_SIGNING_SECRET)
+          || (!coldUnknown && h.verifierAuth === false);
         const warnings = h.warnings || [];
-        const degraded = unavailable || warnings.length > 0 || Boolean(h.degraded);
+        const degraded = unavailable || coldUnknown || warnings.length > 0 || Boolean(h.degraded);
         // Public health is coarse only (ok/degraded): bank counts,
         // missing pools, warning codes and which secret/auth leg is
         // down are operator detail an unauthenticated caller does
