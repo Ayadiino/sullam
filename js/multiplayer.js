@@ -4326,6 +4326,33 @@
       });
       return entries;
     };
+    // v181 REST-first: boards are public-read; the RTDB websocket
+    // stalls on some phones (10s SDK deadline before any fallback),
+    // while ordered HTTPS REST answers in well under a second.
+    try {
+      const base = String((Config.firebase && Config.firebase.databaseURL) || '').replace(/\/+$/, '');
+      if (/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)?\.firebasedatabase\.app$/.test(base)) {
+        const restRead = async (limit) => {
+          const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timer = ctl ? setTimeout(() => ctl.abort(), 6000) : null;
+          try {
+            const res = await fetch(`${base}/${path}.json?orderBy=%22score%22&limitToLast=${limit}`, {
+              cache: 'no-store', signal: ctl ? ctl.signal : undefined,
+            });
+            if (!res.ok) throw new Error(`board_rest_${res.status}`);
+            const raw = await res.json().catch(() => null);
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+            return Object.entries(raw).map(([key, value]) => ({ key, value }));
+          } finally { if (timer) clearTimeout(timer); }
+        };
+        let entries = await restRead(200);
+        if (entries.length >= 200) {
+          const scores = entries.map((e) => Number(e.value && e.value.score) || 0).sort((a, b) => b - a);
+          if (scores[19] === scores[scores.length - 1]) entries = await restRead(1000);
+        }
+        return entries;
+      }
+    } catch (restErr) { /* fall through to SDK read */ }
     try {
       // 200, not 50: with limitToLast(50) a tie at the challenge
       // top-20 (or golden/daily top-10) cutoff silently dropped tied
