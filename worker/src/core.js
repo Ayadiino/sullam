@@ -6,7 +6,7 @@
 //   hints: max 3, -20 points, requires score >= 20
 //   Golden Minute: 60s continuous run, next question on finish/exhaust,
 //   difficulty level rises every 10 correct, wrong answers cost no time.
-import { AL_EXCEPTIONS, answerLeakCount, buildUniverse, canonical, canonicalLeaks, closeAnswerPairCount, hasMixedScriptToken, isRealWord, matchDistance, normalize } from './validation.js';
+import { AL_EXCEPTIONS, answerLeakCount, answerLeakCounts, buildUniverse, canonical, closeAnswerPairCount, hasMixedScriptToken, isRealWord, matchDistance, normalize } from './validation.js';
 
 export const MODES = ['solo', 'daily', 'speed'];
 export const ATTEMPTS_PER_QUESTION = 5;
@@ -509,10 +509,13 @@ export function normalizeQuestion(raw, fallbackKey) {
   // A fact naming ANOTHER item's answer leaks it at reveal of
   // this item (and mid-round via found-item facts): strip the
   // fact, keep the question playable.
+  // One leak pass for title+facts: per-term canonicalLeaks() rebuilt the
+  // haystack n-gram set for every term and blew the CPU limit at bank load.
+  const leakCounts = answerLeakCounts(
+    typeof raw.title === 'string' ? cleanBankText(raw.title, 200) : '', items);
   items.forEach((it, i) => {
     if (!it.fact) return;
-    const leaks = items.some((other, j) => j !== i
-      && [other.name, ...other.aliases].some((term) => canonicalLeaks(it.fact, term)));
+    const leaks = leakCounts.factFlags[i];
     if (leaks) it.fact = '';
   });
   items.sort((a, b) => a.rank - b.rank);
@@ -526,8 +529,7 @@ export function normalizeQuestion(raw, fallbackKey) {
   // Reject the whole question; normalizeBank counts it as
   // title_answer_leak on health so an admin can fix the title.
   // (Fact leaks above only strip the fact: facts are post-guess.)
-  if (items.some((it) => [it.name, ...it.aliases]
-    .some((term) => canonicalLeaks(title, term)))) return null;
+  if (leakCounts.title > 0) return null;
   const rawLang = String(raw.lang || '').trim().toLowerCase();
   const diff = (raw.difficulty == null || raw.difficulty === '') ? NaN : Number(raw.difficulty);
   // difficultyLabel (admin import shape) is preserved, and mapped
@@ -663,10 +665,9 @@ export function normalizeBank({ questions, daily, categories }) {
   // stays invisible on health.
   for (const raw of [...rawQs, ...rawDs]) {
     if (!raw || typeof raw.title !== 'string') continue;
-    const leaks = toList(raw.items).some((it) => it && typeof it === 'object'
-      && [it.name, ...(typeof it.aliases === 'string'
-        ? it.aliases.split(/[,،]+/) : toList(it.aliases))]
-        .some((term) => typeof term === 'string' && canonicalLeaks(raw.title, term)));
+    const leaks = answerLeakCounts(raw.title, toList(raw.items).filter((it) => it && typeof it === 'object').map((it) => ({
+      name: it.name, aliases: typeof it.aliases === 'string'
+        ? it.aliases.split(/[,،]+/) : toList(it.aliases), fact: '' }))).title > 0;
     if (leaks) warn('title_answer_leak');
   }
   // Invalid Daily dates (cleared in normalizeQuestion above).
