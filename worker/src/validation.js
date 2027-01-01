@@ -668,7 +668,7 @@ export function answerLeakCounts(title, items) {
   };
   let titleLeaks = 0;
   let factLeaks = 0;
-  const factFlags = items.map(() => false);
+  const factFlags = (items || []).map(() => false);
   (items || []).forEach((it, i) => {
     for (const term of [it.name, ...(it.aliases || [])]) {
       if (leaksIn(titleSet, term)) titleLeaks += 1;
