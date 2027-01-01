@@ -4361,10 +4361,32 @@
     } catch (e) {
       const code = String((e && (e.code || e.message)) || '');
       if (window.console && console.warn) console.warn('leaderboard read failed', path, code);
-      // No plain fallback on timeout (rounds12-20): the ordered
-      // read stalling means the network/RTDB is stalled — a plain
-      // full read is heavier and just stalls again. The fallback
-      // exists for a missing .indexOn / rules rejection only.
+      // v179: boards are public-read, so a stalled RTDB websocket
+      // (Ayad's phone: board stuck on loading, then error) must not
+      // kill the board — plain HTTPS REST read of the same public
+      // path bypasses the websocket entirely. Verified live:
+      // leaderboardDaily/<today> and leaderboardGolden answer null
+      // (empty) over REST while the SDK read stalls.
+      try {
+        const base = String((Config.firebase && Config.firebase.databaseURL) || '').replace(/\/+$/, '');
+        if (/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)?\.firebasedatabase\.app$/.test(base)) {
+          const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timer = ctl ? setTimeout(() => ctl.abort(), 6000) : null;
+          try {
+            const res = await fetch(`${base}/${path}.json`, {
+              cache: 'no-store', signal: ctl ? ctl.signal : undefined,
+            });
+            if (res.ok) {
+              const raw = await res.json().catch(() => null);
+              if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+                return Object.entries(raw).slice(0, 1000)
+                  .map(([key, value]) => ({ key, value }));
+              }
+              return []; // null = empty board, a real answer
+            }
+          } finally { if (timer) clearTimeout(timer); }
+        }
+      } catch (restErr) { /* fall through to SDK fallback/throw */ }
       if (code.includes('timeout')) throw e;
       return readEntries(db.ref(path), 1000);
     }

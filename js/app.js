@@ -2694,15 +2694,21 @@
         // "questions unavailable from the server" banner/toast
         // until a manual retry, even though the next call works.
         const titlesWithRetry = async () => {
-          try { return await window.SullamVerifier.titles(); }
-          catch (e) {
-            const c = (e && e.code) || '';
-            if (!['bank_unavailable', 'internal', 'verifier_timeout',
-              'verifier_network', 'rate_unavailable'].includes(c)
-              && !(e && e.status >= 500)) throw e;
-            await new Promise((r) => setTimeout(r, 1500));
-            return window.SullamVerifier.titles();
+          // v179: up to 3 attempts — cold-isolate bank loads can
+          // fail twice (CPU limit + negative cache) before landing.
+          let lastErr;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try { return await window.SullamVerifier.titles(); }
+            catch (e) {
+              lastErr = e;
+              const c = (e && e.code) || '';
+              if (!['bank_unavailable', 'internal', 'verifier_timeout',
+                'verifier_network', 'rate_unavailable'].includes(c)
+                && !(e && e.status >= 500)) throw e;
+              if (attempt < 2) await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+            }
           }
+          throw lastErr;
         };
         const [catsRaw, titles] = await Promise.all([
           fetchJsonSafe(Config.dataPaths.categories),
@@ -3899,14 +3905,14 @@
       // (cold bank load / claim DO hiccup). Start is idempotent:
       // solo/golden resume the live round, Daily resumes its
       // claim — a lost first response cannot double-mint.
-      if (!opts.serverRetried && (['bank_unavailable', 'internal',
+      if ((opts.serverRetried || 0) < 2 && (['bank_unavailable', 'internal',
         'solo_claim_unavailable', 'daily_claim_unavailable',
         'rate_unavailable', 'verifier_timeout', 'verifier_network']
         .includes(code) || (e && e.status >= 500))) {
         state.startBusy = false;
         await new Promise((r) => setTimeout(r, 1500));
         if (gen !== state.sessionGen) return false;
-        return await startServerRound(mode, { ...opts, serverRetried: true });
+        return await startServerRound(mode, { ...opts, serverRetried: (opts.serverRetried || 0) + 1 });
       }
       if (code === 'daily_window_expired' && mode === 'daily' && !opts.dailyWindowRetried) {
         // v145: midnight crossed mid-start (worker refuses to init a
