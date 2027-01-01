@@ -16,8 +16,39 @@ import {
   signingSecretConfigured, speedFinishAllowed, speedTotals, verifyResult,
   rateLimitDecision, suggestionCategoryKnown, suggestionExistingDecision, usernameExistingDecision,
   usernameOwnedDecision, validateSuggestion, validateUsernameClaim,
-  mergeExcludeIds, soloAbandonDecision, SOLO_SEEN_MAX,
 } from './core.js';
+import * as coreModule from './core.js';
+// v178 partial-publish guard: v175 index.js reached live before
+// core.js, so these three named imports were undefined there and
+// every Solo start died as "questions unavailable from the
+// server". Prefer core's exports; fall back to identical local
+// copies so a partial upload can never take Solo down again.
+// Publish core.js + auth.js WITH index.js regardless (see
+// docs/REMAINING-v2.0.md publish manifest).
+const SOLO_SEEN_MAX = coreModule.SOLO_SEEN_MAX || 100;
+const soloAbandonDecision = coreModule.soloAbandonDecision || ((abandons, now = Date.now()) => {
+  const kept = (Array.isArray(abandons) ? abandons : [])
+    .map(Number).filter((t) => Number.isFinite(t)
+      && now - t < 3600_000 && t <= now + 60_000)
+    .sort((a, b) => a - b);
+  if (kept.length >= 15) {
+    return { ok: false, abandons: kept,
+      retryAfterMs: Math.max(1000, kept[0] + 3600_000 - now) };
+  }
+  return { ok: true, abandons: kept, retryAfterMs: 0 };
+});
+const mergeExcludeIds = coreModule.mergeExcludeIds || ((clientIds, serverIds) => {
+  const clean = (list) => (Array.isArray(list) ? list : [])
+    .map(String).filter((id) => id && id.length <= 80);
+  const out = [];
+  const seenAt = new Map();
+  for (const id of [...clean(clientIds), ...clean(serverIds)]) {
+    if (seenAt.has(id)) out[seenAt.get(id)] = '';
+    seenAt.set(id, out.length);
+    out.push(id);
+  }
+  return out.filter(Boolean).slice(-SOLO_SEEN_MAX);
+});
 import { bankMissingForMode, bankMissingQuestions, getBankHealth, getDbAuthToken, invalidateDbAuthToken, loadBank } from './bank.js';
 import { verifyFirebaseToken } from './auth.js';
 
@@ -528,8 +559,14 @@ async function authenticate(request, env, opts = {}) {
           // validSince (tokens-valid-after, seconds); an ID token
           // authenticated before it must not keep working until expiry.
           const validSince = Number(user.validSince);
+          // v178: only compare when authTime is actually known.
+          // An older auth.js (partial publish) returns no authTime;
+          // treating that as 0 rejected EVERY player who had ever
+          // reset their password (validSince set) from titles and
+          // all round starts, while guests kept playing.
           if (Number.isFinite(validSince) && validSince > 0
-              && (auth.authTime || 0) < validSince) return false;
+              && Number(auth.authTime) > 0
+              && Number(auth.authTime) < validSince) return false;
           // Stale email_verified claim: a token minted while verified
           // must not keep registered rights after un-verification.
           if (auth.registered && user.emailVerified !== true) return false;

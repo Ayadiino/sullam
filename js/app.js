@@ -2689,9 +2689,24 @@
     if (window.SullamVerifier && window.SullamVerifier.enabled()) {
       // Verified path: titles only. Answers/aliases/facts never download.
       try {
+        // v178: one retry on transient server/bank failure — a
+        // cold isolate bank load (CPU limit) used to pin the
+        // "questions unavailable from the server" banner/toast
+        // until a manual retry, even though the next call works.
+        const titlesWithRetry = async () => {
+          try { return await window.SullamVerifier.titles(); }
+          catch (e) {
+            const c = (e && e.code) || '';
+            if (!['bank_unavailable', 'internal', 'verifier_timeout',
+              'verifier_network', 'rate_unavailable'].includes(c)
+              && !(e && e.status >= 500)) throw e;
+            await new Promise((r) => setTimeout(r, 1500));
+            return window.SullamVerifier.titles();
+          }
+        };
         const [catsRaw, titles] = await Promise.all([
           fetchJsonSafe(Config.dataPaths.categories),
-          window.SullamVerifier.titles(),
+          titlesWithRetry(),
         ]);
         // v139 categories from RTDB via the verifier (admin edits
         // live there); static data/categories.json is only a fallback
@@ -3827,6 +3842,10 @@
         state.score = 0;
       }
       applyServerView(resp, mode);
+      // v178: a round just started from the server — a stale
+      // titles-failure banner must not sit above the live Daily
+      // question claiming questions are unavailable.
+      { const b = $('data-error-banner'); if (b) b.classList.add('hidden'); }
       if (resp.resumed && (mode === 'solo' || mode === 'speed')) {
         // Resume after refresh/sign-out: restore the XP debit
         // tracker persisted with the active record (applyServerView
@@ -3876,6 +3895,19 @@
     } catch (e) {
       if (gen !== state.sessionGen) return false;
       const code = e && e.code;
+      // v178: one automatic retry on transient server failure
+      // (cold bank load / claim DO hiccup). Start is idempotent:
+      // solo/golden resume the live round, Daily resumes its
+      // claim — a lost first response cannot double-mint.
+      if (!opts.serverRetried && (['bank_unavailable', 'internal',
+        'solo_claim_unavailable', 'daily_claim_unavailable',
+        'rate_unavailable', 'verifier_timeout', 'verifier_network']
+        .includes(code) || (e && e.status >= 500))) {
+        state.startBusy = false;
+        await new Promise((r) => setTimeout(r, 1500));
+        if (gen !== state.sessionGen) return false;
+        return await startServerRound(mode, { ...opts, serverRetried: true });
+      }
       if (code === 'daily_window_expired' && mode === 'daily' && !opts.dailyWindowRetried) {
         // v145: midnight crossed mid-start (worker refuses to init a
         // round for the ended window) — retry once so the player
