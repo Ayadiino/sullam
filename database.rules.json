@@ -71,34 +71,34 @@
         "items": {
           ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (!newData.exists() || (newData.child('0').exists() && (!newData.child('1').exists() || newData.child('0').exists()) && (!newData.child('2').exists() || newData.child('1').exists()) && (!newData.child('3').exists() || newData.child('2').exists()) && (!newData.child('4').exists() || newData.child('3').exists()) && (!newData.child('5').exists() || newData.child('4').exists()) && (!newData.child('6').exists() || newData.child('5').exists()) && (!newData.child('7').exists() || newData.child('6').exists()) && (!newData.child('8').exists() || newData.child('7').exists()) && (!newData.child('9').exists() || newData.child('8').exists())))",
           "0": {
-            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff]/))"
+            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[­​-‏‪-‮⁠-⁩﻿]/))"
           },
           "1": {
-            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff]/))"
+            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[­​-‏‪-‮⁠-⁩﻿]/))"
           },
           "2": {
-            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff]/))"
+            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[­​-‏‪-‮⁠-⁩﻿]/))"
           },
           "3": {
-            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff]/))"
+            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[­​-‏‪-‮⁠-⁩﻿]/))"
           },
           "4": {
-            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff]/))"
+            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[­​-‏‪-‮⁠-⁩﻿]/))"
           },
           "5": {
-            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff]/))"
+            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[­​-‏‪-‮⁠-⁩﻿]/))"
           },
           "6": {
-            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff]/))"
+            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[­​-‏‪-‮⁠-⁩﻿]/))"
           },
           "7": {
-            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff]/))"
+            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[­​-‏‪-‮⁠-⁩﻿]/))"
           },
           "8": {
-            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff]/))"
+            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[­​-‏‪-‮⁠-⁩﻿]/))"
           },
           "9": {
-            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff]/))"
+            ".validate": "(auth != null && auth.uid === '__ADMIN_UID__') || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && !newData.val().matches(/[­​-‏‪-‮⁠-⁩﻿]/))"
           },
           "$other": {
             ".validate": "(auth != null && auth.uid === '__ADMIN_UID__')"
@@ -123,17 +123,17 @@
         "name": {
           ".read": "auth != null && auth.uid === '__VERIFIER_UID__'",
           ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child('players').child(auth.uid).child('banned').val() !== true && root.child('bannedUids').child(auth.uid).val() !== true))",
-          ".validate": "!newData.exists() || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && !newData.val().matches(/[­؜​-‏‪-‮⁠-⁯﻿]/) && newData.val().matches(/[^ ]/) && (newData.val().matches(/^([sS][yY][sS][tT][eE][mM][aA][tT][iI][cC]|[eE][cC][oO][sS][yY][sS][tT][eE][mM]|[gG][uU][eE][sS][tT][hH][oO][uU][sS][eE]|[oO][wW][nN][eE][rR][sS][hH][iI][pP]|[tT][hH][eE][rR][aA][pP][iI][sS][tT]|مدعم)$/) || !newData.val().matches(/[aA][dD][mM][iI][nN][iI][sS][tT][rR][aA][tT][oO][rR]|[aA][dD][mM][iI][nN]|[sS][uU][lL][lL][aA][mM]|[aA][yY][aA][dD][iI][iI][nN][oO]|[sS][uU][pP][pP][oO][rR][tT]|[mM][oO][dD][eE][rR][aA][tT][oO][rR]|[oO][wW][nN][eE][rR]|[sS][yY][sS][tT][eE][mM]|[oO][fF][fF][iI][cC][iI][aA][lL]|[gG][uU][eE][sS][tT]|[pP][lL][aA][yY][eE][rR]|[aA][dD][mM][iI][nN][iI][sS][tT][rR][aA][tT]0[rR]|[aA][dD][mM]1[nN]|4[dD][mM][iI][nN]|4[dD][mM]1[nN]|[sS][uU][pP][pP]0[rR][tT]|[mM]0[dD][eE][rR][aA][tT][oO][rR]|0[wW][nN][eE][rR]|[sS][yY][sS][tT]3[mM]|0[fF][fF][iI][cC][iI][aA][lL]|[gG][uU]3[sS][tT]|[pP][lL]4[yY][eE][rR]|[sS][uU]11[aA][mM]|4[yY][aA][dD][iI][iI][nN][oO]|[fF][uU][cC][kK]|[bB][iI][tT][cC][hH]|[bB][aA][sS][tT][aA][rR][dD]|[wW][hH][oO][rR][eE]|[sS][lL][uU][tT]|[cC][uU][nN][tT]|[pP][uU][sS][sS][yY]|[aA][sS][sS][hH][oO][lL][eE]|[bB][uU][lL][lL][sS][hH][iI][tT]|[sS][hH][iI][tT][hH][oO][lL][eE]|[mM][oO][tT][hH][eE][rR][fF][uU][cC][kK]|[fF][aA][gG][gG][oO][tT]|[nN][iI][gG][gG][eE][rR]|[nN][iI][gG][gG][aA]|[pP][oO][rR][nN]|[pP][eE][dD][oO][pP][hH][iI][lL][eE]|[pP][aA][eE][dD][oO][pP][hH][iI][lL][eE]|[tT][eE][rR][rR][oO][rR][iI][sS][tT]|[rR][aA][pP][iI][sS][tT]|[sS][hH][aA][rR][mM][oO][uU][tT]|[sS][hH][aA][rR][mM][uU][tT][aA]|[sS][hH][aA][rR][mM][oO][oO][tT][aA]|[sS][hH][aA][rR][mM][oO][uU][tT][aA]|[fF][vV][cC][kK]|[pP][hH][uU][cC][kK]|[qQ][aA][hH][bB][aA]|[kK][aA][hH][bB][aA]|[mM][aA][nN][yY][oO][uU][kK]|[mM][aA][nN][yY][uU][kK]|[kK][hH][aA][nN][eE][eE][tT][hH]|[iI][bB][nN][aA][lL][kK][aA][lL][bB]|[aA][nN][tT][iI][iI][sS][lL][aA][mM]|[aA][nN][tT][iI][mM][uU][sS][lL][iI][mM]|[fF][uU][cC][kK][aA][lL][lL][aA][hH]|[fF][uU][cC][kK][iI][sS][lL][aA][mM]|[fF][uU][cC][kK][mM][uU][hH][aA][mM][mM][aA][dD]|[kK][iI][lL][lL][mM][uU][sS][lL][iI][mM]|[hH][aA][tT][eE][iI][sS][lL][aA][mM]|ادمن|مشرف|المشرف|دعم|الدعم|لاعب|شرموط|قحبه|قحبة|عاهره|عاهرة|منيوك|خنيث|لواطي|طيز|كسامك|كساختك|ابنالكلب|ابنالحمار|ياكلب|ياحمار|ينيك|سبالله|سبالنبي|شتمالله|لعنالله|لعنالنبي|كفربالله|ضدالاسلام|عدوالاسلام|يكرهالاسلام|اهانهالاسلام|اساءهالاسلام|ضدالنبي|عدوالنبي|داعش|[sS][tT][aA][fF][fF]|[rR][eE][tT][aA][rR][dD]|[iI][sS][iI][sS]|[qQ][aA]7[bB][aA]|[sS][eE][xX][0-9]|[sS][hH][iI][tT][hH][eE][aA][dD]|[aA]+[dD]+[mM][iI]+[nN]+/)))"
+          ".validate": "!newData.exists() || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && !newData.val().matches(/[­؜​-‏‪-‮⁠-⁯﻿]/) && newData.val().matches(/[^ ]/) && (newData.val().matches(/^([sS][yY][sS][tT][eE][mM][aA][tT][iI][cC]|[eE][cC][oO][sS][yY][sS][tT][eE][mM]|[gG][uU][eE][sS][tT][hH][oO][uU][sS][eE]|[oO][wW][nN][eE][rR][sS][hH][iI][pP]|[tT][hH][eE][rR][aA][pP][iI][sS][tT]|مدعم)[0-9]*$/) || !newData.val().matches(/[aA][dD][mM][iI][nN][iI][sS][tT][rR][aA][tT][oO][rR]|[aA][dD][mM][iI][nN]|[sS][uU][lL][lL][aA][mM]|[aA][yY][aA][dD][iI][iI][nN][oO]|[sS][uU][pP][pP][oO][rR][tT]|[mM][oO][dD][eE][rR][aA][tT][oO][rR]|[oO][wW][nN][eE][rR]|[sS][yY][sS][tT][eE][mM]|[oO][fF][fF][iI][cC][iI][aA][lL]|[gG][uU][eE][sS][tT]|[pP][lL][aA][yY][eE][rR]|[aA][dD][mM][iI][nN][iI][sS][tT][rR][aA][tT]0[rR]|[aA][dD][mM]1[nN]|4[dD][mM][iI][nN]|4[dD][mM]1[nN]|[sS][uU][pP][pP]0[rR][tT]|[mM]0[dD][eE][rR][aA][tT][oO][rR]|0[wW][nN][eE][rR]|[sS][yY][sS][tT]3[mM]|0[fF][fF][iI][cC][iI][aA][lL]|[gG][uU]3[sS][tT]|[pP][lL]4[yY][eE][rR]|[sS][uU]11[aA][mM]|4[yY][aA][dD][iI][iI][nN][oO]|[fF][uU][cC][kK]|[bB][iI][tT][cC][hH]|[bB][aA][sS][tT][aA][rR][dD]|[wW][hH][oO][rR][eE]|[sS][lL][uU][tT]|[cC][uU][nN][tT]|[pP][uU][sS][sS][yY]|[aA][sS][sS][hH][oO][lL][eE]|[bB][uU][lL][lL][sS][hH][iI][tT]|[sS][hH][iI][tT][hH][oO][lL][eE]|[mM][oO][tT][hH][eE][rR][fF][uU][cC][kK]|[fF][aA][gG][gG][oO][tT]|[nN][iI][gG][gG][eE][rR]|[nN][iI][gG][gG][aA]|[pP][oO][rR][nN]|[pP][eE][dD][oO][pP][hH][iI][lL][eE]|[pP][aA][eE][dD][oO][pP][hH][iI][lL][eE]|[tT][eE][rR][rR][oO][rR][iI][sS][tT]|[rR][aA][pP][iI][sS][tT]|[sS][hH][aA][rR][mM][oO][uU][tT]|[sS][hH][aA][rR][mM][uU][tT][aA]|[sS][hH][aA][rR][mM][oO][oO][tT][aA]|[sS][hH][aA][rR][mM][oO][uU][tT][aA]|[fF][vV][cC][kK]|[pP][hH][uU][cC][kK]|[qQ][aA][hH][bB][aA]|[kK][aA][hH][bB][aA]|[mM][aA][nN][yY][oO][uU][kK]|[mM][aA][nN][yY][uU][kK]|[kK][hH][aA][nN][eE][eE][tT][hH]|[iI][bB][nN][aA][lL][kK][aA][lL][bB]|[aA][nN][tT][iI][iI][sS][lL][aA][mM]|[aA][nN][tT][iI][mM][uU][sS][lL][iI][mM]|[fF][uU][cC][kK][aA][lL][lL][aA][hH]|[fF][uU][cC][kK][iI][sS][lL][aA][mM]|[fF][uU][cC][kK][mM][uU][hH][aA][mM][mM][aA][dD]|[kK][iI][lL][lL][mM][uU][sS][lL][iI][mM]|[hH][aA][tT][eE][iI][sS][lL][aA][mM]|ادمن|مشرف|المشرف|دعم|الدعم|لاعب|شرموط|قحبه|قحبة|عاهره|عاهرة|منيوك|خنيث|لواطي|طيز|كسامك|كساختك|ابنالكلب|ابنالحمار|ياكلب|ياحمار|ينيك|سبالله|سبالنبي|شتمالله|لعنالله|لعنالنبي|كفربالله|ضدالاسلام|عدوالاسلام|يكرهالاسلام|اهانهالاسلام|اساءهالاسلام|ضدالنبي|عدوالنبي|داعش|[sS][tT][aA][fF][fF]|[rR][eE][tT][aA][rR][dD]|[iI][sS][iI][sS]|[qQ][aA]7[bB][aA]|[sS][eE][xX][0-9]|[sS][hH][iI][tT][hH][eE][aA][dD]|[aA]+[dD]+[mM][iI]+[nN]+/)))"
         },
         "username": {
           ".read": "auth != null && auth.uid === '__VERIFIER_UID__'",
           ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child('players').child(auth.uid).child('banned').val() !== true && root.child('bannedUids').child(auth.uid).val() !== true))",
-          ".validate": "!newData.exists() || newData.val() === '' || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && !newData.val().matches(/[­؜​-‏‪-‮⁠-⁯﻿]/) && newData.val().matches(/[^ ]/) && (newData.val().matches(/^([sS][yY][sS][tT][eE][mM][aA][tT][iI][cC]|[eE][cC][oO][sS][yY][sS][tT][eE][mM]|[gG][uU][eE][sS][tT][hH][oO][uU][sS][eE]|[oO][wW][nN][eE][rR][sS][hH][iI][pP]|[tT][hH][eE][rR][aA][pP][iI][sS][tT]|مدعم)$/) || !newData.val().matches(/[aA][dD][mM][iI][nN][iI][sS][tT][rR][aA][tT][oO][rR]|[aA][dD][mM][iI][nN]|[sS][uU][lL][lL][aA][mM]|[aA][yY][aA][dD][iI][iI][nN][oO]|[sS][uU][pP][pP][oO][rR][tT]|[mM][oO][dD][eE][rR][aA][tT][oO][rR]|[oO][wW][nN][eE][rR]|[sS][yY][sS][tT][eE][mM]|[oO][fF][fF][iI][cC][iI][aA][lL]|[gG][uU][eE][sS][tT]|[pP][lL][aA][yY][eE][rR]|[aA][dD][mM][iI][nN][iI][sS][tT][rR][aA][tT]0[rR]|[aA][dD][mM]1[nN]|4[dD][mM][iI][nN]|4[dD][mM]1[nN]|[sS][uU][pP][pP]0[rR][tT]|[mM]0[dD][eE][rR][aA][tT][oO][rR]|0[wW][nN][eE][rR]|[sS][yY][sS][tT]3[mM]|0[fF][fF][iI][cC][iI][aA][lL]|[gG][uU]3[sS][tT]|[pP][lL]4[yY][eE][rR]|[sS][uU]11[aA][mM]|4[yY][aA][dD][iI][iI][nN][oO]|[fF][uU][cC][kK]|[bB][iI][tT][cC][hH]|[bB][aA][sS][tT][aA][rR][dD]|[wW][hH][oO][rR][eE]|[sS][lL][uU][tT]|[cC][uU][nN][tT]|[pP][uU][sS][sS][yY]|[aA][sS][sS][hH][oO][lL][eE]|[bB][uU][lL][lL][sS][hH][iI][tT]|[sS][hH][iI][tT][hH][oO][lL][eE]|[mM][oO][tT][hH][eE][rR][fF][uU][cC][kK]|[fF][aA][gG][gG][oO][tT]|[nN][iI][gG][gG][eE][rR]|[nN][iI][gG][gG][aA]|[pP][oO][rR][nN]|[pP][eE][dD][oO][pP][hH][iI][lL][eE]|[pP][aA][eE][dD][oO][pP][hH][iI][lL][eE]|[tT][eE][rR][rR][oO][rR][iI][sS][tT]|[rR][aA][pP][iI][sS][tT]|[sS][hH][aA][rR][mM][oO][uU][tT]|[sS][hH][aA][rR][mM][uU][tT][aA]|[sS][hH][aA][rR][mM][oO][oO][tT][aA]|[sS][hH][aA][rR][mM][oO][uU][tT][aA]|[fF][vV][cC][kK]|[pP][hH][uU][cC][kK]|[qQ][aA][hH][bB][aA]|[kK][aA][hH][bB][aA]|[mM][aA][nN][yY][oO][uU][kK]|[mM][aA][nN][yY][uU][kK]|[kK][hH][aA][nN][eE][eE][tT][hH]|[iI][bB][nN][aA][lL][kK][aA][lL][bB]|[aA][nN][tT][iI][iI][sS][lL][aA][mM]|[aA][nN][tT][iI][mM][uU][sS][lL][iI][mM]|[fF][uU][cC][kK][aA][lL][lL][aA][hH]|[fF][uU][cC][kK][iI][sS][lL][aA][mM]|[fF][uU][cC][kK][mM][uU][hH][aA][mM][mM][aA][dD]|[kK][iI][lL][lL][mM][uU][sS][lL][iI][mM]|[hH][aA][tT][eE][iI][sS][lL][aA][mM]|ادمن|مشرف|المشرف|دعم|الدعم|لاعب|شرموط|قحبه|قحبة|عاهره|عاهرة|منيوك|خنيث|لواطي|طيز|كسامك|كساختك|ابنالكلب|ابنالحمار|ياكلب|ياحمار|ينيك|سبالله|سبالنبي|شتمالله|لعنالله|لعنالنبي|كفربالله|ضدالاسلام|عدوالاسلام|يكرهالاسلام|اهانهالاسلام|اساءهالاسلام|ضدالنبي|عدوالنبي|داعش|[sS][tT][aA][fF][fF]|[rR][eE][tT][aA][rR][dD]|[iI][sS][iI][sS]|[qQ][aA]7[bB][aA]|[sS][eE][xX][0-9]|[sS][hH][iI][tT][hH][eE][aA][dD]|[aA]+[dD]+[mM][iI]+[nN]+/)))"
+          ".validate": "!newData.exists() || newData.val() === '' || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && !newData.val().matches(/[­؜​-‏‪-‮⁠-⁯﻿]/) && newData.val().matches(/[^ ]/) && (newData.val().matches(/^([sS][yY][sS][tT][eE][mM][aA][tT][iI][cC]|[eE][cC][oO][sS][yY][sS][tT][eE][mM]|[gG][uU][eE][sS][tT][hH][oO][uU][sS][eE]|[oO][wW][nN][eE][rR][sS][hH][iI][pP]|[tT][hH][eE][rR][aA][pP][iI][sS][tT]|مدعم)[0-9]*$/) || !newData.val().matches(/[aA][dD][mM][iI][nN][iI][sS][tT][rR][aA][tT][oO][rR]|[aA][dD][mM][iI][nN]|[sS][uU][lL][lL][aA][mM]|[aA][yY][aA][dD][iI][iI][nN][oO]|[sS][uU][pP][pP][oO][rR][tT]|[mM][oO][dD][eE][rR][aA][tT][oO][rR]|[oO][wW][nN][eE][rR]|[sS][yY][sS][tT][eE][mM]|[oO][fF][fF][iI][cC][iI][aA][lL]|[gG][uU][eE][sS][tT]|[pP][lL][aA][yY][eE][rR]|[aA][dD][mM][iI][nN][iI][sS][tT][rR][aA][tT]0[rR]|[aA][dD][mM]1[nN]|4[dD][mM][iI][nN]|4[dD][mM]1[nN]|[sS][uU][pP][pP]0[rR][tT]|[mM]0[dD][eE][rR][aA][tT][oO][rR]|0[wW][nN][eE][rR]|[sS][yY][sS][tT]3[mM]|0[fF][fF][iI][cC][iI][aA][lL]|[gG][uU]3[sS][tT]|[pP][lL]4[yY][eE][rR]|[sS][uU]11[aA][mM]|4[yY][aA][dD][iI][iI][nN][oO]|[fF][uU][cC][kK]|[bB][iI][tT][cC][hH]|[bB][aA][sS][tT][aA][rR][dD]|[wW][hH][oO][rR][eE]|[sS][lL][uU][tT]|[cC][uU][nN][tT]|[pP][uU][sS][sS][yY]|[aA][sS][sS][hH][oO][lL][eE]|[bB][uU][lL][lL][sS][hH][iI][tT]|[sS][hH][iI][tT][hH][oO][lL][eE]|[mM][oO][tT][hH][eE][rR][fF][uU][cC][kK]|[fF][aA][gG][gG][oO][tT]|[nN][iI][gG][gG][eE][rR]|[nN][iI][gG][gG][aA]|[pP][oO][rR][nN]|[pP][eE][dD][oO][pP][hH][iI][lL][eE]|[pP][aA][eE][dD][oO][pP][hH][iI][lL][eE]|[tT][eE][rR][rR][oO][rR][iI][sS][tT]|[rR][aA][pP][iI][sS][tT]|[sS][hH][aA][rR][mM][oO][uU][tT]|[sS][hH][aA][rR][mM][uU][tT][aA]|[sS][hH][aA][rR][mM][oO][oO][tT][aA]|[sS][hH][aA][rR][mM][oO][uU][tT][aA]|[fF][vV][cC][kK]|[pP][hH][uU][cC][kK]|[qQ][aA][hH][bB][aA]|[kK][aA][hH][bB][aA]|[mM][aA][nN][yY][oO][uU][kK]|[mM][aA][nN][yY][uU][kK]|[kK][hH][aA][nN][eE][eE][tT][hH]|[iI][bB][nN][aA][lL][kK][aA][lL][bB]|[aA][nN][tT][iI][iI][sS][lL][aA][mM]|[aA][nN][tT][iI][mM][uU][sS][lL][iI][mM]|[fF][uU][cC][kK][aA][lL][lL][aA][hH]|[fF][uU][cC][kK][iI][sS][lL][aA][mM]|[fF][uU][cC][kK][mM][uU][hH][aA][mM][mM][aA][dD]|[kK][iI][lL][lL][mM][uU][sS][lL][iI][mM]|[hH][aA][tT][eE][iI][sS][lL][aA][mM]|ادمن|مشرف|المشرف|دعم|الدعم|لاعب|شرموط|قحبه|قحبة|عاهره|عاهرة|منيوك|خنيث|لواطي|طيز|كسامك|كساختك|ابنالكلب|ابنالحمار|ياكلب|ياحمار|ينيك|سبالله|سبالنبي|شتمالله|لعنالله|لعنالنبي|كفربالله|ضدالاسلام|عدوالاسلام|يكرهالاسلام|اهانهالاسلام|اساءهالاسلام|ضدالنبي|عدوالنبي|داعش|[sS][tT][aA][fF][fF]|[rR][eE][tT][aA][rR][dD]|[iI][sS][iI][sS]|[qQ][aA]7[bB][aA]|[sS][eE][xX][0-9]|[sS][hH][iI][tT][hH][eE][aA][dD]|[aA]+[dD]+[mM][iI]+[nN]+/)))"
         },
         "usernameKey": {
           ".read": "auth != null && auth.uid === '__VERIFIER_UID__'",
           ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child('players').child(auth.uid).child('banned').val() !== true && root.child('bannedUids').child(auth.uid).val() !== true))",
-          ".validate": "!newData.exists() || newData.val() === '' || (newData.isString() && newData.val().length >= 2 && newData.val().length <= 40 && newData.val().matches(/^[a-z0-9ء-غف-يٮ-ٯٱ-ۓەۺ-ۼۿ]+$/) && newData.val().matches(/[a-zء-غف-يٮ-ٯٱ-ۓەۺ-ۼۿ]/) && root.child('usernames').child(newData.val()).val() === $uid && (newData.val().matches(/^(sexton|essex|assassin|dickens|cockburn|titus|fukuoka|fukuda|hassan|shiitake|therapist|زبير|نيكولاس|كساب|systematic|ecosystem|guesthouse|ownership|مدعم|scunthorpe[0-9]*|snigger[0-9]*|cocktail([0-9]{4,})?|assess([0-9]{4,})?|asset([0-9]{4,})?)$/) || (!newData.val().matches(/administrator|admin|sullam|ayadiino|support|moderator|owner|system|official|guest|player|administrat0r|adm1n|4dmin|4dm1n|supp0rt|m0derator|0wner|syst3m|0fficial|gu3st|pl4yer|su11am|4yadiino|fuck|bitch|bastard|whore|slut|cunt|pussy|asshole|bullshit|shithole|motherfuck|faggot|nigger|nigga|porn|pedophile|paedophile|terrorist|rapist|sharmout|sharmuta|sharmoota|sharmouta|fvck|phuck|qahba|kahba|manyouk|manyuk|khaneeth|ibnalkalb|antiislam|antimuslim|fuckallah|fuckislam|fuckmuhammad|killmuslim|hateislam|staff|ayadino|mushref|da3m|retard|isis|daesh|qa7ba|sharmoot|fuxck|manyook|a+d+mi+n+|ادمن|المدير|مدير|ادارة|رسمي|موثق|helpdesk|verified|ارهابي|مشرف|المشرف|دعم|الدعم|لاعب|شرموط|قحبه|قحبة|عاهره|عاهرة|منيوك|خنيث|لواطي|طيز|كسامك|كساختك|ابنالكلب|ابنالحمار|ياكلب|ياحمار|ينيك|سبالله|سبالنبي|شتمالله|لعنالله|لعنالنبي|كفربالله|ضدالاسلام|عدوالاسلام|يكرهالاسلام|اهانهالاسلام|اساءهالاسلام|ضدالنبي|عدوالنبي/) && !newData.val().matches(/^(ass|sex|cum|tit|tits|dick|cock|shit|piss|fck|btch|fuk|rape|nazi|hitler|kalb|himar|teez|tiz|fag|hoe|kunt|shyt|pedo|kkk|neek|kos|zob|looti|ahmaq|ghabi|داعش|كس|زب|عير|نيك|كلب|حمار|غبي|احمق|وسخ|قذر|حقير|سافل|منحط|تافه|خنزير|قرد|زباله|خره|خرا|قحبه|شرموطه|عاهره)[a-z0-9]{0,5}$/))))"
+          ".validate": "!newData.exists() || newData.val() === '' || (newData.isString() && newData.val().length >= 2 && newData.val().length <= 40 && newData.val().matches(/^[a-z0-9ء-غف-يٮ-ٯٱ-ۓەۺ-ۼۿ]+$/) && newData.val().matches(/[a-zء-غف-يٮ-ٯٱ-ۓەۺ-ۼۿ]/) && root.child('usernames').child(newData.val()).val() === $uid && (newData.val().matches(/^(sexton|essex|assassin|dickens|cockburn|titus|fukuoka|fukuda|hassan|shiitake|therapist[0-9]*|زبير|نيكولاس|كساب|systematic[0-9]*|ecosystem[0-9]*|guesthouse[0-9]*|ownership[0-9]*|مدعم[0-9]*|scunthorpe[0-9]*|snigger[0-9]*|cocktail([0-9]{4,})?|assess([0-9]{4,})?|asset([0-9]{4,})?)$/) || (!newData.val().matches(/administrator|admin|sullam|ayadiino|support|moderator|owner|system|official|guest|player|administrat0r|adm1n|4dmin|4dm1n|supp0rt|m0derator|0wner|syst3m|0fficial|gu3st|pl4yer|su11am|4yadiino|fuck|bitch|bastard|whore|slut|cunt|pussy|asshole|bullshit|shithole|motherfuck|faggot|nigger|nigga|porn|pedophile|paedophile|terrorist|rapist|sharmout|sharmuta|sharmoota|sharmouta|fvck|phuck|qahba|kahba|manyouk|manyuk|khaneeth|ibnalkalb|antiislam|antimuslim|fuckallah|fuckislam|fuckmuhammad|killmuslim|hateislam|staff|ayadino|mushref|da3m|retard|isis|daesh|qa7ba|sharmoot|fuxck|manyook|a+d+mi+n+|ادمن|المدير|مدير|ادارة|رسمي|موثق|helpdesk|verified|ارهابي|مشرف|المشرف|دعم|الدعم|لاعب|شرموط|قحبه|قحبة|عاهره|عاهرة|منيوك|خنيث|لواطي|طيز|كسامك|كساختك|ابنالكلب|ابنالحمار|ياكلب|ياحمار|ينيك|سبالله|سبالنبي|شتمالله|لعنالله|لعنالنبي|كفربالله|ضدالاسلام|عدوالاسلام|يكرهالاسلام|اهانهالاسلام|اساءهالاسلام|ضدالنبي|عدوالنبي/) && !newData.val().matches(/^(ass|sex|cum|tit|tits|dick|cock|shit|piss|fck|btch|fuk|rape|nazi|hitler|kalb|himar|teez|tiz|fag|hoe|kunt|shyt|pedo|kkk|neek|kos|zob|looti|ahmaq|ghabi|داعش|كس|زب|عير|نيك|كلب|حمار|غبي|احمق|وسخ|قذر|حقير|سافل|منحط|تافه|خنزير|قرد|زباله|خره|خرا|قحبه|شرموطه|عاهره)[a-z0-9]{0,5}$/))))"
         },
         "email": {
           ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child('players').child(auth.uid).child('banned').val() !== true && root.child('bannedUids').child(auth.uid).val() !== true))",
@@ -141,7 +141,7 @@
         },
         "provider": {
           ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child('players').child(auth.uid).child('banned').val() !== true && root.child('bannedUids').child(auth.uid).val() !== true))",
-          ".validate": "!newData.exists() || newData.val() === 'guest' || newData.val() === 'guest-pin' || newData.val() === 'google.com' || newData.val() === 'password' || newData.val() === 'email'"
+          ".validate": "!newData.exists() || newData.val() === 'guest' || newData.val() === 'guest-pin' || newData.val() === 'password' || newData.val() === 'email'"
         },
         "photo": {
           ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child('players').child(auth.uid).child('banned').val() !== true && root.child('bannedUids').child(auth.uid).val() !== true))",
@@ -238,7 +238,7 @@
         },
         "stats": {
           ".read": "auth != null && auth.uid === '__VERIFIER_UID__'",
-          ".write": "auth != null && auth.uid === '__VERIFIER_UID__' && root.child('players').child($uid).child('banned').val() !== true && root.child('bannedUids').child($uid).val() !== true",
+          ".write": "auth != null && auth.uid === '__VERIFIER_UID__' && root.child('players').child($uid).child('banned').val() !== true && root.child('bannedUids').child($uid).val() !== true && !(root.child('deletedUids').child($uid).val() === true && !root.child('players').child($uid).child('name').exists() && !root.child('players').child($uid).child('username').exists() && !root.child('players').child($uid).child('usernameKey').exists())",
           "games": {
             ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 1"
           },
@@ -537,15 +537,12 @@
             ".validate": "!newData.exists() || (newData.isNumber() && newData.val() >= 0 && newData.val() <= 3)"
           },
           "appliedJti": {
-            ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 160)"
+            ".validate": "!newData.exists() || (newData.isString() && (newData.val().matches(/^h:[0-9a-f]{32}$/) || (data.exists() && newData.val() === data.val())))"
           },
           "appliedJtis": {
             ".validate": "!newData.exists() || newData.hasChildren(['0'])",
             "$idx": {
-              ".validate": "$idx.matches(/^(0|[1-9][0-9]?|[1-4][0-9]{2}|50[0-9]|51[01])$/) && (!newData.exists() || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 160))"
-            },
-            "$other": {
-              ".validate": false
+              ".validate": "$idx.matches(/^(0|[1-9][0-9]?|[1-4][0-9]{2}|50[0-9]|51[01])$/) && (!newData.exists() || (newData.isString() && (newData.val().matches(/^h:[0-9a-f]{32}$/) || (data.exists() && newData.val() === data.val()))))"
             }
           },
           "days": {
@@ -606,7 +603,7 @@
       "$key": {
         ".read": "auth != null",
         ".write": "(auth != null && auth.uid === '__ADMIN_UID__' && !newData.exists()) || (auth != null && auth.uid === '__VERIFIER_UID__' && !data.exists() && newData.exists()) || (auth != null && data.val() === auth.uid && root.child('players').child(auth.uid).child('banned').val() !== true && root.child('bannedUids').child(auth.uid).val() !== true && (!newData.exists() || newData.val() === auth.uid))",
-        ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 128 && $key.length >= 2 && $key.length <= 40 && $key.matches(/^[a-z0-9ء-غف-يٮ-ٯٱ-ۓەۺ-ۼۿ]+$/) && $key.matches(/[a-zء-غف-يٮ-ٯٱ-ۓەۺ-ۼۿ]/) && ($key.matches(/^(sexton|essex|assassin|dickens|cockburn|titus|fukuoka|fukuda|hassan|shiitake|therapist|زبير|نيكولاس|كساب|systematic|ecosystem|guesthouse|ownership|مدعم|scunthorpe[0-9]*|snigger[0-9]*|cocktail([0-9]{4,})?|assess([0-9]{4,})?|asset([0-9]{4,})?)$/) || (!$key.matches(/administrator|admin|sullam|ayadiino|support|moderator|owner|system|official|guest|player|administrat0r|adm1n|4dmin|4dm1n|supp0rt|m0derator|0wner|syst3m|0fficial|gu3st|pl4yer|su11am|4yadiino|fuck|bitch|bastard|whore|slut|cunt|pussy|asshole|bullshit|shithole|motherfuck|faggot|nigger|nigga|porn|pedophile|paedophile|terrorist|rapist|sharmout|sharmuta|sharmoota|sharmouta|fvck|phuck|qahba|kahba|manyouk|manyuk|khaneeth|ibnalkalb|antiislam|antimuslim|fuckallah|fuckislam|fuckmuhammad|killmuslim|hateislam|staff|ayadino|mushref|da3m|retard|isis|daesh|qa7ba|sharmoot|fuxck|manyook|a+d+mi+n+|ادمن|المدير|مدير|ادارة|رسمي|موثق|helpdesk|verified|ارهابي|مشرف|المشرف|دعم|الدعم|لاعب|شرموط|قحبه|قحبة|عاهره|عاهرة|منيوك|خنيث|لواطي|طيز|كسامك|كساختك|ابنالكلب|ابنالحمار|ياكلب|ياحمار|ينيك|سبالله|سبالنبي|شتمالله|لعنالله|لعنالنبي|كفربالله|ضدالاسلام|عدوالاسلام|يكرهالاسلام|اهانهالاسلام|اساءهالاسلام|ضدالنبي|عدوالنبي/) && !$key.matches(/^(mod|سلم|ضيف)[0-9]*$/) && !$key.matches(/^(ass|sex|cum|tit|tits|dick|cock|shit|piss|fck|btch|fuk|rape|nazi|hitler|kalb|himar|teez|tiz|fag|hoe|kunt|shyt|pedo|kkk|neek|kos|zob|looti|ahmaq|ghabi|داعش|كس|زب|عير|نيك|كلب|حمار|غبي|احمق|وسخ|قذر|حقير|سافل|منحط|تافه|خنزير|قرد|زباله|خره|خرا|قحبه|شرموطه|عاهره)[a-z0-9]{0,5}$/))))"
+        ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 128 && $key.length >= 2 && $key.length <= 40 && $key.matches(/^[a-z0-9ء-غف-يٮ-ٯٱ-ۓەۺ-ۼۿ]+$/) && $key.matches(/[a-zء-غف-يٮ-ٯٱ-ۓەۺ-ۼۿ]/) && ($key.matches(/^(sexton|essex|assassin|dickens|cockburn|titus|fukuoka|fukuda|hassan|shiitake|therapist[0-9]*|زبير|نيكولاس|كساب|systematic[0-9]*|ecosystem[0-9]*|guesthouse[0-9]*|ownership[0-9]*|مدعم[0-9]*|scunthorpe[0-9]*|snigger[0-9]*|cocktail([0-9]{4,})?|assess([0-9]{4,})?|asset([0-9]{4,})?)$/) || (!$key.matches(/administrator|admin|sullam|ayadiino|support|moderator|owner|system|official|guest|player|administrat0r|adm1n|4dmin|4dm1n|supp0rt|m0derator|0wner|syst3m|0fficial|gu3st|pl4yer|su11am|4yadiino|fuck|bitch|bastard|whore|slut|cunt|pussy|asshole|bullshit|shithole|motherfuck|faggot|nigger|nigga|porn|pedophile|paedophile|terrorist|rapist|sharmout|sharmuta|sharmoota|sharmouta|fvck|phuck|qahba|kahba|manyouk|manyuk|khaneeth|ibnalkalb|antiislam|antimuslim|fuckallah|fuckislam|fuckmuhammad|killmuslim|hateislam|staff|ayadino|mushref|da3m|retard|isis|daesh|qa7ba|sharmoot|fuxck|manyook|a+d+mi+n+|ادمن|المدير|مدير|ادارة|رسمي|موثق|helpdesk|verified|ارهابي|مشرف|المشرف|دعم|الدعم|لاعب|شرموط|قحبه|قحبة|عاهره|عاهرة|منيوك|خنيث|لواطي|طيز|كسامك|كساختك|ابنالكلب|ابنالحمار|ياكلب|ياحمار|ينيك|سبالله|سبالنبي|شتمالله|لعنالله|لعنالنبي|كفربالله|ضدالاسلام|عدوالاسلام|يكرهالاسلام|اهانهالاسلام|اساءهالاسلام|ضدالنبي|عدوالنبي/) && !$key.matches(/^(mod|سلم|ضيف)[0-9]*$/) && !$key.matches(/^(ass|sex|cum|tit|tits|dick|cock|shit|piss|fck|btch|fuk|rape|nazi|hitler|kalb|himar|teez|tiz|fag|hoe|kunt|shyt|pedo|kkk|neek|kos|zob|looti|ahmaq|ghabi|داعش|كس|زب|عير|نيك|كلب|حمار|غبي|احمق|وسخ|قذر|حقير|سافل|منحط|تافه|خنزير|قرد|زباله|خره|خرا|قحبه|شرموطه|عاهره)[a-z0-9]{0,5}$/))))"
       }
     },
     "leaderboardGolden": {
@@ -615,7 +612,7 @@
         "score"
       ],
       "$uid": {
-        ".write": "(auth != null && auth.uid === '__ADMIN_UID__' && !newData.exists()) || (auth != null && auth.uid === '__VERIFIER_UID__' && root.child('players').child($uid).child('banned').val() !== true && root.child('bannedUids').child($uid).val() !== true)",
+        ".write": "(auth != null && auth.uid === '__ADMIN_UID__' && !newData.exists()) || (auth != null && auth.uid === '__VERIFIER_UID__' && root.child('players').child($uid).child('banned').val() !== true && root.child('bannedUids').child($uid).val() !== true && !(root.child('deletedUids').child($uid).val() === true && !root.child('players').child($uid).child('name').exists() && !root.child('players').child($uid).child('username').exists() && !root.child('players').child($uid).child('usernameKey').exists()))",
         ".validate": "!newData.exists() || (newData.hasChildren(['name','score','at']) && (!data.child('appliedJtis').exists() || newData.child('appliedJtis').exists()) && (!data.exists() || newData.child('score').val() <= (data.child('score').exists() ? data.child('score').val() : 0) || newData.child('appliedJtis').exists()))",
         "name": {
           ".validate": "!newData.exists() || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 40)"
@@ -627,15 +624,12 @@
           ".validate": "newData.isNumber() && newData.val() <= now + 300000"
         },
         "appliedJti": {
-          ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 160)"
+          ".validate": "!newData.exists() || (newData.isString() && (newData.val().matches(/^h:[0-9a-f]{32}$/) || (data.exists() && newData.val() === data.val())))"
         },
         "appliedJtis": {
           ".validate": "!newData.exists() || newData.hasChildren(['0'])",
           "$idx": {
-            ".validate": "$idx.matches(/^(0|[1-9][0-9]?|[1-4][0-9]{2}|50[0-9]|51[01])$/) && (!newData.exists() || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 160))"
-          },
-          "$other": {
-            ".validate": false
+            ".validate": "$idx.matches(/^(0|[1-9][0-9]?|[1-4][0-9]{2}|50[0-9]|51[01])$/) && (!newData.exists() || (newData.isString() && (newData.val().matches(/^h:[0-9a-f]{32}$/) || (data.exists() && newData.val() === data.val()))))"
           }
         },
         "$other": {
@@ -650,7 +644,7 @@
           "score"
         ],
         "$uid": {
-          ".write": "(auth != null && auth.uid === '__ADMIN_UID__' && !newData.exists()) || (auth != null && auth.uid === '__VERIFIER_UID__' && $day.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) && root.child('players').child($uid).child('banned').val() !== true && root.child('bannedUids').child($uid).val() !== true)",
+          ".write": "(auth != null && auth.uid === '__ADMIN_UID__' && !newData.exists()) || (auth != null && auth.uid === '__VERIFIER_UID__' && $day.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) && root.child('players').child($uid).child('banned').val() !== true && root.child('bannedUids').child($uid).val() !== true && !(root.child('deletedUids').child($uid).val() === true && !root.child('players').child($uid).child('name').exists() && !root.child('players').child($uid).child('username').exists() && !root.child('players').child($uid).child('usernameKey').exists()))",
           ".validate": "!newData.exists() || (newData.hasChildren(['name','score','games','at']) && (!data.child('appliedJtis').exists() || newData.child('appliedJtis').exists()) && (!data.exists() || newData.child('games').val() <= (data.child('games').exists() ? data.child('games').val() : 0) || newData.child('appliedJtis').exists()))",
           "name": {
             ".validate": "!newData.exists() || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 40)"
@@ -665,15 +659,12 @@
             ".validate": "newData.isNumber() && newData.val() <= now + 300000"
           },
           "appliedJti": {
-            ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 160)"
+            ".validate": "!newData.exists() || (newData.isString() && (newData.val().matches(/^h:[0-9a-f]{32}$/) || (data.exists() && newData.val() === data.val())))"
           },
           "appliedJtis": {
             ".validate": "!newData.exists() || newData.hasChildren(['0'])",
             "$idx": {
-              ".validate": "$idx.matches(/^(0|[1-9][0-9]?|[1-4][0-9]{2}|50[0-9]|51[01])$/) && (!newData.exists() || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 160))"
-            },
-            "$other": {
-              ".validate": false
+              ".validate": "$idx.matches(/^(0|[1-9][0-9]?|[1-4][0-9]{2}|50[0-9]|51[01])$/) && (!newData.exists() || (newData.isString() && (newData.val().matches(/^h:[0-9a-f]{32}$/) || (data.exists() && newData.val() === data.val()))))"
             }
           },
           "$other": {
@@ -690,7 +681,7 @@
           "score"
         ],
         "$uid": {
-          ".write": "(auth != null && auth.uid === '__ADMIN_UID__' && !newData.exists()) || (auth != null && auth.uid === '__VERIFIER_UID__' && $week.matches(/^[0-9]{4}-W[0-9]{2}$/) && root.child('players').child($uid).child('banned').val() !== true && root.child('bannedUids').child($uid).val() !== true)",
+          ".write": "(auth != null && auth.uid === '__ADMIN_UID__' && !newData.exists()) || (auth != null && auth.uid === '__VERIFIER_UID__' && $week.matches(/^[0-9]{4}-W[0-9]{2}$/) && root.child('players').child($uid).child('banned').val() !== true && root.child('bannedUids').child($uid).val() !== true && !(root.child('deletedUids').child($uid).val() === true && !root.child('players').child($uid).child('name').exists() && !root.child('players').child($uid).child('username').exists() && !root.child('players').child($uid).child('usernameKey').exists()))",
           ".validate": "!newData.exists() || (newData.hasChildren(['name','score','games','at']) && (!data.child('appliedJtis').exists() || newData.child('appliedJtis').exists()) && (!data.exists() || newData.child('games').val() <= (data.child('games').exists() ? data.child('games').val() : 0) || newData.child('appliedJtis').exists()))",
           "name": {
             ".validate": "!newData.exists() || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 40)"
@@ -705,15 +696,12 @@
             ".validate": "newData.isNumber() && newData.val() <= now + 300000"
           },
           "appliedJti": {
-            ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 160)"
+            ".validate": "!newData.exists() || (newData.isString() && (newData.val().matches(/^h:[0-9a-f]{32}$/) || (data.exists() && newData.val() === data.val())))"
           },
           "appliedJtis": {
             ".validate": "!newData.exists() || newData.hasChildren(['0'])",
             "$idx": {
-              ".validate": "$idx.matches(/^(0|[1-9][0-9]?|[1-4][0-9]{2}|50[0-9]|51[01])$/) && (!newData.exists() || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 160))"
-            },
-            "$other": {
-              ".validate": false
+              ".validate": "$idx.matches(/^(0|[1-9][0-9]?|[1-4][0-9]{2}|50[0-9]|51[01])$/) && (!newData.exists() || (newData.isString() && (newData.val().matches(/^h:[0-9a-f]{32}$/) || (data.exists() && newData.val() === data.val()))))"
             }
           },
           "$other": {
@@ -730,7 +718,7 @@
           "score"
         ],
         "$uid": {
-          ".write": "(auth != null && auth.uid === '__ADMIN_UID__' && !newData.exists()) || (auth != null && auth.uid === '__VERIFIER_UID__' && !data.exists() && newData.exists() && $window.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-2]$/) && root.child('players').child($uid).child('banned').val() !== true && root.child('bannedUids').child($uid).val() !== true)",
+          ".write": "(auth != null && auth.uid === '__ADMIN_UID__' && !newData.exists()) || (auth != null && auth.uid === '__VERIFIER_UID__' && !data.exists() && newData.exists() && $window.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-2]$/) && root.child('players').child($uid).child('banned').val() !== true && root.child('bannedUids').child($uid).val() !== true && !(root.child('deletedUids').child($uid).val() === true && !root.child('players').child($uid).child('name').exists() && !root.child('players').child($uid).child('username').exists() && !root.child('players').child($uid).child('usernameKey').exists()))",
           ".validate": "!newData.exists() || (newData.hasChildren(['name','score','found','total','streak','submittedAt']) && (data.exists() || newData.child('appliedJtis').exists()))",
           "name": {
             ".validate": "!newData.exists() || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 40)"
@@ -751,15 +739,12 @@
             ".validate": "newData.isNumber() && newData.val() <= now + 300000"
           },
           "appliedJti": {
-            ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 160)"
+            ".validate": "!newData.exists() || (newData.isString() && (newData.val().matches(/^h:[0-9a-f]{32}$/) || (data.exists() && newData.val() === data.val())))"
           },
           "appliedJtis": {
             ".validate": "!newData.exists() || newData.hasChildren(['0'])",
             "$idx": {
-              ".validate": "$idx.matches(/^(0|[1-9][0-9]?|[1-4][0-9]{2}|50[0-9]|51[01])$/) && (!newData.exists() || (newData.isString() && newData.val().length >= 1 && newData.val().length <= 160))"
-            },
-            "$other": {
-              ".validate": false
+              ".validate": "$idx.matches(/^(0|[1-9][0-9]?|[1-4][0-9]{2}|50[0-9]|51[01])$/) && (!newData.exists() || (newData.isString() && (newData.val().matches(/^h:[0-9a-f]{32}$/) || (data.exists() && newData.val() === data.val()))))"
             }
           },
           "$other": {
