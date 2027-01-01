@@ -4022,10 +4022,16 @@
     $('btn-install-app').addEventListener('click', () => runInstallPrompt());
     const profileUid = user.uid;
     try {
-      const [snap, avSnap] = await withTimeout(Promise.all([
-        db.ref(`players/${profileUid}/stats`).once('value'),
-        db.ref(`players/${profileUid}/avatar`).once('value'),
-      ]), 7000, 'profile load');
+      // v178: stats and avatar settle independently — Promise.all
+      // let one stalled RTDB read pin «جارٍ تحميل تقدمك…» for the
+      // whole timeout (and longer on the old cached build).
+      const [statsRes, avRes] = await Promise.allSettled([
+        withTimeout(db.ref(`players/${profileUid}/stats`).once('value'), 4000, 'profile stats'),
+        withTimeout(db.ref(`players/${profileUid}/avatar`).once('value'), 4000, 'profile avatar'),
+      ]);
+      if (statsRes.status !== 'fulfilled') throw statsRes.reason;
+      const snap = statsRes.value;
+      const avSnap = avRes.status === 'fulfilled' ? avRes.value : null;
       if (!user || user.uid !== profileUid || renderGen !== profileLoadGen) return; // switched/re-rendered mid-load
       const st = snap.val() || {};
       syncStatsToClient(profileUid, st); // round11 streak/Golden hydrate on profile too
@@ -4035,7 +4041,7 @@
       // flight: then keep the writer's avatar, but still paint the
       // stats/picker below instead of discarding the whole load.
       if (avatarGenAtOpen === avatarRenderGen) {
-        currentAvatar = validatedAvatar(avSnap.val() || '', st.totalFound);
+        currentAvatar = validatedAvatar((avSnap && avSnap.val()) || currentAvatar || '', st.totalFound);
         window.__sullamAvatar = currentAvatar;
       }
       paintAccountAvatar();
@@ -4163,7 +4169,17 @@
       }
     } catch (e) {
       const el = $('profile-stats');
-      if (el && user && user.uid === profileUid && renderGen === profileLoadGen) el.textContent = L('تعذر تحميل تقدمك — تحقق من النت وافتح البروفايل مرة ثانية', 'Could not load your progress — check your connection and reopen your profile');
+      if (el && user && user.uid === profileUid && renderGen === profileLoadGen) {
+        el.textContent = '';
+        const msg = document.createElement('span');
+        msg.textContent = L('تعذر تحميل تقدمك — تحقق من النت وحاول مرة ثانية ', 'Could not load your progress — check your connection and try again ');
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'sketch-btn btn-paper px-3 py-1 text-xs font-bold';
+        retry.textContent = L('حاول مرة ثانية', 'Try again');
+        retry.addEventListener('click', () => renderProfile());
+        el.append(msg, retry);
+      }
     }
   }
 
