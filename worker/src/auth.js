@@ -120,11 +120,16 @@ export async function verifyFirebaseToken(token, now = Date.now()) {
   if (!ok) return null;
 
   const provider = (payload.firebase && payload.firebase.sign_in_provider) || '';
+  // Owner decision: email/password or anonymous guest only. Any
+  // other provider enabled in the console (Google, phone, custom)
+  // must not become a Daily/board identity through the API.
+  if (provider !== 'password' && provider !== 'anonymous') return null;
   const email = String(payload.email || '');
   const emailVerified = payload.email_verified === true;
   const guest = provider === 'anonymous' || email.toLowerCase().endsWith('@sullam-guest.local');
   // Owner decision v92: Daily requires a VERIFIED email. Registered =
   // non-guest email login whose token carries email_verified=true.
   const registered = !guest && Boolean(email) && emailVerified;
-  return { uid: payload.sub, provider, email, emailVerified, guest, registered };
+  return { uid: payload.sub, provider, email, emailVerified, guest, registered,
+    authTime: Number.isFinite(payload.auth_time) ? payload.auth_time : payload.iat };
 }
