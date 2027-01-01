@@ -18,9 +18,28 @@ const _normCache=new Map();
 export function normalize(str) {
   if (!str) return '';
   const _k=String(str); if(_normCache.has(_k)) return _normCache.get(_k);
-  const _r=normalizeUncached(_k); if(_normCache.size>=8000)_normCache.clear(); _normCache.set(_k,_r); return _r;
+  const _r=normalizeUncached(_k); if(_normCache.size>=40000)_normCache.clear(); _normCache.set(_k,_r); return _r;
 }
+const _FAST_FOLD = { 'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا', 'ة': 'ه', 'ى': 'ي', 'ؤ': 'و', 'ئ': 'ي', 'ء': '', 'گ': 'ك', 'چ': 'ج', 'پ': 'ب', 'ڤ': 'ف' };
 function normalizeUncached(str) {
+  // Fast path (bank-load CPU): plain Arabic/Latin letters, digits
+  // and spaces need only the hamza/teh/alef-maqsura folds below,
+  // lowercasing, and ال stripping — the full chain's NFKC/NFD and
+  // ~50 replaces are identity on this alphabet. Anything else
+  // (diacritics, tatweel U+0640, punctuation, accents, Persian/
+  // Kurdish letters, Arabic-Indic digits, symbols) falls through
+  // to the full chain. ئو/ءو seat folds are applied first, as in
+  // the full chain (مسئول == مسؤول).
+  if (/^[A-Za-z0-9\u0621-\u063A\u0641-\u064A ]+$/.test(str)) {
+    return str
+      .replace(/ئو|ءو/g, 'ؤو')
+      .replace(/[أإآٱةىؤئءگچپڤ]/g, (c) => _FAST_FOLD[c])
+      .toLowerCase()
+      .split(' ')
+      .filter((w) => w && w !== 'ال')
+      .map((w) => (w.length > 3 && w.startsWith('ال') && w !== 'الله' && w !== 'اللهم' && !AL_EXCEPTIONS.has(w) ? w.slice(2) : w))
+      .join(' ');
+  }
   // v139 folds: NFKC + Latin accent fold, Arabic-Indic and Persian
   // digits to ASCII, Persian yeh/kaf to Arabic — any typing variant
   // of the same answer must match.
@@ -260,13 +279,35 @@ const foldEnglishPlural = (w) => {
 const _canonCache=new Map();
 export function canonical(str) {
   const _k=String(str||''); if(_canonCache.has(_k)) return _canonCache.get(_k);
-  const _r=canonicalUncached(_k); if(_canonCache.size>=8000)_canonCache.clear(); _canonCache.set(_k,_r); return _r;
+  const _r=canonicalUncached(_k); if(_canonCache.size>=40000)_canonCache.clear(); _canonCache.set(_k,_r); return _r;
 }
 function canonicalUncached(str) {
+  return canonicalNormalizedWords(normalize(str).split(' ').filter(Boolean));
+}
+// Canonical form of words that are ALREADY normalize() output.
+// canonicalNgramSet builds hundreds of these per question at bank
+// load; routing each through canonical(join) re-ran the full
+// ~50-regex normalize() chain on text that was already normalized,
+// which alone cost seconds of CPU per cold bank load.
+function canonicalNormalizedWords(inputWords) {
+  // Fast path: no generic/article prefix, no trailing generic, no
+  // spoken code name, no trailing Roman numeral — the general
+  // path below reduces to plural-fold + join + compound/synonym.
+  const w0 = inputWords[0];
+  const wLast = inputWords[inputWords.length - 1];
+  if (w0 && w0 !== 'the' && !BARE_GENERIC_PREFIXES.has(w0)
+      && inputWords[1] !== 'of'
+      && !TRAILING_GENERIC.has(wLast)
+      && !(inputWords.length > 1 && ROMAN_TRAILING[wLast])
+      && !inputWords.some((w) => w === 'سي' || w === 'plus' || w === 'sharp'
+        || w === 'شارب' || w === 'cplusplus' || w === 'csharp')) {
+    const joined = inputWords.map(foldEnglishPlural).join('')
+      .replace(/^(عبد|نور|صلاح|سيف|شمس|بدر|نصر|فتح|شرم|ابو)ال(?=.{3,})/, '$1');
+    return SYNONYMS[joined] || joined;
+  }
   // Leading English article is not part of the answer identity
   // (Beatles == The Beatles), mirroring Arabic ال stripping.
-  let words = foldSpokenCodeNames(
-    stripGenericPrefix(normalize(str).split(' ').filter(Boolean)));
+  let words = foldSpokenCodeNames(stripGenericPrefix(inputWords));
   if (words.length > 1 && ROMAN_TRAILING[words[words.length - 1]]) {
     words = [...words.slice(0, -1),
       ROMAN_TRAILING[words[words.length - 1]]];
@@ -637,7 +678,7 @@ function canonicalNgramSet(haystack, maxWords = 10) {
   const maxN = Math.min(Math.max(1, Math.min(10, maxWords)), words.length);
   for (let n = 1; n <= maxN; n++) {
     for (let i = 0; i + n <= words.length; i++) {
-      set.add(canonical(words.slice(i, i + n).join(' ')));
+      set.add(canonicalNormalizedWords(words.slice(i, i + n)));
     }
   }
   return set;
@@ -649,6 +690,29 @@ export function canonicalLeaks(haystack, needle) {
   // +2: a generic prefix/article in the haystack ("the Mount
   // Everest") adds words the canonical form strips.
   return canonicalNgramSet(haystack, needleWords + 2).has(target);
+}
+// CPU-critical bank-load form of canonicalLeaks: normalizeQuestion
+// used to call canonicalLeaks once per answer/alias, rebuilding the
+// haystack n-gram set (and re-canonicalising every n-gram) for each
+// term — ~seconds of CPU for a few hundred questions, far beyond a
+// free-plan Worker request. Group terms by their exact needle word
+// count so each distinct window is built once, preserving the
+// per-term window semantics above exactly.
+export function canonicalLeaksAny(haystack, terms) {
+  const byWindow = new Map();
+  for (const term of terms || []) {
+    if (typeof term !== 'string') continue;
+    const target = canonical(term);
+    if (!target || target.length < 3) continue;
+    const window = normalize(term).split(' ').filter(Boolean).length + 2;
+    if (!byWindow.has(window)) byWindow.set(window, []);
+    byWindow.get(window).push(target);
+  }
+  for (const [window, targets] of byWindow) {
+    const set = canonicalNgramSet(haystack, window);
+    if (targets.some((target) => set.has(target))) return true;
+  }
+  return false;
 }
 export function answerLeakCount(title, items) {
   // One n-gram set per haystack (title + each fact), tested

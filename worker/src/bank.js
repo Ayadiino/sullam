@@ -22,7 +22,7 @@ let cache = { at: 0, bank: null };
 // whether the dedicated verifier-user sign-in worked. A broken
 // verifier sign-in must be visible on /api/health, not hidden.
 let health = {
-  bankSource: 'none', verifierAuth: false, questions: 0, daily: 0, categories: 0,
+  bankSource: 'none', verifierAuth: false, checked: false, questions: 0, daily: 0, categories: 0,
   partial: false, missing: [], rejectedQuestions: 0, rejectedDaily: 0,
   degraded: false, warnings: [],
 };
@@ -119,7 +119,11 @@ function toListCount(raw) {
 
 async function loadBankOnce(env, now) {
   const realStart = Date.now();
-  const dbUrl = String(env.FIREBASE_DB_URL || '').replace(/\/$/, '');
+  const rawDbUrl = String(env.FIREBASE_DB_URL || '').replace(/\/$/, '');
+  // Pin to Firebase RTDB hosts only (see validDbUrl in index.js):
+  // the verifier token must never travel to a stray dashboard var.
+  const dbUrl = /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)?\.firebasedatabase\.app$/.test(rawDbUrl)
+    || /^https:\/\/[a-z0-9-]+\.firebaseio\.com$/.test(rawDbUrl) ? rawDbUrl : '';
   let secret = await getDbAuthToken(env, now);
 
   // Fetch failure is distinguished from an empty node (RTDB null):
@@ -171,15 +175,6 @@ async function loadBankOnce(env, now) {
         [qRes, dRes, cRes] = await fetchAll(secret);
       }
     }
-  }
-  // Diagnostic: statuses only, never tokens or URLs.
-  if (!qRes.ok || !dRes.ok || !cRes.ok) {
-    console.warn('bank_read_failed', JSON.stringify({
-      signedIn: Boolean(secret),
-      questions: [qRes.status, Boolean(qRes.permissionDenied)],
-      daily: [dRes.status, Boolean(dRes.permissionDenied)],
-      categories: [cRes.status, Boolean(cRes.permissionDenied)],
-    }));
   }
   // Static fallback removed at answer-lock cutover: redacted data/*.json
   // must never resurrect deleted/stale questions. RTDB is the only bank.
@@ -245,7 +240,7 @@ async function loadBankOnce(env, now) {
   bank.warnings = warnings;
   if (!bank.questions.length && !bank.daily.length) {
     health = {
-      ...health, bankSource: 'none', questions: 0, daily: 0, categories: bank.categories.length,
+      ...health, bankSource: 'none', checked: true, questions: 0, daily: 0, categories: bank.categories.length,
       partial: true, missing, rejectedQuestions, rejectedDaily,
       degraded: true, warnings,
     };
@@ -260,7 +255,7 @@ async function loadBankOnce(env, now) {
   }
   health = {
     ...health,
-    bankSource: 'rtdb',
+    bankSource: 'rtdb', checked: true,
     questions: bank.questions.length,
     daily: bank.daily.length,
     categories: bank.categories.length,
@@ -311,7 +306,7 @@ export function _resetBankCacheForTests() {
   lastBankResignAt = 0;
   _resetTokenCacheForTests();
   health = {
-    bankSource: 'none', verifierAuth: false, questions: 0, daily: 0, categories: 0,
+    bankSource: 'none', verifierAuth: false, checked: false, questions: 0, daily: 0, categories: 0,
     partial: false, missing: [], rejectedQuestions: 0, rejectedDaily: 0,
     degraded: false, warnings: [],
   };
@@ -362,14 +357,11 @@ export async function getDbAuthToken(env, now = Date.now()) {
             health = { ...health, verifierAuth: true };
             return data.idToken;
           }
-        } else {
-          // Diagnostic: Firebase's error string only, never credentials.
-          const err = await res.json().catch(() => null);
-          console.warn('verifier_signin_failed', res.status, String(err?.error?.message || ''));
         }
-      } catch (e) { console.warn('verifier_signin_error', String(e?.name || '')); }
+      } catch (e) { console.warn('verifier_signin_error', String((e && e.name) || '')); }
       tokenFailAt = now + (Date.now() - realStart);
-      health = { ...health, verifierAuth: false };
+      console.warn('verifier_signin_failed');
+      health = { ...health, verifierAuth: false, checked: true };
       return ''; // fail closed
     })();
     try { return await tokenInFlight; } finally { tokenInFlight = null; }

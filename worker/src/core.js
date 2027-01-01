@@ -6,7 +6,7 @@
 //   hints: max 3, -20 points, requires score >= 20
 //   Golden Minute: 60s continuous run, next question on finish/exhaust,
 //   difficulty level rises every 10 correct, wrong answers cost no time.
-import { AL_EXCEPTIONS, answerLeakCount, buildUniverse, canonical, canonicalLeaks, closeAnswerPairCount, hasMixedScriptToken, isRealWord, matchDistance, normalize } from './validation.js';
+import { AL_EXCEPTIONS, answerLeakCount, buildUniverse, canonical, canonicalLeaksAny, closeAnswerPairCount, hasMixedScriptToken, isRealWord, matchDistance, normalize } from './validation.js';
 
 export const MODES = ['solo', 'daily', 'speed'];
 export const ATTEMPTS_PER_QUESTION = 5;
@@ -505,7 +505,18 @@ function cleanBankText(v, max) {
   return v.replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '')
     .trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, '').trim();
 }
-export function normalizeQuestion(raw, fallbackKey) {
+// Strip any fact that names another item's answer/alias (see
+// normalizeQuestion). Mutates the items array it is given.
+export function stripFactLeaks(items) {
+  (items || []).forEach((it, i) => {
+    if (!it.fact) return;
+    const leaks = canonicalLeaksAny(it.fact,
+      items.flatMap((other, j) => (j === i ? [] : [other.name, ...other.aliases])));
+    if (leaks) it.fact = '';
+  });
+  return items;
+}
+export function normalizeQuestion(raw, fallbackKey, { deferFactLeaks = false } = {}) {
   if (!raw || typeof raw !== 'object') return null;
   const rawItems = toList(raw.items);
   if (rawItems.length !== 10) return null;
@@ -572,13 +583,15 @@ export function normalizeQuestion(raw, fallbackKey) {
   }
   // A fact naming ANOTHER item's answer leaks it at reveal of
   // this item (and mid-round via found-item facts): strip the
-  // fact, keep the question playable.
-  items.forEach((it, i) => {
-    if (!it.fact) return;
-    const leaks = items.some((other, j) => j !== i
-      && [other.name, ...other.aliases].some((term) => canonicalLeaks(it.fact, term)));
-    if (leaks) it.fact = '';
-  });
+  // fact, keep the question playable. Bank load DEFERS this scan
+  // (deferFactLeaks): facts are only ever served for the one
+  // selected question, and scanning 10 facts x ~385 questions on
+  // every cold isolate was the dominant bank-load CPU cost
+  // (seconds, vs a free-plan Worker's ~10ms request budget).
+  // snapshotQuestion() performs the identical strip for the
+  // selected question before it enters a round — do not serve
+  // bank items to a client by any path that skips snapshotQuestion.
+  if (!deferFactLeaks) stripFactLeaks(items);
   items.sort((a, b) => a.rank - b.rank);
   items.forEach((it, idx) => { it.rank = idx + 1; });
   if (typeof raw.title !== 'string') return null;
@@ -590,8 +603,8 @@ export function normalizeQuestion(raw, fallbackKey) {
   // Reject the whole question; normalizeBank counts it as
   // title_answer_leak on health so an admin can fix the title.
   // (Fact leaks above only strip the fact: facts are post-guess.)
-  if (items.some((it) => [it.name, ...it.aliases]
-    .some((term) => canonicalLeaks(title, term)))) return null;
+  if (canonicalLeaksAny(title,
+    items.flatMap((it) => [it.name, ...it.aliases]))) return null;
   const rawLang = String(raw.lang || '').trim().toLowerCase();
   const diff = (raw.difficulty == null || raw.difficulty === '') ? NaN : Number(raw.difficulty);
   // difficultyLabel (admin import shape) is preserved, and mapped
@@ -671,7 +684,7 @@ export function normalizeBank({ questions, daily, categories }) {
   // RTDB key is canonical (admin forces id = key); a record whose embedded
   // id disagrees with its key is canonicalised to the key.
   const canon = (q) => {
-    const n = normalizeQuestion(q, q && q._key);
+    const n = normalizeQuestion(q, q && q._key, { deferFactLeaks: true });
     if (n && q && q._key) n.id = String(q._key).slice(0, 80);
     return n;
   };
@@ -727,9 +740,10 @@ export function normalizeBank({ questions, daily, categories }) {
   for (const raw of [...rawQs, ...rawDs]) {
     if (!raw || typeof raw.title !== 'string') continue;
     if (_keptIds.has(String(raw._key||raw.id||''))) continue;
-    const leaks = toList(raw.items).some((it) => it && typeof it === 'object'
-      && [it.name, ...(typeof it.aliases === 'string' ? it.aliases.split(/[,،]+/) : toList(it.aliases))]
-        .some((term) => typeof term === 'string' && canonicalLeaks(raw.title, term)));
+    const leaks = canonicalLeaksAny(raw.title, toList(raw.items)
+      .filter((it) => it && typeof it === 'object')
+      .flatMap((it) => [it.name,
+        ...(typeof it.aliases === 'string' ? it.aliases.split(/[,،]+/) : toList(it.aliases))]));
     if (leaks) warn('title_answer_leak');
   }
   // Invalid Daily dates (cleared in normalizeQuestion above).
@@ -954,6 +968,12 @@ function freshPlayer() {
 export function snapshotQuestion(question) {
   if (!question || typeof question !== 'object') return question;
   const { validPoolNorm, validPoolCanon, ...rest } = question;
+  // Bank load defers the fact-leak scan (see normalizeQuestion);
+  // the selected question pays it here, once, on cloned items so
+  // the cached bank object is never mutated by a round.
+  if (Array.isArray(rest.items)) {
+    rest.items = stripFactLeaks(rest.items.map((it) => ({ ...it })));
+  }
   return rest;
 }
 export function createRoundState({ roundId, mode, lang, category, question, playerKey, uid, guest, registered, dailyWindowId, dailyWindowExpiresAt, excludeIds, now }) {
