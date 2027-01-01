@@ -12,25 +12,15 @@ export const AL_EXCEPTIONS = new Set(['المانيا', 'البانيا', 'ال�
   'البرتا', 'الينوي', 'الياس', 'اليس', 'اليسا', 'الفريد', 'البرت',
   'الكسندر', 'الدو', 'الهام', 'الغاز', 'العاب', 'الوان', 'الحان',
   'القاب', 'الماس', 'الان', 'المنيوم', 'الومنيوم', 'الكترون',
+    'البوم', 'السنه', 'الحاد', 'الكين', 'الدهيد', 'الفيه', 'الما', 'الين', 'اليكس', 'التراس',
   'الكان', 'التزام', 'التهاب', 'التماس', 'التصاق', 'التحام']);
-// Bank load calls normalize/canonical on the same titles, facts, terms
-// and pool entries many times; memoise both (bounded) so a cold isolate
-// stays inside the Workers free-plan CPU limit. Behaviour is unchanged.
-const normalizeCache = new Map();
-const canonicalCache = new Map();
-function memoised(cache, str, compute) {
-  if (typeof str !== 'string') return compute(str);
-  let hit = cache.get(str);
-  if (hit === undefined) {
-    if (cache.size >= 32768) cache.clear();
-    hit = compute(str);
-    cache.set(str, hit);
-  }
-  return hit;
-}
-export function normalize(str) { return memoised(normalizeCache, str, normalizeUncached); }
-function normalizeUncached(str) {
+const _normCache=new Map();
+export function normalize(str) {
   if (!str) return '';
+  const _k=String(str); if(_normCache.has(_k)) return _normCache.get(_k);
+  const _r=normalizeUncached(_k); if(_normCache.size>=8000)_normCache.clear(); _normCache.set(_k,_r); return _r;
+}
+function normalizeUncached(str) {
   // v139 folds: NFKC + Latin accent fold, Arabic-Indic and Persian
   // digits to ASCII, Persian yeh/kaf to Arabic — any typing variant
   // of the same answer must match.
@@ -45,6 +35,12 @@ function normalizeUncached(str) {
     .replace(/œ/g, 'oe').replace(/Œ/g, 'OE')
     .replace(/ø/g, 'o').replace(/Ø/g, 'O')
     .replace(/đ/g, 'd').replace(/Đ/g, 'D')
+    .replace(/ł/g, 'l').replace(/Ł/g, 'L')
+    .replace(/ð/g, 'd').replace(/Ð/g, 'D')
+    .replace(/þ/g, 'th').replace(/Þ/g, 'TH')
+    .replace(/ı/g, 'i').replace(/ŋ/g, 'n').replace(/Ŋ/g, 'N')
+    .replace(/ħ/g, 'h').replace(/Ħ/g, 'H')
+    .replace(/ŧ/g, 't').replace(/Ŧ/g, 'T')
     .replace(/&/g, ' and ')
     .replace(/[؟،؛]/g, ' ')
     // Arabic numeric punctuation folds to the Latin forms so
@@ -261,19 +257,16 @@ const foldEnglishPlural = (w) => {
   }
   return w;
 };
-export function canonical(str) { return memoised(canonicalCache, str, canonicalUncached); }
+const _canonCache=new Map();
+export function canonical(str) {
+  const _k=String(str||''); if(_canonCache.has(_k)) return _canonCache.get(_k);
+  const _r=canonicalUncached(_k); if(_canonCache.size>=8000)_canonCache.clear(); _canonCache.set(_k,_r); return _r;
+}
 function canonicalUncached(str) {
   // Leading English article is not part of the answer identity
   // (Beatles == The Beatles), mirroring Arabic ال stripping.
-  return canonicalFromWords(normalize(str).split(' ').filter(Boolean));
-}
-// words are already normalize()d tokens (bank-load n-grams): canonicalise
-// them without re-running normalize() on the joined n-gram, which was the
-// bank-load CPU hot spot. Per-word normalize() is memoised and preserves
-// the second-pass folding canonical(join(words)) used to do.
-function canonicalFromWords(inputWords) {
-  const renormalised = inputWords.map((w) => normalize(w)).join(' ').split(' ').filter(Boolean);
-  let words = foldSpokenCodeNames(stripGenericPrefix(renormalised));
+  let words = foldSpokenCodeNames(
+    stripGenericPrefix(normalize(str).split(' ').filter(Boolean)));
   if (words.length > 1 && ROMAN_TRAILING[words[words.length - 1]]) {
     words = [...words.slice(0, -1),
       ROMAN_TRAILING[words[words.length - 1]]];
@@ -510,7 +503,18 @@ function fuzzyIdentityConflict(guessRaw, guessCanon,
   for (const [a, b] of DIRECTIONAL_OPPOSITES) {
     if ((gt.includes(a) && ct.includes(b))
         || (gt.includes(b) && ct.includes(a))) return true;
+    // Word-merged forms (NorthKorea vs South Korea) have no
+    // directional token; canonical() merges spaces, so check
+    // the directional prefix on the merged form too.
+    if ((guessCanon.startsWith(a) && candCanon.startsWith(b))
+        || (guessCanon.startsWith(b) && candCanon.startsWith(a))) return true;
   }
+  // Merged trailing model letter (XboxSeriesS vs Xbox Series X):
+  // same merged length, long shared head, differing last letter.
+  if (guessCanon.length === candCanon.length && guessCanon.length >= 8
+      && guessCanon.slice(0, -1) === candCanon.slice(0, -1)
+      && /[a-z\u0600-\u06FF]/.test(guessCanon.slice(-1))
+      && /[a-z\u0600-\u06FF]/.test(candCanon.slice(-1))) return true;
   // Trailing single-letter identity: differing last token, or
   // one extra trailing single-letter token.
   if (gt.length === ct.length && gt.length > 1) {
@@ -633,7 +637,7 @@ function canonicalNgramSet(haystack, maxWords = 10) {
   const maxN = Math.min(Math.max(1, Math.min(10, maxWords)), words.length);
   for (let n = 1; n <= maxN; n++) {
     for (let i = 0; i + n <= words.length; i++) {
-      set.add(canonicalFromWords(words.slice(i, i + n)));
+      set.add(canonical(words.slice(i, i + n).join(' ')));
     }
   }
   return set;
@@ -647,12 +651,6 @@ export function canonicalLeaks(haystack, needle) {
   return canonicalNgramSet(haystack, needleWords + 2).has(target);
 }
 export function answerLeakCount(title, items) {
-  const counts = answerLeakCounts(title, items);
-  return counts.title + counts.fact;
-}
-// Split title/fact counts so callers can keep their title_leak vs
-// fact_leak reasons without per-term canonicalLeaks() recomputes.
-export function answerLeakCounts(title, items) {
   // One n-gram set per haystack (title + each fact), tested
   // against every term: the per-term recompute was ~10^6
   // canonical() calls for one max-size question per bank load.
@@ -666,19 +664,17 @@ export function answerLeakCounts(title, items) {
     const target = canonical(term);
     return Boolean(target && target.length >= 3 && set.has(target));
   };
-  let titleLeaks = 0;
-  let factLeaks = 0;
-  const factFlags = (items || []).map(() => false);
+  let leaks = 0;
   (items || []).forEach((it, i) => {
     for (const term of [it.name, ...(it.aliases || [])]) {
-      if (leaksIn(titleSet, term)) titleLeaks += 1;
+      if (leaksIn(titleSet, term)) leaks += 1;
     }
     if (factSets[i]) (items || []).forEach((other, j) => {
       if (j === i) return;
       for (const term of [other.name, ...(other.aliases || [])]) {
-        if (leaksIn(factSets[i], term)) { factLeaks += 1; factFlags[i] = true; }
+        if (leaksIn(factSets[i], term)) leaks += 1;
       }
     });
   });
-  return { title: titleLeaks, fact: factLeaks, factFlags };
+  return leaks;
 }
