@@ -16,6 +16,7 @@ import {
   signingSecretConfigured, speedFinishAllowed, speedTotals, verifyResult,
   rateLimitDecision, suggestionCategoryKnown, suggestionExistingDecision, usernameExistingDecision,
   usernameOwnedDecision, validateSuggestion, validateUsernameClaim,
+  mergeExcludeIds, soloAbandonDecision, SOLO_SEEN_MAX,
 } from './core.js';
 import { bankMissingForMode, bankMissingQuestions, getBankHealth, getDbAuthToken, invalidateDbAuthToken, loadBank } from './bank.js';
 import { verifyFirebaseToken } from './auth.js';
@@ -72,8 +73,20 @@ function json(request, body, status = 200) {
   });
 }
 
-// Best-effort per-isolate rate limit (per-round limits in the DO are the
-// authoritative ones). Keyed by IP; guest solo is the main abuse surface.
+// Best-effort per-isolate rate limit: a coarse shield that runs
+// BEFORE auth/body work so a flood cannot force token verification
+// / RTDB reads at full rate. It is NOT authoritative — buckets
+// multiply across isolates and LRU-evict — so every limit that
+// bounds an ACCOUNT (start/record/titles per uid, suggest/username
+// per uid+IP) is enforced again in a Durable Object
+// (identityRateAdmission / rateAdmitPair below), and per-round
+// limits live in the round DO. IP-keyed shields stay per-isolate
+// deliberately: making e.g. start-per-IP authoritative at the same
+// number would 429 legitimate carrier-NAT users who today spread
+// across isolates, and a DO-per-IP on the global/guess path would
+// let an IP-rotating flood instantiate unbounded DOs. IPv6 keys
+// are normalised to the /64 (normalizeIpKey) so rotating the low
+// 64 bits does not mint a fresh bucket per request.
 //
 // Only ADMITTED hits are recorded: a rejected hit must not consume
 // quota, or sustained retries behind a shared carrier-NAT IP keep
@@ -140,6 +153,45 @@ function rateLimited(key, limit, windowMs, now) {
 export { rateLimited };
 export const _rateBucketsForTests = buckets;
 export const _idRateBucketsForTests = idBuckets;
+
+// Rate-limit / IP-hash key for a client IP. IPv6 addresses are
+// truncated to their /64 prefix: a single subscriber is typically
+// delegated a whole /64 and can rotate the interface identifier
+// per request, which used to defeat every IP-keyed bucket (and
+// the suggest/username IP-hash DO buckets). IPv4, 'unknown' and
+// anything unparseable pass through unchanged (CF-Connecting-IP is
+// set by Cloudflare, not the client, so shape is trustworthy).
+export function normalizeIpKey(ip) {
+  const raw = String(ip || 'unknown').trim().toLowerCase();
+  if (!raw.includes(':')) return raw || 'unknown';
+  const addr = raw.split('%')[0]; // strip zone id if present
+  // IPv4-mapped/embedded tail (::ffff:1.2.3.4): key on the IPv4.
+  const v4 = /(\d{1,3}(?:\.\d{1,3}){3})$/.exec(addr);
+  if (v4 && (addr.startsWith('::ffff:') || addr.startsWith('0:0:0:0:0:ffff:'))) {
+    return v4[1];
+  }
+  let head = addr;
+  let tail = '';
+  if (addr.includes('::')) {
+    [head, tail] = addr.split('::');
+  }
+  const headParts = head ? head.split(':').filter(Boolean) : [];
+  const tailParts = tail ? tail.split(':').filter(Boolean) : [];
+  // Embedded IPv4 in the tail counts as two hextets.
+  const tailCount = tailParts.reduce(
+    (n, p) => n + (p.includes('.') ? 2 : 1), 0);
+  const missing = Math.max(0, 8 - headParts.length - tailCount);
+  const parts = [...headParts, ...Array(missing).fill('0'), ...tailParts]
+    .slice(0, 8);
+  if (parts.length < 4 || parts.some((p) => !/^[0-9a-f]{1,4}$/.test(p))) {
+    return raw;
+  }
+  const norm = parts.slice(0, 4).map((p) => parseInt(p, 16).toString(16));
+  return `${norm.join(':')}::/64`;
+}
+function clientIpKey(request) {
+  return normalizeIpKey(request.headers.get('CF-Connecting-IP') || 'unknown');
+}
 
 async function sha256Hex(str) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
@@ -452,9 +504,10 @@ async function authenticate(request, env, opts = {}) {
   // (lookup impossible); a definitive disabled/missing verdict
   // rejects, a lookup outage fails closed like the ban check.
   if (banMode === 'strict' && requireBanCheck && env.FIREBASE_API_KEY) {
-    const cachedStatus = accountStatusCache.get(auth.uid);
+    const statusKey = `${auth.uid}:${auth.authTime || 0}`;
+    const cachedStatus = accountStatusCache.get(statusKey);
     if (!cachedStatus || Date.now() - cachedStatus.at >= 60_000) {
-      let flight = accountStatusInFlight.get(auth.uid);
+      let flight = accountStatusInFlight.get(statusKey);
       if (!flight) {
         flight = (async () => {
           const res = await fetch(
@@ -469,13 +522,23 @@ async function authenticate(request, env, opts = {}) {
             throw Object.assign(new Error('auth_unavailable'), { http: 503 });
           }
           const user = data && Array.isArray(data.users) ? data.users[0] : null;
-          return Boolean(user) && user.disabled !== true
-            && String(user.localId || '') === auth.uid;
+          if (!user || user.disabled === true
+              || String(user.localId || '') !== auth.uid) return false;
+          // Revocation: password reset / refresh-token revocation sets
+          // validSince (tokens-valid-after, seconds); an ID token
+          // authenticated before it must not keep working until expiry.
+          const validSince = Number(user.validSince);
+          if (Number.isFinite(validSince) && validSince > 0
+              && (auth.authTime || 0) < validSince) return false;
+          // Stale email_verified claim: a token minted while verified
+          // must not keep registered rights after un-verification.
+          if (auth.registered && user.emailVerified !== true) return false;
+          return true;
         })();
-        accountStatusInFlight.set(auth.uid, flight);
+        accountStatusInFlight.set(statusKey, flight);
         const clearStatus = () => {
-          if (accountStatusInFlight.get(auth.uid) === flight) {
-            accountStatusInFlight.delete(auth.uid);
+          if (accountStatusInFlight.get(statusKey) === flight) {
+            accountStatusInFlight.delete(statusKey);
           }
         };
         flight.then(clearStatus, clearStatus);
@@ -487,7 +550,7 @@ async function authenticate(request, env, opts = {}) {
         throw Object.assign(new Error('auth_unavailable'), { http: 503 });
       }
       if (accountStatusCache.size > 5000) accountStatusCache.clear();
-      accountStatusCache.set(auth.uid, { at: Date.now(), ok: statusOk });
+      accountStatusCache.set(statusKey, { at: Date.now(), ok: statusOk });
       if (!statusOk) throw Object.assign(new Error('invalid_token'), { http: 401 });
     } else if (!cachedStatus.ok) {
       throw Object.assign(new Error('invalid_token'), { http: 401 });
@@ -548,11 +611,41 @@ async function authenticate(request, env, opts = {}) {
   return auth;
 }
 
+// Fresh ban recheck immediately before a verifier WRITE
+// (suggest/username create): authenticate()'s strict check can be
+// seconds old by write time (variant/owned reads, rate admission,
+// lease waits) and its negative cache lives 5s, so a ban landing
+// mid-request used to let the write through. This bypasses the
+// cache and fails closed: banned -> {http:403, code:'banned'},
+// unreadable -> {http:503, code:'ban_check_failed'}; callers
+// refund any rate admission and write nothing. The remaining
+// race is the milliseconds between this read and the RTDB write
+// itself — closing that needs the ban checked inside the RTDB
+// rules validate (rules publish, not worker-local).
+async function assertNotBannedFresh(env, dbAuth, uid) {
+  let playerBanned;
+  let tombstone;
+  try {
+    [playerBanned, tombstone] = await Promise.all([
+      dbGet(env, `players/${encodeURIComponent(uid)}/banned`, dbAuth),
+      dbGet(env, `bannedUids/${encodeURIComponent(uid)}`, dbAuth),
+    ]);
+  } catch {
+    throw Object.assign(new Error('ban_check_failed'),
+      { http: 503, code: 'ban_check_failed' });
+  }
+  if (playerBanned === true || tombstone === true) {
+    banCacheSet(uid, true, Date.now());
+    throw Object.assign(new Error('banned'), { http: 403, code: 'banned' });
+  }
+}
+export { assertNotBannedFresh as _assertNotBannedFreshForTests };
+
 // HMAC with the signing secret (domain-separated), not a bare
 // SHA-256 of the IP: an unsalted IPv4 hash is dictionary-reversible
 // and the key rides in result-token jtis / DO instance names.
 async function ipHashFor(request, env, domain) {
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const ip = clientIpKey(request);
   if (env.RESULT_SIGNING_SECRET) {
     const key = await crypto.subtle.importKey('raw',
       new TextEncoder().encode(env.RESULT_SIGNING_SECRET),
@@ -578,11 +671,19 @@ function doStub(env, name) {
 }
 
 async function doCall(env, name, path, payload) {
-  const res = await doStub(env, name).fetch(`https://round.internal${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  let res;
+  try {
+    res = await doStub(env, name).fetch(`https://round.internal${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // A thrown stub fetch must surface as the same retryable 503,
+    // not a bare 500 that skips caller cleanup (speed claim, solo
+    // active pointer) in handleStart.
+    return { status: 503, body: { error: 'do_unavailable', retryable: true } };
+  }
   // A non-JSON DO response (runtime error page, truncated body)
   // must not throw a bare SyntaxError up as a 500 'internal' or,
   // worse, be read as a verdict: surface a synthetic retryable
@@ -662,6 +763,9 @@ export class RoundDO {
       if (url.pathname === '/record-state') return this.recordState(body, now);
       if (url.pathname === '/speed-claim') return this.speedClaim(body, now);
       if (url.pathname === '/speed-clear') return this.speedClear(body, now);
+      if (url.pathname === '/solo-claim') return this.soloClaim(body, now);
+      if (url.pathname === '/solo-note') return this.soloNote(body, now);
+      if (url.pathname === '/solo-clear') return this.soloClear(body, now);
       if (url.pathname === '/period-admit') return this.periodAdmit(body, now);
       if (url.pathname === '/record-begin') return this.recordBegin(body, now);
       if (url.pathname === '/record-step') return this.recordStep(body, now);
@@ -926,6 +1030,99 @@ export class RoundDO {
     const existing = await this.state.storage.get('speedActive');
     if (existing && existing.roundId === body.roundId) {
       await this.state.storage.delete('speedActive');
+    }
+    return Response.json({ ok: true });
+  }
+
+  // Solo abandon/harvest bound (one DO per uid identity,
+  // solo-active:<playerKey>): remembers the live solo round, the
+  // rolling-hour abandon timestamps, and the last served solo
+  // question ids. Starting while the previous solo round is live
+  // and unfinished counts an abandon; past SOLO_ABANDON_CAP/hour
+  // the claim refuses and handleStart resumes the live round
+  // instead of minting a fresh attempts/guess-cap oracle.
+  // Finished / played-out (done) / gone previous rounds never
+  // count. An unreadable previous round fails closed retryable
+  // (unknown is not dead — same rule as speedClaim takeover).
+  async soloClaim(body, now) {
+    const rec = (await this.state.storage.get('soloActive'))
+      || { roundId: '', abandons: [], seen: [] };
+    const seen = (Array.isArray(rec.seen) ? rec.seen : [])
+      .map(String).filter((id) => id && id.length <= 80)
+      .slice(-SOLO_SEEN_MAX);
+    const decision = soloAbandonDecision(rec.abandons, now);
+    const abandons = decision.abandons;
+    if (rec.roundId && rec.roundId === body.roundId) {
+      return Response.json({ ok: true, seen, abandons: abandons.length });
+    }
+    if (rec.roundId) {
+      if (!body.playerKey || !this.env || !this.env.ROUNDS) {
+        return Response.json({ ok: false, error: 'solo_active',
+          retryable: true, roundId: rec.roundId, seen });
+      }
+      const prev = await doCall(this.env, `round:${rec.roundId}`, '/view',
+        { playerKey: body.playerKey }).catch(() => null);
+      if (prev && prev.status === 200 && !prev.body.finished
+          && !prev.body.done
+          && Number(prev.body.expiresAt) + 2 * 3600 * 1000 > now) {
+        // Live unfinished solo round: this start abandons it.
+        if (!decision.ok) {
+          // Persist the pruned window so retryAfter stays honest;
+          // the live round stays the active one (resume it).
+          await this.state.storage.put('soloActive',
+            { roundId: rec.roundId, abandons, seen });
+          await this.extendAlarm(now + 24 * 3600 * 1000);
+          return Response.json({ ok: false, error: 'solo_abandon_cap',
+            roundId: rec.roundId, seen,
+            retryAfterMs: decision.retryAfterMs });
+        }
+        abandons.push(now);
+      } else if (!prev || (prev.status !== 404 && prev.status !== 200)
+          || (prev.status === 404 && now - Number(rec.claimedAt || now) < 120000)) {
+        // 404 within 2min of claim = winner claimed, init not landed
+        // yet (parallel-start race), not a gone round.
+        return Response.json({ ok: false, error: 'solo_active',
+          retryable: true, roundId: rec.roundId, seen });
+      }
+      // 404 (gone), finished, played-out, or idle-expired past the
+      // round DO retention: no abandon counted.
+    }
+    await this.state.storage.put('soloActive',
+      { roundId: String(body.roundId || ''), abandons, seen, claimedAt: now });
+    // Seen/abandon memory outlives a day of inactivity only via
+    // fresh starts pushing the alarm; a week idle resets it (the
+    // client's own seen list still applies then).
+    await this.extendAlarm(now + 7 * 24 * 3600 * 1000);
+    return Response.json({ ok: true, seen, abandons: abandons.length });
+  }
+
+  // Record a served solo question id (after successful init).
+  // Appended even if a concurrent start already superseded this
+  // round as active: the question WAS served to this uid, so it
+  // belongs in the server-side exclusion memory either way.
+  async soloNote(body, now) {
+    const rec = (await this.state.storage.get('soloActive'))
+      || { roundId: '', abandons: [], seen: [] };
+    const qid = String(body.questionId || '');
+    if (qid && qid.length <= 80) {
+      const seen = (Array.isArray(rec.seen) ? rec.seen : [])
+        .map(String).filter((id) => id && id !== qid);
+      seen.push(qid);
+      rec.seen = seen.slice(-SOLO_SEEN_MAX);
+      await this.state.storage.put('soloActive', rec);
+      await this.extendAlarm(now + 7 * 24 * 3600 * 1000);
+    }
+    return Response.json({ ok: true });
+  }
+
+  // Release the active pointer when a claimed start never
+  // initialised (bank/signing/init failure). Seen/abandon memory
+  // is kept: the abandon, if any, already happened by intent.
+  async soloClear(body, now) {
+    const rec = await this.state.storage.get('soloActive');
+    if (rec && rec.roundId === body.roundId) {
+      rec.roundId = '';
+      await this.state.storage.put('soloActive', rec);
     }
     return Response.json({ ok: true });
   }
@@ -1241,10 +1438,12 @@ export class RoundDO {
     // when the question was not already done by play).
     const isSkip = body.skip === true && p.found.length < round.question.items.length && p.attempts > 0;
     // Burning all attempts with zero found to shop questions
-    // counts against the same skip budget (it only limits later
-    // voluntary skips; this advance itself always proceeds).
+    // counts against the same skip budget AND is capped by it:
+    // past the cap the advance is refused (skip_cap), otherwise
+    // 5 reusable wrong words shop ~40 questions per run. The dead
+    // question state is finishable early (speedFinishAllowed).
     const exhaustedZero = !isSkip && p.attempts <= 0 && p.found.length === 0;
-    if (isSkip && (Number(round.skipsUsed) || 0) >= SPEED_SKIP_CAP) {
+    if ((isSkip || exhaustedZero) && (Number(round.skipsUsed) || 0) >= SPEED_SKIP_CAP) {
       return Response.json({ ...roundView(round, body.playerKey), error: 'skip_cap', skipsUsed: round.skipsUsed, level: round.level }, { status: 409 });
     }
     let bank = preloadedBank;
@@ -1353,13 +1552,16 @@ export class RoundDO {
     // Period counted-games slots are consumed HERE, at finish,
     // in finish order — not at record. Withholding/discarding a
     // low result no longer refunds its slot (best-40 cherry-pick),
-    // and only board-eligible (registered-at-start) score>0
-    // finishes consume slots. Legacy rounds (registered unknown)
+    // and every board-eligible (registered-at-start) finish
+    // consumes a slot, INCLUDING zero-score surrenders: exempting
+    // score 0 let a player surrender every imperfect solo round
+    // for free and fill counted slots only with cherry-picked
+    // near-perfect rounds. Legacy rounds (registered unknown)
     // keep the old record-time row cap: periodCounted stays null.
     let periodCounted = null;
     const finishScore = round.mode === 'speed'
       ? speedTotals(round).score : p.score;
-    if (p.registered === true && finishScore > 0 && p.uid
+    if (p.registered === true && p.uid
         && this.env && this.env.ROUNDS) {
       const { day, week } = recordDayWeek(
         { mode: round.mode, dailyWindowId: round.dailyWindowId,
@@ -1424,7 +1626,7 @@ async function handleStart(request, env, now) {
   // IP limit BEFORE body parse / auth / ban DB reads, so an
   // unauthenticated flood cannot make the Worker verify tokens and
   // query RTDB at full rate.
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const ip = clientIpKey(request);
   if (rateLimited(`start:${ip}`, 30, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
   const body = await readBody(request);
   const mode = String(body.mode || 'solo');
@@ -1437,9 +1639,21 @@ async function handleStart(request, env, now) {
   // be banned/resumed safely. The client gate always provisions
   // an anonymous guest uid before play.
   if (!identity.uid) return json(request, { error: 'auth_required', retryable: true }, 401);
-  // 10/min/identity (was 20): restart-farming bound; legit play
-  // never starts 10 rounds a minute.
-  if (rateLimited(`start-id:${identity.key}`, 10, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
+  // 10/min/uid, authoritative in a DO (was a per-isolate bucket
+  // whose limit multiplied across isolates): restart-farming
+  // bound; legit play never starts 10 rounds a minute. Fail
+  // closed retryable if the rate DO is unreachable — minting
+  // rounds unlimited during a DO outage is the harvest path.
+  let startAdmission;
+  try {
+    startAdmission = await identityRateAdmission(env, 'start', identity.uid, 10, 60_000);
+  } catch {
+    return json(request, { error: 'rate_unavailable', retryable: true }, 503);
+  }
+  if (!startAdmission.ok) {
+    return json(request, { error: 'rate_limited',
+      retryAfterMs: startAdmission.retryAfterMs }, 429);
+  }
 
   if (mode === 'daily' && !identity.registered) {
     return json(request, { error: 'registered_only' }, 403);
@@ -1535,18 +1749,66 @@ async function handleStart(request, env, now) {
   if (bankMissingForMode(bank, mode)) {
     return json(request, { error: 'bank_unavailable', retryable: true }, 503);
   }
+  // Solo abandon/harvest bound: claim the uid's solo slot BEFORE
+  // selection so the server-remembered served ids join the
+  // exclusion list (client excludeIds alone could be dropped to
+  // re-roll a question with reset attempts). Past the abandon cap
+  // the live round is resumed instead of a fresh round minted.
+  // Signing gate first: a config-broken start must not consume
+  // an abandon or the solo slot.
+  let soloClaimed = false;
+  let soloRoundId = '';
+  let serverSeen = [];
+  if (mode === 'solo') {
+    if (!signingSecretConfigured(env.RESULT_SIGNING_SECRET)) {
+      return json(request, { error: 'signing_secret_missing', retryable: true }, 503);
+    }
+    soloRoundId = randomRoundId();
+    const claim = await doCall(env, `solo-active:${identity.key}`, '/solo-claim', {
+      roundId: soloRoundId, playerKey: identity.key,
+    }).catch(() => null);
+    if (!claim || claim.status !== 200 || !claim.body) {
+      return json(request, { error: 'solo_claim_unavailable', retryable: true }, 503);
+    }
+    if (!claim.body.ok) {
+      if (claim.body.roundId) {
+        const view = await doCall(env, `round:${claim.body.roundId}`, '/view',
+          { playerKey: identity.key }).catch(() => null);
+        if (view && view.status === 200 && !view.body.finished) {
+          return json(request, { ...view.body, resumed: true,
+            ...(claim.body.error === 'solo_abandon_cap'
+              ? { abandonCap: true, retryAfterMs: claim.body.retryAfterMs } : {}) });
+        }
+      }
+      return json(request, { error: 'solo_active', retryable: true,
+        ...(claim.body.retryAfterMs
+          ? { retryAfterMs: claim.body.retryAfterMs } : {}) }, 409);
+    }
+    soloClaimed = true;
+    serverSeen = Array.isArray(claim.body.seen) ? claim.body.seen : [];
+  }
+  const soloClear = async () => {
+    if (soloClaimed) {
+      await doCall(env, `solo-active:${identity.key}`, '/solo-clear',
+        { roundId: soloRoundId }).catch(() => {});
+    }
+  };
   // Server picks the question for EVERY mode. body.questionId is never
   // read: solo category/lang only, daily server-derived window pick,
   // golden server sequence.
   const question = selectStartQuestion(bank, {
     mode, lang, category: String(body.category || 'gen').slice(0, 40),
-    excludeIds: body.excludeIds, win,
+    excludeIds: mode === 'solo'
+      ? mergeExcludeIds(body.excludeIds, serverSeen) : body.excludeIds,
+    win,
   });
   if (!question) {
+    // Keep solo slot claimed (do not clear): clearing orphaned the
+    // previous live round and allowed a parallel mint.
     return json(request, { error: 'no_questions' }, 404);
   }
 
-  let roundId = claimedRoundId || randomRoundId();
+  let roundId = claimedRoundId || soloRoundId || randomRoundId();
   let dailyClaimedHere = false;
   if (mode === 'daily' && !claimedRoundId && Date.now() >= win.expiresAt) {
     return json(request, { error: 'daily_window_expired', dailyWindowId }, 409);
@@ -1661,6 +1923,7 @@ async function handleStart(request, env, now) {
       await doCall(env, `daily-claim:${dailyWindowId}:${identity.uid}`,
         '/claim-void', { roundId }).catch(() => {});
     }
+    await soloClear();
     return json(request, { error: 'signing_secret_missing', retryable: true }, 503);
   }
   const init = await doCall(env, `round:${roundId}`, '/init', {
@@ -1676,6 +1939,19 @@ async function handleStart(request, env, now) {
   if (speedClaimed && init.status !== 200) {
     await doCall(env, `speed-active:${identity.key}`, '/speed-clear', { roundId })
       .catch(() => {});
+  }
+  // init failure: keep solo slot (clearing orphans prev live round)
+  if (soloClaimed && init.status === 200) {
+    // Remember the served question server-side (exclusion memory).
+    // Best-effort with retries like the Golden claim extension:
+    // the round is live either way, a lost note only weakens the
+    // next start's exclusion, never voids play.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const noted = await doCall(env, `solo-active:${identity.key}`,
+        '/solo-note', { roundId, questionId: question.id }).catch(() => null);
+      if (noted && noted.body && noted.body.ok) break;
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
+    }
   }
   if (dailyClaimedHere && init.status !== 200
       && init.body && init.body.error === 'daily_window_expired') {
@@ -1705,7 +1981,7 @@ async function handleStart(request, env, now) {
 }
 
 async function handleRoundAction(request, env, path, now) {
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const ip = clientIpKey(request);
   if (rateLimited(`guess:${ip}`, 240, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
   const body = await readBody(request);
   const roundId = String(body.roundId || '');
@@ -1722,6 +1998,13 @@ async function handleRoundAction(request, env, path, now) {
   // instantiate arbitrary round DOs / trigger bank loads, and a
   // same-IP third party could act on a legacy IP-guest round.
   if (!identity.uid) return json(request, { error: 'auth_required', retryable: true }, 401);
+  // Per-isolate shield only, deliberately: a DO admission hop on
+  // every guess/hint/view would serialize cross-round play on one
+  // hot rate DO and fail guesses when it hiccups. The oracle is
+  // already bounded authoritatively per round (200ms throttle,
+  // 60-guess cap, attempts) and per account at start (DO
+  // 10/min + solo abandon cap + one Golden/Daily), so this bucket
+  // only blunts raw request floods.
   if (rateLimited(`action-id:${identity.key}`, 240, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
   const out = await doCall(env, `round:${roundId}`, path, {
     ...body, playerKey: identity.key, uid: identity.uid, guest: identity.guest,
@@ -1735,7 +2018,10 @@ async function handleRoundAction(request, env, path, now) {
 // core.js, authoritative DO rate limits keyed by uid AND IP hash, and
 // create-only verifier writes via dbTransact ETags. Rejected/failed
 // hits refund their admitted timestamps; idempotent retries (same
-// suggestion id+author, already-owned username) never consume quota.
+// suggestion id+author, already-owned username) never consume
+// quota and stay cheap (one/two reads — expensive variant/owned
+// reads run only after admission, and a fresh ban recheck gates
+// the write itself).
 async function rateAdmitOne(env, name, rules) {
   const out = await doCall(env, name, '/rate-admit', { rules }).catch(() => null);
   if (!out || out.status !== 200) {
@@ -1777,6 +2063,21 @@ async function rateAdmitPair(env, kind, uid, ipHash, uidRules, ipRules) {
     },
   };
 }
+// Authoritative per-uid admission for start/record/titles: the
+// same DO rate buckets suggest/username use, keyed
+// rate:<kind>:uid:<uid>. Replaces the per-isolate identity
+// buckets, whose limit multiplied across isolates (an account
+// could start/record far past the cap by spreading requests).
+// Throws rate_unavailable on DO failure — callers fail closed
+// retryable, never silently unlimited. Only admitted hits
+// consume quota (rateLimitDecision), same as the old buckets.
+async function identityRateAdmission(env, kind, uid, limit, windowMs) {
+  const out = await rateAdmitOne(env, `rate:${kind}:uid:${uid}`,
+    [{ limit, windowMs }]);
+  return out.ok
+    ? { ok: true }
+    : { ok: false, retryAfterMs: out.retryAfterMs };
+}
 function rateLimitedJson(request, admission) {
   return json(request, {
     error: 'rate_limited', retryAfterMs: admission.retryAfterMs,
@@ -1785,7 +2086,7 @@ function rateLimitedJson(request, admission) {
 }
 
 async function handleSuggest(request, env, now) {
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const ip = clientIpKey(request);
   if (rateLimited(`suggest:${ip}`, 30, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
   const body = await readBody(request);
   const auth = await authenticate(request, env, { requireBanCheck: true }); // strict, guest counts
@@ -1837,6 +2138,18 @@ async function handleSuggest(request, env, now) {
     return json(request, { error: 'suggest_unavailable', retryable: true }, 503);
   }
   if (!admission.ok) return rateLimitedJson(request, admission);
+  // Ban race: recheck fresh immediately before the write — the
+  // authenticate() check predates the existing/category/admission
+  // round-trips, and a ban landing in between must not let the
+  // suggestion land. Refund: a banned/failed request consumes
+  // no quota (and writes nothing).
+  try {
+    await assertNotBannedFresh(env, dbAuth, auth.uid);
+  } catch (e) {
+    await admission.refund();
+    if (e && e.code === 'banned') return json(request, { error: 'banned' }, 403);
+    return json(request, { error: 'suggest_unavailable', retryable: true }, 503);
+  }
   value.createdAt = Date.now(); // server stamp at write time (rules freshness)
   let outcome = 'created';
   try {
@@ -1915,7 +2228,7 @@ async function syncUsernameOwner(env, dbAuth, uid, key, verifiedOwned) {
 }
 
 async function handleUsernameClaim(request, env, now) {
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const ip = clientIpKey(request);
   if (rateLimited(`username:${ip}`, 60, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
   const body = await readBody(request);
   const auth = await authenticate(request, env, { requireBanCheck: true }); // strict, guest counts
@@ -1937,41 +2250,68 @@ async function handleUsernameClaim(request, env, now) {
   }
   if (!leased) return json(request, { error: 'username_claim_busy', retryable: true }, 409);
   try {
-    // Legacy homoglyph-variant check, fail-closed: a variant owned
-    // by someone else reads as taken, and an unreadable variant
-    // check 503s instead of claiming over a lookalike. An own-key
-    // claim is never overridden by a variant: already owning the
-    // canonical key is idempotent even if a legacy variant key is
-    // held by someone else.
+    // ONE cheap read first: the canonical key itself. Everything
+    // expensive (up to 63 homoglyph-variant reads, the ~25-read
+    // owned scan) happens only AFTER quota admission below — it
+    // used to run before admission, so a quota-exhausted caller
+    // still amplified one request into dozens of RTDB reads, and
+    // the already-own path ran the full owned scan + index sync
+    // with no quota at all, loopable at the per-isolate IP cap.
     let existing;
     try {
       existing = await dbGet(env, `usernames/${encodeURIComponent(key)}`, dbAuth);
-      if (existing !== auth.uid) {
-        const variantOwners = await Promise.all(variants.map((variant) =>
-          dbGet(env, `usernames/${encodeURIComponent(variant)}`, dbAuth)));
-        const other = variantOwners.find((o) => o && o !== auth.uid);
-        if (other) existing = other;
-      }
     } catch {
       return json(request, { error: 'username_claim_unavailable', retryable: true }, 503);
     }
-    const prior = usernameExistingDecision(existing, auth.uid);
-    if (prior === 'own') {
-      // Idempotent (rename/rollback retry): no quota, repair the
-      // index best-effort (the claim itself is already owned, so an
-      // owned-list read failure must not fail the retry).
+    if (usernameExistingDecision(existing, auth.uid) === 'own') {
+      // Idempotent (rename/rollback/sign-in re-claim): already
+      // owning the canonical key succeeds even if a legacy
+      // variant is held by someone else, and never consumes
+      // quota or blocks on it. Index repair is the only
+      // expensive part, so: one index read, and only when the
+      // index actually lacks the key (legacy claim) does the
+      // owned scan run — under quota admission, best-effort.
+      // Steady state is 2 reads; a repair that lands makes every
+      // later retry cheap, and a repair that cannot land is
+      // quota-bounded instead of loopable. The by-value query
+      // fallback covers a skipped repair.
+      let indexHasKey = false;
       try {
-        const owned = await ownedUsernameKeys(env, dbAuth, auth.uid);
-        await syncUsernameOwner(env, dbAuth, auth.uid, key, owned);
-      } catch { /* index repair only; by-value query fallback covers it */ }
+        const ownerNode = await dbGet(env,
+          `usernameOwner/${encodeURIComponent(auth.uid)}`, dbAuth);
+        indexHasKey = Boolean(ownerNode && typeof ownerNode === 'object'
+          && ownerNode[key] === true);
+      } catch { indexHasKey = true; /* repair is best-effort; skip it */ }
+      if (!indexHasKey && signingSecretConfigured(env.RESULT_SIGNING_SECRET)) {
+        const ipHash = await ipHashFor(request, env, 'rate-ip');
+        const repairAdmission = await rateAdmitPair(env, 'username',
+          auth.uid, ipHash,
+          [{ limit: 20, windowMs: 3600_000 }],
+          [{ limit: 60, windowMs: 3600_000 }]).catch(() => null);
+        if (repairAdmission && repairAdmission.ok) {
+          try {
+            await assertNotBannedFresh(env, dbAuth, auth.uid);
+            const owned = await ownedUsernameKeys(env, dbAuth, auth.uid);
+            await syncUsernameOwner(env, dbAuth, auth.uid, key, owned);
+          } catch (e) {
+            await repairAdmission.refund();
+            if (e && e.code === 'banned') {
+              return json(request, { error: 'banned' }, 403);
+            }
+            /* other repair failures stay best-effort */
+          }
+        }
+        // Quota exhausted / rate DO down: skip repair, still own.
+      }
       return json(request, { ok: true, claimed: true, already: true, taken: false, key });
     }
     // IP-hash buckets need the signing secret (see handleSuggest).
     if (!signingSecretConfigured(env.RESULT_SIGNING_SECRET)) {
       return json(request, { error: 'username_claim_unavailable', retryable: true }, 503);
     }
-    // Taken answers and new claims both consume quota (name probing
-    // is the flood); generous uid cap for rename/rollback retries.
+    // Quota BEFORE variant/owned reads. Taken answers and new
+    // claims both consume quota (name probing is the flood);
+    // generous uid cap for rename/rollback retries.
     const ipHash = await ipHashFor(request, env, 'rate-ip');
     let admission;
     try {
@@ -1982,8 +2322,24 @@ async function handleUsernameClaim(request, env, now) {
       return json(request, { error: 'username_claim_unavailable', retryable: true }, 503);
     }
     if (!admission.ok) return rateLimitedJson(request, admission);
-    if (prior === 'taken') {
+    if (usernameExistingDecision(existing, auth.uid) === 'taken') {
+      // Canonical key already someone else's: taken without
+      // spending variant reads on a decided answer.
       return json(request, { ok: true, claimed: false, taken: true, key });
+    }
+    // Legacy homoglyph-variant check, fail-closed, now under
+    // quota: a variant owned by someone else reads as taken, and
+    // an unreadable variant check 503s (quota refunded) instead
+    // of claiming over a lookalike.
+    try {
+      const variantOwners = await Promise.all(variants.map((variant) =>
+        dbGet(env, `usernames/${encodeURIComponent(variant)}`, dbAuth)));
+      if (variantOwners.some((o) => o && o !== auth.uid)) {
+        return json(request, { ok: true, claimed: false, taken: true, key });
+      }
+    } catch {
+      await admission.refund();
+      return json(request, { error: 'username_claim_unavailable', retryable: true }, 503);
     }
     let owned;
     try {
@@ -2008,6 +2364,15 @@ async function handleUsernameClaim(request, env, now) {
     if (!reverify || !reverify.body || !reverify.body.ok) {
       await admission.refund();
       return json(request, { error: 'username_claim_busy', retryable: true }, 409);
+    }
+    // Ban race: fresh recheck immediately before the claim write
+    // (authenticate predates lease/variant/owned round-trips).
+    try {
+      await assertNotBannedFresh(env, dbAuth, auth.uid);
+    } catch (e) {
+      await admission.refund();
+      if (e && e.code === 'banned') return json(request, { error: 'banned' }, 403);
+      return json(request, { error: 'username_claim_unavailable', retryable: true }, 503);
     }
     let outcome = 'claimed';
     try {
@@ -2045,15 +2410,28 @@ async function handleUsernameClaim(request, env, now) {
 // retry. Partial failure reports stepsDone so the pending retry
 // skips nodes already written.
 async function handleRecord(request, env, now) {
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const ip = clientIpKey(request);
   if (rateLimited(`record-ip:${ip}`, 60, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
   const body = await readBody(request);
   if (!signingSecretConfigured(env.RESULT_SIGNING_SECRET)) return json(request, { error: 'signing_secret_missing' }, 500);
   const payload = await verifyResult(body.token, env.RESULT_SIGNING_SECRET, now);
   if (!payload || !payload.uid) return json(request, { ok: false, error: 'bad_token' }, 401);
-  // Per-uid cap BEFORE auth/ban DB reads: one token from many IPs
-  // must not force repeated RSA + RTDB reads at full rate.
-  if (rateLimited(`record:${payload.uid}`, 30, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
+  // Per-uid cap BEFORE auth/ban DB reads, authoritative in a DO
+  // (was per-isolate: spreading one token across isolates/IPs
+  // multiplied it): one token from many IPs must not force
+  // repeated RSA + RTDB reads at full rate. DO failure is the
+  // ordinary retryable record failure, so the client queues the
+  // pending record instead of dropping it.
+  let recordAdmission;
+  try {
+    recordAdmission = await identityRateAdmission(env, 'record', payload.uid, 30, 60_000);
+  } catch {
+    return json(request, { ok: false, error: 'record_unavailable', stepsDone: [] }, 503);
+  }
+  if (!recordAdmission.ok) {
+    return json(request, { error: 'rate_limited',
+      retryAfterMs: recordAdmission.retryAfterMs }, 429);
+  }
   const identity = await playerIdentity(request, env, { requireBanCheck: true }); // ban check fail-closed
   // No ID token at all is auth_required, not bad_token: conflating
   // them sent the client into bad-token recovery, which deleted
@@ -2145,6 +2523,7 @@ async function handleRecord(request, env, now) {
   const { day, week } = recordDayWeek(payload, now);
   let prevFound = 0, newFound = 0;
   let streak = beginMeta ? beginMeta.streak : undefined; // undefined = unknown (round11)
+  let challengeStreak = beginMeta ? beginMeta.streak : undefined; // as-of Daily date, for the challenge row
   let dailyBestStreak = beginMeta ? beginMeta.dailyBestStreak : 0;
   let dailyFreezes = beginMeta ? beginMeta.dailyFreezes : 0;
   let lastDailyDate = beginMeta ? beginMeta.lastDailyDate : '';
@@ -2191,7 +2570,8 @@ async function handleRecord(request, env, now) {
           perfect: plan.mode === 'daily' && plan.found >= Math.max(1, Math.min(10, Math.round(Number(payload.total) || 10))),
         });
         prevFound = out.prevFound; newFound = out.newFound;
-        streak = out.streak; dailyBestStreak = out.dailyBestStreak;
+        streak = out.streak; challengeStreak = out.challengeStreak;
+        dailyBestStreak = out.dailyBestStreak;
         dailyFreezes = out.dailyFreezes; lastDailyDate = out.lastDailyDate; xp = out.xp || xp;
         return out.value;
       });
@@ -2209,7 +2589,8 @@ async function handleRecord(request, env, now) {
       if (statsRes && alreadyApplied(statsRes, jti) && !statsTransformRan) {
         const meta = alreadyAppliedStatsMeta(statsRes, { mode: plan.mode, day, today: baghdadDateKey(now) });
         prevFound = meta.prevFound; newFound = meta.newFound;
-        streak = meta.streak; dailyBestStreak = meta.dailyBestStreak;
+        streak = meta.streak; challengeStreak = meta.streak;
+        dailyBestStreak = meta.dailyBestStreak;
         dailyFreezes = meta.dailyFreezes; lastDailyDate = meta.lastDailyDate; xp = meta.xp || xp;
       }
     },
@@ -2225,7 +2606,7 @@ async function handleRecord(request, env, now) {
       (prev, marker) => (prev ? null : withAppliedMarker({
         name, score: plan.score, found: plan.found,
         total: Math.max(1, Math.min(10, Math.round(Number(payload.total) || 10))),
-        streak: streak ?? 0, submittedAt: Number(payload.finishedAt) || now, // finish time tiebreak; row 0 when streak unknown
+        streak: challengeStreak ?? streak ?? 0, submittedAt: Number(payload.finishedAt) || now, // finish time tiebreak; row 0 when streak unknown
       }, marker, prev))),
   };
   // Ban/delete recheck immediately before the writers
@@ -2324,7 +2705,7 @@ export default {
     // OPTIONS flood is pure abuse. Endpoint limiters still gate
     // the actual POST.
     if (request.method === 'OPTIONS') {
-      const oip = request.headers.get('CF-Connecting-IP') || 'unknown';
+      const oip = clientIpKey(request);
       if (rateLimited(`options:${oip}`, 600, 60_000, now)) {
         return json(request, { error: 'rate_limited' }, 429);
       }
@@ -2336,14 +2717,14 @@ export default {
     // Global per-IP cap BEFORE routing (round11): unknown paths
     // used to bypass every endpoint limiter. Generous for shared
     // carrier NAT; endpoint caps still apply.
-    const globalIp = request.headers.get('CF-Connecting-IP') || 'unknown';
+    const globalIp = clientIpKey(request);
     if (rateLimited(`global:${globalIp}`, 600, 60_000, now)) {
       return json(request, { error: 'rate_limited' }, 429);
     }
     try {
       if (url.pathname === '/api/health') {
         if (request.method !== 'GET') return json(request, { error: 'method_not_allowed' }, 405);
-        const hip = request.headers.get('CF-Connecting-IP') || 'unknown';
+        const hip = clientIpKey(request);
         if (rateLimited(`health:${hip}`, 30, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
         // Surface bank source + verifier-auth status (booleans/counts only,
         // never secret values) so a silent static fallback is visible.
@@ -2388,13 +2769,26 @@ export default {
         return json(request, { error: 'unsupported_media_type' }, 415);
       }
       if (url.pathname === '/api/bank/titles') {
-        const tip = request.headers.get('CF-Connecting-IP') || 'unknown';
+        const tip = clientIpKey(request);
         if (rateLimited(`titles:${tip}`, 30, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
         // v137 titles require a signed-in player (guest counts): the
         // full title list is no longer an anonymous scrape surface.
         const titlesAuth = await authenticate(request, env, true); // v139 fail-closed ban check
         if (!titlesAuth) return json(request, { error: 'auth_required' }, 401);
-        if (rateLimited(`titles-id:${titlesAuth.uid}`, 30, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
+        // Per-uid titles cap authoritative in a DO (was
+        // per-isolate): the full title list is a scrape surface
+        // and one account must not multiply it across isolates.
+        let titlesAdmission;
+        try {
+          titlesAdmission = await identityRateAdmission(
+            env, 'titles', titlesAuth.uid, 30, 60_000);
+        } catch {
+          return json(request, { error: 'rate_unavailable', retryable: true }, 503);
+        }
+        if (!titlesAdmission.ok) {
+          return json(request, { error: 'rate_limited',
+            retryAfterMs: titlesAdmission.retryAfterMs }, 429);
+        }
         // Titles only — solo titles for category counts, and ONLY
         // today's Daily picks (v139: full daily pool titles leaked
         // future scheduled questions). Categories ride along from
