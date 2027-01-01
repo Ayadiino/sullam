@@ -6,7 +6,7 @@
 //   hints: max 3, -20 points, requires score >= 20
 //   Golden Minute: 60s continuous run, next question on finish/exhaust,
 //   difficulty level rises every 10 correct, wrong answers cost no time.
-import { AL_EXCEPTIONS, answerLeakCount, answerLeakCounts, buildUniverse, canonical, closeAnswerPairCount, hasMixedScriptToken, isRealWord, matchDistance, normalize } from './validation.js';
+import { AL_EXCEPTIONS, answerLeakCount, buildUniverse, canonical, canonicalLeaks, closeAnswerPairCount, hasMixedScriptToken, isRealWord, matchDistance, normalize } from './validation.js';
 
 export const MODES = ['solo', 'daily', 'speed'];
 export const ATTEMPTS_PER_QUESTION = 5;
@@ -36,7 +36,7 @@ export function signingSecretConfigured(secret) {
 // usernameKey(); keep the two in sync.
 // \u06D5 (ە, Kurdish) sits in the gap between the ranges below and
 // must be allowed explicitly, or Kurdish names (هەولێر) reject whole.
-const NAME_KEY_CHARSET = /^[a-z0-9\u0621-\u064A\u066E-\u06D3\u06D5\u06FA-\u06FC\u06FF]+$/;
+const NAME_KEY_CHARSET = /^[a-z0-9\u0621-\u063A\u0641-\u064A\u066E-\u066F\u0671-\u06D3\u06D5\u06FA-\u06FC\u06FF]+$/;
 export function canonicalNameKey(raw) {
   let s = String(raw || '').normalize('NFKC').normalize('NFD')
     .replace(/[\u0300-\u036F\u0640\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
@@ -64,11 +64,11 @@ export function canonicalNameKey(raw) {
   for (const ch of s) {
     if (/\p{L}/u.test(ch) && !NAME_KEY_CHARSET.test(ch)) return '';
   }
-  return s.replace(/[^a-z0-9\u0621-\u064A\u066E-\u06D3\u06D5\u06FA-\u06FC\u06FF]/g, '');
+  return s.replace(/[^a-z0-9\u0621-\u063A\u0641-\u064A\u066E-\u066F\u0671-\u06D3\u06D5\u06FA-\u06FC\u06FF]/g, '');
 }
 // مشرف/دعم reserved alongside المشرف/الدعم (bare forms were claimable).
 // 'ayad' deliberately NOT reserved: owner left it available.
-const RESERVED_NAME_KEYS = new Set(['admin','administrator','sullam','ayadiino','ayadino','support','moderator','mod','owner','system','official','guest','player','staff','mushref','da3m','ادمن','مشرف','المشرف','دعم','الدعم','سلم','ضيف','لاعب','المدير']);
+const RESERVED_NAME_KEYS = new Set(['admin','administrator','sullam','ayadiino','ayadino','support','moderator','mod','owner','system','official','guest','player','staff','mushref','da3m','ادمن','مشرف','المشرف','دعم','الدعم','سلم','ضيف','لاعب','المدير','مدير','ادارة','رسمي','موثق','helpdesk','verified']);
 // v139: reserved as a SUBSTRING too (xadminx, sullamking) for words long
 // enough not to false-positive ('mod' stays exact-only: modern/mohammed).
 // ضيف stays exact-only even though it is short: مضيف (host) is a normal
@@ -172,7 +172,7 @@ export function isOffensiveName(raw) {
     return false;
   };
   for (const norm of readings) {
-    const rawSegments = norm.replace(/[^a-z0-9\u0621-\u064A\u066E-\u06D3\u06D5\u06FA-\u06FC\u06FF]+/g, ' ')
+    const rawSegments = norm.replace(/[^a-z0-9\u0621-\u063A\u0641-\u064A\u066E-\u066F\u0671-\u06D3\u06D5\u06FA-\u06FC\u06FF]+/g, ' ')
       .split(' ').filter(Boolean);
     if (!rawSegments.length) continue;
     // Pass A: collapse 3+ runs only, so legit doubles stay intact.
@@ -249,7 +249,7 @@ export function cleanSuggestText(v, { multiline = false } = {}) {
   }
   return out.trim();
 }
-export const SUGGEST_ID_RE = /^s_[a-z0-9]{6,10}_[a-z0-9]{5}$/;
+export const SUGGEST_ID_RE = /^s_[a-z0-9]{6,10}_[a-z0-9]{5,14}$/;
 export function validateSuggestion(body, uid, now = Date.now()) {
   const bad = (error) => ({ ok: false, error });
   if (!body || typeof body !== 'object' || Array.isArray(body)) return bad('bad_suggestion');
@@ -358,7 +358,8 @@ export function usernameClaimVariants(key) {
 }
 export function validateUsernameClaim(key) {
   const bad = (error) => ({ ok: false, error });
-  if (typeof key !== 'string' || key.length < 2 || key.length > 40) return bad('bad_username_key');
+  if (typeof key !== 'string' || key.length < 2 || key.length > 18) return bad('bad_username_key');
+  if (!/^[a-z\u0621-\u063A\u0641-\u064A\u066E-\u066F\u0671-\u06D3\u06D5\u06FA-\u06FC\u06FF]/.test(key)) return bad('bad_username_key');
   if (canonicalNameKey(key) !== key) return bad('bad_username_key');
   if (!USERNAME_KEY_RULES_RE.test(key) || !/[a-z\u0621-\u063A\u0641-\u064A\u066E-\u066F\u0671-\u06D3\u06D5\u06FA-\u06FC\u06FF]/.test(key)) {
     return bad('bad_username_key');
@@ -412,6 +413,69 @@ export function rateLimitDecision(hits, rules, now = Date.now()) {
   return { ok: true, retryAfterMs: 0, hits: [...kept, now], at: now };
 }
 export const SPEED_SKIP_CAP = 5; // v137 Golden skips per run
+
+// Solo abandon/harvest bound (server-side, index.js solo-active DO):
+// starting a new solo round while the previous one is live and
+// unfinished is an abandon. Legit "another question" browsing gets
+// SOLO_ABANDON_CAP abandons per rolling hour; past that the start
+// resumes the live round instead of minting a fresh oracle (new
+// attempts/guess cap) — surrender/finish it to move on. The DO also
+// remembers the last SOLO_SEEN_MAX served solo question ids per uid
+// so exclusion no longer trusts the client's excludeIds alone
+// (dropping the list used to re-roll the same question with reset
+// attempts). Alt accounts are not bound by this (known deferred).
+export const SOLO_ABANDON_CAP = 15;
+export const SOLO_ABANDON_WINDOW_MS = 3600_000;
+export const SOLO_SEEN_MAX = 100;
+export function soloAbandonDecision(abandons, now = Date.now()) {
+  const kept = (Array.isArray(abandons) ? abandons : [])
+    .map(Number).filter((t) => Number.isFinite(t)
+      && now - t < SOLO_ABANDON_WINDOW_MS && t <= now + 60_000)
+    .sort((a, b) => a - b);
+  if (kept.length >= SOLO_ABANDON_CAP) {
+    return { ok: false, abandons: kept,
+      retryAfterMs: Math.max(1000, kept[0] + SOLO_ABANDON_WINDOW_MS - now) };
+  }
+  return { ok: true, abandons: kept, retryAfterMs: 0 };
+}
+// Merge client-sent exclusions with the server-remembered served
+// ids. Server ids are authoritative and newest, so they ride last
+// (selectStartQuestion drops OLDEST exclusions first when the pool
+// floor forces a fallback, and slices to the last 100).
+export function mergeExcludeIds(clientIds, serverIds) {
+  const clean = (list) => (Array.isArray(list) ? list : [])
+    .map(String).filter((id) => id && id.length <= 80);
+  const out = [];
+  const seenAt = new Map();
+  for (const id of [...clean(clientIds), ...clean(serverIds)]) {
+    if (seenAt.has(id)) out[seenAt.get(id)] = '';
+    seenAt.set(id, out.length);
+    out.push(id);
+  }
+  return out.filter(Boolean).slice(-SOLO_SEEN_MAX);
+}
+
+// Server XP cap per round, by mode + found count. Guess XP is
+// points x combo multiplier (x1/x2/x3); solo/Daily have one
+// 10-item question (points 30/20/10x8, combo resets on wrong/hint),
+// so the most `found` correct guesses can earn is the largest
+// points paired with the largest multipliers a run of `found`
+// consecutive correct guesses reaches: found=10 -> 330. Daily adds
+// completion XP found*10 (+100 perfect) -> 530 max, not the old
+// flat 1100 (which let a Daily token/claim credit ~2x the real
+// maximum, and a found=1 round credit the full cap). Golden combo
+// carries across questions, so its bound stays the loose
+// 30pts x3 per found (found capped 60 -> 5400).
+export function xpCapFor(mode, found, perfect = false) {
+  const f = Math.max(0, Math.floor(Number(found) || 0));
+  if (mode === 'speed') return Math.min(60, f) * 90;
+  const n = Math.min(10, f);
+  const points = [30, 20, 10, 10, 10, 10, 10, 10, 10, 10].slice(0, n);
+  const mults = Array.from({ length: n },
+    (_, k) => (k >= 4 ? 3 : k >= 2 ? 2 : 1)).sort((a, b) => b - a);
+  const guessXp = points.reduce((sum, pts, i) => sum + pts * mults[i], 0);
+  return guessXp + (mode === 'daily' ? n * 10 + (perfect ? 100 : 0) : 0);
+}
 
 export function toList(raw) {
   if (!raw) return [];
@@ -509,13 +573,10 @@ export function normalizeQuestion(raw, fallbackKey) {
   // A fact naming ANOTHER item's answer leaks it at reveal of
   // this item (and mid-round via found-item facts): strip the
   // fact, keep the question playable.
-  // One leak pass for title+facts: per-term canonicalLeaks() rebuilt the
-  // haystack n-gram set for every term and blew the CPU limit at bank load.
-  const leakCounts = answerLeakCounts(
-    typeof raw.title === 'string' ? cleanBankText(raw.title, 200) : '', items);
   items.forEach((it, i) => {
     if (!it.fact) return;
-    const leaks = leakCounts.factFlags[i];
+    const leaks = items.some((other, j) => j !== i
+      && [other.name, ...other.aliases].some((term) => canonicalLeaks(it.fact, term)));
     if (leaks) it.fact = '';
   });
   items.sort((a, b) => a.rank - b.rank);
@@ -529,7 +590,8 @@ export function normalizeQuestion(raw, fallbackKey) {
   // Reject the whole question; normalizeBank counts it as
   // title_answer_leak on health so an admin can fix the title.
   // (Fact leaks above only strip the fact: facts are post-guess.)
-  if (leakCounts.title > 0) return null;
+  if (items.some((it) => [it.name, ...it.aliases]
+    .some((term) => canonicalLeaks(title, term)))) return null;
   const rawLang = String(raw.lang || '').trim().toLowerCase();
   const diff = (raw.difficulty == null || raw.difficulty === '') ? NaN : Number(raw.difficulty);
   // difficultyLabel (admin import shape) is preserved, and mapped
@@ -660,14 +722,14 @@ export function normalizeBank({ questions, daily, categories }) {
       }
     }
   }
-  // Title-leak quarantines (normalizeQuestion rejects): count from
-  // the RAW records like mixed_script_answer, or the bad title
-  // stays invisible on health.
+  // v180 CPU: title-leak scan only rejected records (few), not whole bank.
+  const _keptIds=new Set([...qs,...ds].map(q=>q.id));
   for (const raw of [...rawQs, ...rawDs]) {
     if (!raw || typeof raw.title !== 'string') continue;
-    const leaks = answerLeakCounts(raw.title, toList(raw.items).filter((it) => it && typeof it === 'object').map((it) => ({
-      name: it.name, aliases: typeof it.aliases === 'string'
-        ? it.aliases.split(/[,،]+/) : toList(it.aliases), fact: '' }))).title > 0;
+    if (_keptIds.has(String(raw._key||raw.id||''))) continue;
+    const leaks = toList(raw.items).some((it) => it && typeof it === 'object'
+      && [it.name, ...(typeof it.aliases === 'string' ? it.aliases.split(/[,،]+/) : toList(it.aliases))]
+        .some((term) => typeof term === 'string' && canonicalLeaks(raw.title, term)));
     if (leaks) warn('title_answer_leak');
   }
   // Invalid Daily dates (cleared in normalizeQuestion above).
@@ -692,7 +754,6 @@ export function normalizeBank({ questions, daily, categories }) {
     new Set(ds.map((q) => q.id).filter((id) => id && soloIds.has(id))).size);
   // Items within close-match distance of each other (ambiguous
   // guesses award neither; see applyGuess).
-  for (const q of [...qs, ...ds]) warn('close_answer_pairs', closeAnswerPairCount(q.items));
   // Rounds12-20 health warnings: duplicate Daily slot (same valid
   // date+lang: only the first ever serves), duplicate canonical
   // title across both pools, per-question warnings collected in
@@ -707,12 +768,11 @@ export function normalizeBank({ questions, daily, categories }) {
   }
   const titleSeen = new Set();
   for (const q of [...qs, ...ds]) {
-    const key = canonical(q.title);
+    const key = canonical(String(q.title || '').replace(/^\s*(تحدي اليوم|daily challenge)\s*:\s*/i, ''));
     if (key && titleSeen.has(key)) warn('duplicate_title');
     if (key) titleSeen.add(key);
     for (const w of q.bankWarnings || []) warn(w);
     delete q.bankWarnings; // health-only; never rides round snapshots
-    warn('answer_leak', answerLeakCount(q.title, q.items));
   }
   // Rejected counts ride along so a partially-invalid bank is visible
   // on /api/health instead of silently shrinking (bank.js partial).
@@ -1124,8 +1184,16 @@ export function applyGuess(state, playerKey, rawGuess, universe, now) {
     // base points x combo multiplier (x2 from 3, x3 from 5).
     // Tracked server-side so stats.xp can sync across devices
     // instead of living only in one browser's localStorage.
-    state.xpEarned = (Number(state.xpEarned) || 0)
-      + pts * (p.combo >= 5 ? 3 : p.combo >= 3 ? 2 : 1);
+    state.xpEarned = Math.min(
+      // Clamp at accumulation too: a corrupted/legacy round state
+      // must not carry inflated XP into the signed token. Golden
+      // found spans questions (correctItems + live found).
+      xpCapFor(state.mode,
+        state.mode === 'speed'
+          ? (Number(state.correctItems) || 0) + p.found.length
+          : p.found.length),
+      (Number(state.xpEarned) || 0)
+        + pts * (p.combo >= 5 ? 3 : p.combo >= 3 ? 2 : 1));
     const questionDone = p.found.length >= items.length;
     if (questionDone && state.mode !== 'speed') p.done = true;
     return {
@@ -1357,7 +1425,14 @@ export function speedFinishAllowed(state, playerKey, now) {
   if (!p) return false;
   if (p.resultToken) return true; // idempotent re-finish / reveal
   if (now >= state.expiresAt - 2000) return true;
-  return p.guessCount >= MAX_GUESSES_PER_ROUND;
+  if (p.guessCount >= MAX_GUESSES_PER_ROUND) return true;
+  // Skip budget spent (voluntary + exhausted-zero advances) and the
+  // current question is dead (attempts gone, nothing found): the
+  // advance is refused, so finishing must be allowed or the player
+  // is stuck watching the clock. The speed claim still holds until
+  // expiry, so this cannot cycle runs faster.
+  return (Number(state.skipsUsed) || 0) >= SPEED_SKIP_CAP
+    && p.attempts <= 0 && p.found.length === 0;
 }
 
 export function speedTotals(state) {
@@ -1401,10 +1476,16 @@ export function resultPayload(state, playerKey, now, revealed = false, opts = {}
     // Daily completion XP (retention onDailyComplete: found x10,
     // +100 perfect) rides the token too; the stats marker makes
     // the credit single-use like every other recorded field.
-    xpEarned: Math.max(0, Math.round(Number(state.xpEarned) || 0))
-      + (state.mode === 'daily'
-        ? totals.found * 10 + (totals.found >= state.question.items.length ? 100 : 0)
-        : 0),
+    // Mint-time cap (xpCapFor): even a round state whose xpEarned
+    // was inflated before this clamp existed cannot sign a token
+    // above what mode+found can actually earn (Daily max 530).
+    xpEarned: Math.min(
+      xpCapFor(state.mode, totals.found,
+        state.mode === 'daily' && totals.found >= state.question.items.length),
+      Math.max(0, Math.round(Number(state.xpEarned) || 0))
+        + (state.mode === 'daily'
+          ? totals.found * 10 + (totals.found >= state.question.items.length ? 100 : 0)
+          : 0)),
     total: state.question.items.length,
     questionId: state.questionId,
     dailyWindowId: state.dailyWindowId || '',
@@ -2041,9 +2122,15 @@ export function recordPlan(payload, registered) {
   const cap = mode === 'speed' ? 600 : 130;
   const score = Math.min(cap, recNum(payload.score));
   const found = Math.min(mode === 'speed' ? 60 : 10, recNum(payload.found));
-  // Server-tracked XP from the signed payload, clamped to what a
-  // round can actually earn (speed: 60 found x 90 max multiplier).
-  const xpEarned = Math.min(mode === 'speed' ? 5400 : 1100, recNum(payload.xpEarned));
+  // Server-tracked XP from the signed payload, clamped to what
+  // this mode+found can actually earn (xpCapFor: Daily perfect
+  // 530, solo perfect 330, Golden 90/found). A legacy token minted
+  // under the old flat 1100 solo/Daily cap records at most the
+  // real maximum for its found count.
+  const total = Math.max(1, Math.min(10, recNum(payload.total) || 10));
+  const xpEarned = Math.min(
+    xpCapFor(mode, found, mode === 'daily' && found >= total),
+    recNum(payload.xpEarned));
   const steps = ['stats'];
   // Board eligibility is the finish-time snapshot when the token
   // carries one: farming on unverified accounts then verifying
@@ -2171,6 +2258,14 @@ export function nextStats(prev, { mode, score, found, day, now, finishedAt = 0, 
     const v = rawDays[k] && typeof rawDays[k] === 'object' ? rawDays[k] : {};
     days[k] = { games: heal(v.games), score: heal(v.score) };
   });
+  // The target day may have been pruned above (future-dated/tampered
+  // entries crowding it out): seed from its stored values, or its
+  // score resets downward and rules monotonicity denies the write.
+  if (!days[day] && rawDays[day] && typeof rawDays[day] === 'object') {
+    days[day] = { games: heal(rawDays[day].games), score: heal(rawDays[day].score) };
+    const keys = Object.keys(days).sort();
+    while (keys.length > 60) { const k = keys.shift(); if (k !== day) delete days[k]; }
+  }
   const d = days[day] || { games: 0, score: 0 };
   // games delta cap is +1: a fractional 5.5 heals to 6 by the
   // increment itself (floor+1); ceiling first would write 7.
@@ -2203,14 +2298,41 @@ export function nextStats(prev, { mode, score, found, day, now, finishedAt = 0, 
   // plausibility cap, but once stats.xp exists a claim can never
   // exceed stored + this round's server-earned XP — a direct
   // record call cannot mint instant max rank.
-  const earnedXp = Math.min(5400, recNum(xpEarned));
-  const claimCap = heal(st.xp) > 0 ? heal(st.xp) + earnedXp : 2000; // first-sync seed cap (was 20000: instant-rank mint)
+  // Mode+found cap again at the stats write (defense in depth:
+  // recordPlan already capped it, but nextStats must never credit
+  // more than the round could earn whoever calls it — a Daily
+  // record's claim cap below is stored+earned, so an inflated
+  // earned would also raise the client-claim ceiling).
+  const earnedXp = Math.min(xpCapFor(mode, found, perfect), recNum(xpEarned));
+  const claimCap = heal(st.xp) > 0 ? heal(st.xp) + earnedXp : 500; // first-sync seed cap (was 2000: still half the top rank)
   const xp = Math.min(1000000, Math.max(
     heal(st.xp) + earnedXp,
     Math.min(claimCap, recNum(xpClaimed)),
   ));
   if (xp > 0) out.xp = xp;
-  return { value: withAppliedMarker(out, jti, prev), prevFound: heal(st.totalFound), newFound: out.totalFound, streak: out.dailyStreak, dailyBestStreak: out.dailyBestStreak, dailyFreezes: out.dailyFreezes, lastDailyDate: out.lastDailyDate, dailyRecentDates: out.dailyRecentDates, dailyPerfectDates: out.dailyPerfectDates, dailyFreezeBurnDates: out.dailyFreezeBurnDates, xp };
+  // Challenge row boards the streak held ON that Daily date, not the
+  // end-of-timeline streak: a late-recorded Monday Daily after
+  // Tuesday landed used to board Monday with Tuesday's streak.
+  let challengeStreak = out.dailyStreak;
+  if (mode === 'daily') {
+    const asOf = dailyStreakAsOf(out, day, baghdadDateKey(now));
+    if (asOf) challengeStreak = asOf.streak;
+    else {
+      // dailyStreakAsOf cannot reconstruct a legacy run reaching the
+      // earliest stored date; count the played run ending ON `day`
+      // in the merged timeline instead of boarding the final streak.
+      const played = new Set(out.dailyRecentDates || []);
+      const present = new Set([...played, ...(out.dailyFreezeBurnDates || [])]);
+      if (played.has(day) && Number.isFinite(streakDateMs(day))) {
+        let count = 0;
+        for (let ms = streakDateMs(day); present.has(streakDateKey(ms)); ms -= DAY_MS) {
+          if (played.has(streakDateKey(ms))) count += 1;
+        }
+        if (count > 0) challengeStreak = count;
+      }
+    }
+  }
+  return { value: withAppliedMarker(out, jti, prev), prevFound: heal(st.totalFound), newFound: out.totalFound, streak: out.dailyStreak, challengeStreak, dailyBestStreak: out.dailyBestStreak, dailyFreezes: out.dailyFreezes, lastDailyDate: out.lastDailyDate, dailyRecentDates: out.dailyRecentDates, dailyPerfectDates: out.dailyPerfectDates, dailyFreezeBurnDates: out.dailyFreezeBurnDates, xp };
 }
 
 export function nextGoldenRow(prev, { name, score, now, jti = '' }) {
@@ -2242,8 +2364,12 @@ export function nextPeriodRow(prev, { name, score, now, jti = '', cap = 0, count
   // period counter already decided counted/not-counted, that
   // stamp wins over the row's recorded-games count (discarded
   // low results consumed their slots at finish).
+  // A row already at cap never counts again, stamp or not: at the
+  // v2.0 cutover (or after a period-DO reset) the row can hold a
+  // full cap from the old record-time system while the fresh DO
+  // grants another full set of slots, doubling the cap.
   const counted = countedOverride != null
-    ? Boolean(countedOverride) && !(cap > 0 && prevGames >= cap && prevScore > cap * 600)
+    ? Boolean(countedOverride) && !(cap > 0 && prevGames >= cap)
     : !(cap > 0 && prevGames >= cap);
   const added = counted ? recNum(score) : 0;
   return withAppliedMarker({
