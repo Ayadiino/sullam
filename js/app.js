@@ -171,12 +171,12 @@
     if (en) return num === 1 ? `1 ${enOne}` : `${fmtNumIn(num, true)} ${enMany}`;
     if (num === 1) return arForms[0];
     if (num === 2) return arForms[1];
-    // Compound counts follow the last two digits: 102 dual,
+    // Compound counts follow the last two digits: 102 singular,
     // 103-110 plural, 100/111+ singular (was: everything 11+
     // singular, so 103 rendered «103 إجابة» and 0 «0 يوم»).
     const r = num % 100;
     if (num === 0 || (r >= 3 && r <= 10)) return `${fmtNumIn(num, false)} ${arForms[2]}`;
-    if (r === 2) return `${fmtNumIn(num, false)} ${arForms[1]}`;
+    if (r === 2 && num === 2) return `${fmtNumIn(num, false)} ${arForms[1]}`;
     return `${fmtNumIn(num, false)} ${arForms[3]}`;
   }
   const attemptsPhrase = (n) => countPhrase(n,
@@ -190,7 +190,7 @@
     if (num === 1) return 'محاولة وحدة';
     if (num === 2) return 'محاولتين';
     const r = num % 100;
-    if (r === 2) return `${fmtNum(num)} محاولتين`;
+    if (r === 2 && num === 2) return `${fmtNum(num)} محاولتين`;
     return `${fmtNum(num)} ${(r >= 3 && r <= 10) ? 'محاولات' : 'محاولة'}`;
   };
   const attemptsPhraseEn = (n) => {
@@ -497,6 +497,11 @@
     if (typeof raw.title !== 'string') return null;
     const title = cleanBankText(raw.title, 200);
     if (!title || !/[\p{L}\p{N}]/u.test(title)) return null;
+    // Title naming an answer/alias leaks it pre-guess: quarantine
+    // the whole question like the worker (local fallback parity).
+    if (Validation.canonicalLeaks
+        && items.some((it) => [it.name, ...it.aliases]
+          .some((term) => Validation.canonicalLeaks(title, term)))) return null;
 
     // Trust an explicit valid lang; infer from title script only if absent.
     const rawLang = String(raw.lang || '').trim().toLowerCase();
@@ -997,6 +1002,23 @@
     const savedAt = Number(rec.savedAt) || 0;
     const age = Date.now() - savedAt;
     if (!savedAt || savedAt > Date.now() + 5 * 60 * 1000 || age > FINISH_PENDING_TTL_MS) {
+      // A record older than the TTL names a server round long
+      // dead (solo expiry +2h alarm, Golden finish window): it
+      // can never record, so debit its credited XP instead of
+      // clearing the record and leaving the XP farmed
+      // (answer-then-close-the-tab harvest). Claim-guarded like
+      // every debit; recorded/discarded returned above. An
+      // invalid/future savedAt proves nothing about the round's
+      // age, so it clears without debiting.
+      if (savedAt > 0 && age > FINISH_PENDING_TTL_MS) {
+        const retExpired = getRetention();
+        const expiredAmount = Math.max(clampXpCredited(rec.xpCredited),
+          sharedXpCreditedTotal('round', rec.roundId, uid));
+        if (retExpired && retExpired.debitXp && expiredAmount) {
+          const due = claimRoundDebit('round', rec.roundId, uid, expiredAmount);
+          if (due) retExpired.debitXp(due);
+        }
+      }
       clearActiveRound(rec.roundId, uid); return;
     }
     // Screen/busy guard (rounds12-20): resume paints Play (or the
@@ -1030,7 +1052,7 @@
     const speedExpired = rec.mode === 'speed' && Number(rec.expiresAt) > 0
       && correctedNow > Number(rec.expiresAt) + 2000;
     const soloStale = rec.mode === 'solo' && (Number(rec.expiresAt) > 0
-      ? Date.now() > Number(rec.expiresAt) + 2 * 60 * 60 * 1000 + 5 * 60 * 1000
+      ? correctedNow > Number(rec.expiresAt) + 2 * 60 * 60 * 1000 + 5 * 60 * 1000
       : age > 4 * 60 * 60 * 1000);
     if (!speedExpired && !soloStale) {
       // Live solo refresh resume: re-fetch the server view once.
@@ -1278,6 +1300,45 @@
         ? String(rec.creditedDate) : '',
     };
   }
+  // An expired finish-pending slot (savedAt past the 7-day TTL)
+  // names a result that can never record now — the worker keeps
+  // finished rounds 7 days for token re-mint — so dropping the
+  // slot must debit the XP it credited, exactly like Discard,
+  // instead of leaving it farmed (finish-fail-then-wait harvest).
+  // Only a slot that is expired and otherwise well-formed debits:
+  // discarded/recorded slots already resolved (that tab debited,
+  // or the XP legitimately kept), and an invalid/future savedAt
+  // proves nothing about age. Claim-guarded per kind, so a second
+  // tab expiring the same slot debits nothing twice. The Daily
+  // streak is left alone: a week later a newer Daily may be built
+  // on it, and the server streak sync is authoritative.
+  function debitExpiredFinishPending(rec, uid, keyRoundId) {
+    if (!rec || typeof rec !== 'object' || rec.uid !== uid) return;
+    const mode = normalizeFinishMode(rec.mode);
+    const roundId = String(rec.roundId || '');
+    const savedAt = Number(rec.savedAt) || 0;
+    if (!mode || !/^[A-Za-z0-9_-]{1,120}$/.test(roundId)
+        || (keyRoundId && keyRoundId !== roundId)
+        || savedAt <= 0 || Date.now() - savedAt <= FINISH_PENDING_TTL_MS
+        || isRoundDiscarded(roundId, uid)
+        || isRoundRecordedFor(uid, roundId)) return;
+    const ret = getRetention();
+    if (!ret) return;
+    const debit = (kind, amount) => {
+      const amt = clampXpCredited(amount);
+      if (!amt) return;
+      const due = claimRoundDebit(kind, roundId, uid, amt);
+      if (!due) return;
+      if (uid !== currentUid()) { if (ret.debitXpForUser) ret.debitXpForUser(uid, due); }
+      else if (ret.debitXp) ret.debitXp(due);
+    };
+    debit('round', Math.max(clampXpCredited(rec.xpCredited),
+      sharedXpCreditedTotal('round', roundId, uid)));
+    if (mode === 'daily') {
+      debit('daily', Math.max(clampXpCredited(rec.dailyXpAmount),
+        sharedXpCreditedTotal('daily', roundId, uid)));
+    }
+  }
   function writeFinishPendingSlot(rec) {
     try {
       localStorage.setItem(finishPendingSlotKey(rec.uid, rec.roundId), JSON.stringify(rec));
@@ -1296,6 +1357,7 @@
     try { rec = JSON.parse(raw); } catch (e) {}
     const legacy = normalizeFinishPendingRecord(rec, uid, '');
     if (!legacy) {
+      debitExpiredFinishPending(rec, uid, ''); // expired legacy gate: debit like Discard
       try { localStorage.removeItem(legacyKey); } catch (e) {}
       return;
     }
@@ -1343,6 +1405,7 @@
       try { rec = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
       const norm = normalizeFinishPendingRecord(rec, uid, keyRoundId);
       if (!norm) {
+        debitExpiredFinishPending(rec, uid, keyRoundId); // expired gate: debit like Discard
         try { localStorage.removeItem(key); } catch (e) {}
         return;
       }
@@ -3344,7 +3407,25 @@
     // round resets it in loadQuestion.
     const keepCombo = Boolean(opts.keepCombo || resp.resumed
       || (resp.roundId && resp.roundId === state.verifierRoundId));
+    // The XP debit tracker belongs to ONE round: a resumed round
+    // that is not the round already on screen (previous round
+    // finished/abandoned in this tab, its tracker never zeroed by
+    // a recorded finish) must not inherit that counter — keepCombo
+    // skipped loadQuestion's reset, so abandoning the resumed
+    // round debited the previous round's XP a second time (and
+    // noteXpCredited seeded the shared total with the inflated
+    // tabTotal). Same-round resync and a Golden continuation
+    // (keepTimer, same run) keep their tracker; a different
+    // resumed round starts at 0 and its own persisted/shared
+    // tracker is restored by the caller (active record max-merge
+    // in startServerRound/recoverActiveRound, shared total at
+    // debit time for Daily).
+    const sameRoundTracker = Boolean(resp.roundId
+      && (resp.roundId === state.verifierRoundId
+        || resp.roundId === state.finishedRoundId))
+      || (mode === 'speed' && opts.keepTimer);
     loadQuestion(q, mode, { ...opts, verifierRoundId: resp.roundId, keepCombo, noSeenReorder: keepCombo });
+    if (!sameRoundTracker) state.roundXpCredited = 0;
     // Server combo is authoritative on resume/resync (local combo
     // reset on reload made XP gain disagree with server xpEarned).
     if (resp.combo != null) {
@@ -4336,8 +4417,12 @@
         return;
       }
       if (e && e.code === 'skip_cap') {
-        // v137: skip budget spent — stay on this question, run continues.
         state.nextBusy = false; setGuessLocked(false);
+        // Dead question (attempts exhausted, nothing found): there
+        // is nothing to finish — end the run and count the result.
+        if (e.data && e.data.attemptsLeft <= 0
+            && !(e.data.foundItems || []).length) { finishServerSpeed(); return; }
+        // v137: skip budget spent — stay on this question, run continues.
         toast(L('خلصت التخطيات بهذه الجولة — كمّل هالسؤال', 'No skips left this round — finish this question'));
         return;
       }
@@ -4429,6 +4514,14 @@
     if (state.mode === 'speed' && state.speedRun && !(state.speedEndAt > Date.now())) { finishSpeedRun(); return; }
     if (state.mode === 'speed' && state.speedRun && state.speedEndAt > Date.now()) {
       if (won) Sound.win();
+      // Exhausted-zero shopping counts against the skip budget
+      // (server parity): past the cap the run finishes instead of
+      // advancing to another shopped question.
+      if (!won && state.found.size === 0 && state.attempts <= 0) {
+        state.speedRun.skipsUsed = Number(state.speedRun.skipsUsed) || 0;
+        if (state.speedRun.skipsUsed >= 5) { finishSpeedRun(); return; }
+        state.speedRun.skipsUsed += 1;
+      }
       advanceSpeedRun();
       return;
     }
@@ -5386,6 +5479,7 @@
     else if (state.mode === 'speed' && state.speedFinishFailed && state.verifierRoundId) { $('modal-end').classList.add('hidden'); finishServerSpeed(0); }
     else if (state.mode === 'speed') { if (await startSpeedRound()) $('modal-end').classList.add('hidden'); }
     else if (state.mode === 'daily') {
+      $('modal-end').classList.add('hidden');
       const lb = $('daily-leaderboard-card');
       if (lb) lb.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
     }
@@ -6107,12 +6201,14 @@
     // Strip invisible/bidi chars from EVERY field (rules reject
     // them in title/note/answers; items stored them): pasted ZWNJ/
     // RLM used to 403 and read as a suspended account.
-    const cleanSugg = (v, max) => String(v || '')
-      .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '')
+    const cleanSugg = (v, max, multiline) => String(v || '')
+      .replace(multiline
+        ? /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g
+        : /[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '')
       .trim().slice(0, max);
     const title = cleanSugg($('sugg-title').value, 160);
     const author = cleanSugg($('sugg-author').value, 60);
-    const note = cleanSugg($('sugg-note').value, 400);
+    const note = cleanSugg($('sugg-note').value, 400, true);
 
     if (title.length < 5 || !/[\p{L}\p{N}]/u.test(title)) {
       suggError(L('اكتب عنوان سؤال واضح (5 أحرف على الأقل وبيه حروف أو أرقام).',
@@ -6138,7 +6234,12 @@
           return;
         }
         const normKey = normalize(val);
-        if (!seenItems.has(normKey)) { seenItems.add(normKey); items.push(val); }
+        if (seenItems.has(normKey)) {
+          suggError(L(`الإجابة بمركز #${i + 1} مكررة — احذف التكرار حتى ما تتغير مراكز إجاباتك.`, `The answer at rank #${i + 1} is a duplicate — remove it so your answers keep their ranks.`));
+          $(`sugg-item-${i}`).focus();
+          return;
+        }
+        seenItems.add(normKey); items.push(val);
       }
       if (items.length < 3) {
         suggError(L('في وضع «قائمة الـ 10»، اكتب 3 إجابات على الأقل أو حوّل لوضع «إرسال سريع».',
@@ -6147,7 +6248,7 @@
       }
       rawAnswers = items.join('\n').slice(0, 1000);
     } else {
-      rawAnswers = cleanSugg($('sugg-answers-text').value, 1000);
+      rawAnswers = cleanSugg($('sugg-answers-text').value, 1000, true);
       if (rawAnswers) items = parseAnswersText(rawAnswers);
     }
 
@@ -6865,7 +6966,7 @@
   injectSuggestionsUI();
   // Guess cap mirrors the server MAX_GUESS_CHARS (120); set here so
   // it holds even if the input markup has no maxlength attribute.
-  { const gi = $('guess-input'); if (gi && !gi.getAttribute('maxlength')) gi.setAttribute('maxlength', '500'); }
+  { const gi = $('guess-input'); if (gi && !gi.getAttribute('maxlength')) gi.setAttribute('maxlength', '120'); }
   syncThemeIcons();
   showScreen('screen-home');
   startDataLoad();
