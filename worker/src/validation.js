@@ -13,7 +13,23 @@ export const AL_EXCEPTIONS = new Set(['المانيا', 'البانيا', 'ال�
   'الكسندر', 'الدو', 'الهام', 'الغاز', 'العاب', 'الوان', 'الحان',
   'القاب', 'الماس', 'الان', 'المنيوم', 'الومنيوم', 'الكترون',
   'الكان', 'التزام', 'التهاب', 'التماس', 'التصاق', 'التحام']);
-export function normalize(str) {
+// Bank load calls normalize/canonical on the same titles, facts, terms
+// and pool entries many times; memoise both (bounded) so a cold isolate
+// stays inside the Workers free-plan CPU limit. Behaviour is unchanged.
+const normalizeCache = new Map();
+const canonicalCache = new Map();
+function memoised(cache, str, compute) {
+  if (typeof str !== 'string') return compute(str);
+  let hit = cache.get(str);
+  if (hit === undefined) {
+    if (cache.size >= 32768) cache.clear();
+    hit = compute(str);
+    cache.set(str, hit);
+  }
+  return hit;
+}
+export function normalize(str) { return memoised(normalizeCache, str, normalizeUncached); }
+function normalizeUncached(str) {
   if (!str) return '';
   // v139 folds: NFKC + Latin accent fold, Arabic-Indic and Persian
   // digits to ASCII, Persian yeh/kaf to Arabic — any typing variant
@@ -245,11 +261,19 @@ const foldEnglishPlural = (w) => {
   }
   return w;
 };
-export function canonical(str) {
+export function canonical(str) { return memoised(canonicalCache, str, canonicalUncached); }
+function canonicalUncached(str) {
   // Leading English article is not part of the answer identity
   // (Beatles == The Beatles), mirroring Arabic ال stripping.
-  let words = foldSpokenCodeNames(
-    stripGenericPrefix(normalize(str).split(' ').filter(Boolean)));
+  return canonicalFromWords(normalize(str).split(' ').filter(Boolean));
+}
+// words are already normalize()d tokens (bank-load n-grams): canonicalise
+// them without re-running normalize() on the joined n-gram, which was the
+// bank-load CPU hot spot. Per-word normalize() is memoised and preserves
+// the second-pass folding canonical(join(words)) used to do.
+function canonicalFromWords(inputWords) {
+  const renormalised = inputWords.map((w) => normalize(w)).join(' ').split(' ').filter(Boolean);
+  let words = foldSpokenCodeNames(stripGenericPrefix(renormalised));
   if (words.length > 1 && ROMAN_TRAILING[words[words.length - 1]]) {
     words = [...words.slice(0, -1),
       ROMAN_TRAILING[words[words.length - 1]]];
@@ -609,7 +633,7 @@ function canonicalNgramSet(haystack, maxWords = 10) {
   const maxN = Math.min(Math.max(1, Math.min(10, maxWords)), words.length);
   for (let n = 1; n <= maxN; n++) {
     for (let i = 0; i + n <= words.length; i++) {
-      set.add(canonical(words.slice(i, i + n).join(' ')));
+      set.add(canonicalFromWords(words.slice(i, i + n)));
     }
   }
   return set;
@@ -623,6 +647,12 @@ export function canonicalLeaks(haystack, needle) {
   return canonicalNgramSet(haystack, needleWords + 2).has(target);
 }
 export function answerLeakCount(title, items) {
+  const counts = answerLeakCounts(title, items);
+  return counts.title + counts.fact;
+}
+// Split title/fact counts so callers can keep their title_leak vs
+// fact_leak reasons without per-term canonicalLeaks() recomputes.
+export function answerLeakCounts(title, items) {
   // One n-gram set per haystack (title + each fact), tested
   // against every term: the per-term recompute was ~10^6
   // canonical() calls for one max-size question per bank load.
@@ -636,17 +666,18 @@ export function answerLeakCount(title, items) {
     const target = canonical(term);
     return Boolean(target && target.length >= 3 && set.has(target));
   };
-  let leaks = 0;
+  let titleLeaks = 0;
+  let factLeaks = 0;
   (items || []).forEach((it, i) => {
     for (const term of [it.name, ...(it.aliases || [])]) {
-      if (leaksIn(titleSet, term)) leaks += 1;
+      if (leaksIn(titleSet, term)) titleLeaks += 1;
     }
     if (factSets[i]) (items || []).forEach((other, j) => {
       if (j === i) return;
       for (const term of [other.name, ...(other.aliases || [])]) {
-        if (leaksIn(factSets[i], term)) leaks += 1;
+        if (leaksIn(factSets[i], term)) factLeaks += 1;
       }
     });
   });
-  return leaks;
+  return { title: titleLeaks, fact: factLeaks };
 }
