@@ -26,7 +26,9 @@
     if (num === 1) return arForms[0];
     if (num === 2) return arForms[1];
     if (!Number.isInteger(num)) return `${shown} ${arForms[3]}`;
-    if (num >= 3 && num <= 10) return `${shown} ${arForms[2]}`;
+    const r = num % 100;
+    if (num === 0 || (r >= 3 && r <= 10)) return `${shown} ${arForms[2]}`;
+    if (r === 2 && num === 2) return `${shown} ${arForms[1]}`;
     return `${shown} ${arForms[3]}`;
   }
   const pointsPhrase = (n) => countPhrase(n,
@@ -135,7 +137,7 @@
   };
   // مشرف/دعم reserved alongside المشرف/الدعم (bare forms were claimable).
   // 'ayad' deliberately NOT reserved: owner left it available.
-  const RESERVED_NAMES = new Set(['admin','administrator','sullam','ayadiino','ayadino','support','moderator','mod','owner','system','official','guest','player','staff','mushref','da3m','ادمن','مشرف','المشرف','دعم','الدعم','سلم','ضيف','لاعب','المدير']);
+  const RESERVED_NAMES = new Set(['admin','administrator','sullam','ayadiino','ayadino','support','moderator','mod','owner','system','official','guest','player','staff','mushref','da3m','ادمن','مشرف','المشرف','دعم','الدعم','سلم','ضيف','لاعب','المدير','مدير','ادارة','رسمي','موثق','helpdesk','verified']);
   // v139: reserved as a SUBSTRING too (xadminx, sullamking) for words long
   // enough not to false-positive ('mod' stays exact-only: modern/mohammed).
   // ضيف stays exact-only even though it is short: مضيف (host) is a normal
@@ -239,7 +241,7 @@
       return false;
     };
     for (const norm of readings) {
-      const rawSegments = norm.replace(/[^a-z0-9\u0621-\u064A\u066E-\u06D3\u06D5\u06FA-\u06FC\u06FF]+/g, ' ')
+      const rawSegments = norm.replace(/[^a-z0-9\u0621-\u063A\u0641-\u064A\u066E-\u066F\u0671-\u06D3\u06D5\u06FA-\u06FC\u06FF]+/g, ' ')
         .split(' ').filter(Boolean);
       if (!rawSegments.length) continue;
       // Pass A: collapse 3+ runs only, so legit doubles stay intact.
@@ -1087,6 +1089,9 @@
     if (code.includes('user-not-found')) return L('الإيميل أو كلمة المرور غير صحيحة', 'Email or password is incorrect');
     if (code === 'rate_limited') return L('محاولات هواية بسرعة — انتظر دقيقة وحاول مرة ثانية', 'Too many attempts too quickly — wait a minute and try again');
     if (code === 'verifier_unavailable' || code === 'verifier_timeout' || code === 'verifier_network') return L('خدمة حجز الاسم غير متاحة هسه — حاول بعد شوية', 'The username service is unavailable right now — try again shortly');
+    if (code === 'username_limit') return L('وصلت حد الأسماء المحجوزة لحسابك — حرّر اسماً قديماً أولاً', 'You have reached the reserved-name limit for your account — release an old name first');
+    if (code === 'username_claim_busy') return L('حجز الاسم مشغول هسه — انتظر شوية وحاول مرة ثانية', 'Username reservation is busy right now — wait a moment and try again');
+    if (code === 'username_reserved') return L('هذا الاسم محجوز أو غير مقبول — اختر اسم ثاني', 'That username is reserved or not allowed — pick another one');
     if (code === 'username_variant_unverifiable') return L('تعذر التأكد من توفر الاسم — حاول مرة ثانية', 'Could not verify the username is available — try again');
     if (code === 'account_changed') return L('تغيّر الحساب أثناء العملية — حاول مرة ثانية', 'The account changed during the operation — try again');
     if (code.includes('too-many-requests')) return 'محاولات كثيرة — انتظر دقائق وحاول مجدداً';
@@ -1138,7 +1143,7 @@
   // a script other than Latin/Arabic rejects the name ('').
   // \u06D5 (ە, Kurdish) sits between the ranges below and must be
   // listed explicitly or Kurdish names are rejected outright.
-  const NAME_KEY_CHARSET = /^[a-z0-9\u0621-\u064A\u066E-\u06D3\u06D5\u06FA-\u06FC\u06FF]+$/;
+  const NAME_KEY_CHARSET = /^[a-z0-9\u0621-\u063A\u0641-\u064A\u066E-\u066F\u0671-\u06D3\u06D5\u06FA-\u06FC\u06FF]+$/;
   function usernameKey(name) {
     let out = String(name || '').normalize('NFKC').normalize('NFD')
       .replace(/[\u0300-\u036F\u0640\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
@@ -1162,7 +1167,7 @@
     for (const ch of out) {
       if (/\p{L}/u.test(ch) && !NAME_KEY_CHARSET.test(ch)) return '';
     }
-    return out.replace(/[^a-z0-9\u0621-\u064A\u066E-\u06D3\u06D5\u06FA-\u06FC\u06FF]/g, '');
+    return out.replace(/[^a-z0-9\u0621-\u063A\u0641-\u064A\u066E-\u066F\u0671-\u06D3\u06D5\u06FA-\u06FC\u06FF]/g, '');
   }
   const leetDecode = (k) => k.replace(/0/g,'o').replace(/[1!|]/g,'i').replace(/3/g,'e').replace(/4/g,'a').replace(/5/g,'s').replace(/7/g,'t').replace(/8/g,'b');
   // Reserved even with leet substitutions and/or trailing digits:
@@ -1752,7 +1757,9 @@
     if (authBusy) { toast(L('جاري تسجيل الدخول… انتظر لحظة', 'Signing in… wait a moment')); return; }
     if (!authKnown) { toast(L('جاري تجهيز تسجيل الدخول… حاول بعد ثواني', 'Preparing sign-in… try again in a few seconds')); return; }
     if (auth.currentUser) { toast(L('أنت مسجل دخول أصلاً', 'You are already signed in')); return; }
-    const name = cleanName((($('guest-name') || {}).value || ''), 18);
+    // No silent truncation: validate the full typed name so >18
+    // chars rejects instead of claiming a different username.
+    const name = cleanName((($('guest-name') || {}).value || ''), 40);
     const key = usernameKey(name);
     const invalid = validateUsername(name);
     if (invalid) {
@@ -1921,7 +1928,7 @@
     if (regUser.emailVerified) {
       toast(regViaSignIn
         ? L('سجلنا دخولك وإيميلك مؤكد — تقدر تلعب تحدي اليوم', 'Signed in and your email is verified — you can play the Daily Challenge')
-        : L('انشئ حسابك وإيميلك مؤكد — تقدر تلعب تحدي اليوم', 'Account created and your email is verified — you can play the Daily Challenge'));
+        : L('تم إنشاء حسابك وإيميلك مؤكد — تقدر تلعب تحدي اليوم', 'Account created and your email is verified — you can play the Daily Challenge'));
     } else {
       // Claim the verify cooldown before sending (v157), same key
       // the profile resend uses: registering in two tabs, or
@@ -1931,14 +1938,14 @@
       if (!mailClaim) {
         toast(regViaSignIn
           ? L('سجلنا دخولك وانرسل رابط التأكيد لإيميلك قبل شوية — أكد إيميلك حتى تلعب تحدي اليوم، وشيّك السبام إذا ما وصلك', 'Signed in — a verification link was sent to your email recently. Verify your email to play the Daily Challenge, and check spam if it has not arrived')
-          : L('انشئ حسابك وانرسل رابط التأكيد لإيميلك قبل شوية — أكد إيميلك حتى تلعب تحدي اليوم، وشيّك السبام إذا ما وصلك', 'Account created — a verification link was sent to your email recently. Verify your email to play the Daily Challenge, and check spam if it has not arrived'));
+          : L('تم إنشاء حسابك وانرسل رابط التأكيد لإيميلك قبل شوية — أكد إيميلك حتى تلعب تحدي اليوم، وشيّك السبام إذا ما وصلك', 'Account created — a verification link was sent to your email recently. Verify your email to play the Daily Challenge, and check spam if it has not arrived'));
       } else {
         try {
           applyAuthLanguage();
           await withTimeout(regUser.sendEmailVerification(authActionSettings()), 10000, 'verification email');
           toast(regViaSignIn
             ? L('سجلنا دخولك وانرسل رابط التأكيد لإيميلك — أكد إيميلك حتى تلعب تحدي اليوم، وشيّك السبام إذا ما وصلك', 'Signed in and a verification link was sent to your email — verify your email to play the Daily Challenge, and check spam if it has not arrived')
-            : L('انشئ حسابك وانرسل رابط التأكيد لإيميلك — أكد إيميلك من الرسالة اللي وصلتك حتى تلعب تحدي اليوم، وشيّك السبام إذا ما وصلك', 'Account created and a verification link was sent to your email — verify your email to play the Daily Challenge, and check spam if it has not arrived'));
+            : L('تم إنشاء حسابك وانرسل رابط التأكيد لإيميلك — أكد إيميلك من الرسالة اللي وصلتك حتى تلعب تحدي اليوم، وشيّك السبام إذا ما وصلك', 'Account created and a verification link was sent to your email — verify your email to play the Daily Challenge, and check spam if it has not arrived'));
         } catch (e) {
           // Definitive non-send releases the claim so the profile
           // resend is not blocked for a mail that never left;
@@ -1946,7 +1953,7 @@
           if (isDefinitiveMailNonSend(e)) clearMailCooldown(cooldownKey, mailClaim);
           toast(regViaSignIn
             ? L('سجلنا دخولك — أكد إيميلك حتى تلعب تحدي اليوم، ورابط التأكيد تكدر تعيد إرساله من بروفايلك', 'Signed in — verify your email to play the Daily Challenge; you can resend the verification link from your profile')
-            : L('انشئ حسابك — أكد إيميلك حتى تلعب تحدي اليوم، ورابط التأكيد تكدر تعيد إرساله من بروفايلك', 'Account created — verify your email to play the Daily Challenge; you can resend the verification link from your profile'));
+            : L('تم إنشاء حسابك — أكد إيميلك حتى تلعب تحدي اليوم، ورابط التأكيد تكدر تعيد إرساله من بروفايلك', 'Account created — verify your email to play the Daily Challenge; you can resend the verification link from your profile'));
         }
       }
     }
@@ -2274,7 +2281,9 @@
       const doomedSession = [];
       for (let i = 0; i < sessionStorage.length; i++) {
         const k = sessionStorage.key(i);
-        if (k && k.startsWith(`sullam_hint_${uid0}_`)) doomedSession.push(k);
+        if (k && (k.startsWith(`sullam_hint_${uid0}_`)
+            || k === `sullam_hint_pending_${uid0}`
+            || k === 'sullam_sugg_pending')) doomedSession.push(k);
       }
       doomedSession.forEach((k) => sessionStorage.removeItem(k));
     } catch (e) {}
@@ -2728,6 +2737,16 @@
     currentAvatar = ''; window.__sullamAvatar = '';
     const pd = $('profile-drawer'); if (pd) pd.classList.add('hidden');
     const unlock = $('modal-avatar-unlock'); if (unlock) unlock.classList.add('hidden');
+    // Every overlay must close before the login gate opens: a modal
+    // left visible under/above the gate is inert and keyboard-dead
+    // (Tab trap targets it, focus cannot land).
+    ['modal-rules', 'modal-leaderboard', 'modal-end', 'modal-suggest'
+     ].forEach((id) => {
+      const el = $(id); if (el) el.classList.add('hidden');
+    });
+    if (window.SullamDialog && window.SullamDialog.closeAll) {
+      try { window.SullamDialog.closeAll(); } catch (e) {}
+    }
     const pb = $('profile-body'); if (pb) pb.innerHTML = ''; // no previous account data for next user
     document.body.classList.remove('overlay-open');
     try {
@@ -3977,11 +3996,23 @@
         await settleAvatarWriter(undefined);
       }
     }
-    $('btn-profile-logout').addEventListener('click', async () => {
-      // Round11: drawer stays open until sign-out actually happens;
-      // cancelling the confirm keeps the profile exactly as it was.
-      const ok = await signOutClean();
-      if (ok || !user) closeProfile();
+    $('btn-profile-logout').addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      const label = btn.textContent;
+      btn.textContent = L('جارٍ تسجيل الخروج…', 'Signing out…');
+      try {
+        const ok = await Promise.race([
+          signOutClean(),
+          new Promise((r) => setTimeout(() => r('timeout'), 20000)),
+        ]);
+        if (ok === 'timeout') toast(L('تسجيل الخروج طول أكثر من اللازم — شيّك النت وحاول مرة ثانية', 'Sign-out is taking too long — check your connection and try again'));
+        else if (ok || !user) closeProfile();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = label;
+      }
     });
     $('btn-share-game').addEventListener('click', () => shareGame());
     { const ib = $('btn-install-app');
@@ -3991,10 +4022,10 @@
     $('btn-install-app').addEventListener('click', () => runInstallPrompt());
     const profileUid = user.uid;
     try {
-      const [snap, avSnap] = await withRetry(() => Promise.all([
+      const [snap, avSnap] = await withTimeout(Promise.all([
         db.ref(`players/${profileUid}/stats`).once('value'),
         db.ref(`players/${profileUid}/avatar`).once('value'),
-      ]), 10000, 'profile load');
+      ]), 7000, 'profile load');
       if (!user || user.uid !== profileUid || renderGen !== profileLoadGen) return; // switched/re-rendered mid-load
       const st = snap.val() || {};
       syncStatsToClient(profileUid, st); // round11 streak/Golden hydrate on profile too
@@ -4180,6 +4211,12 @@
      warning instead of breaking Daily. Only a definitive already-claimed
      result (the node exists) blocks play. */
   async function claimDailyAttempt(info) {
+    // Verifier mode: the Durable Object claim is authoritative;
+    // never pay a doomed direct dailyClaims transaction (Phase B
+    // rules deny client creates).
+    if (window.SullamVerifier && window.SullamVerifier.enabled()) {
+      return { ok: true, claimId: '', enforced: true };
+    }
     if (!(await refreshRegistered())) return { ok: false, reason: 'guest' };
     const wid = String((info && info.windowId) || '');
     if (!/^\d{4}-\d{2}-\d{2}-[0-2]$/.test(wid)) return { ok: false, reason: 'window' };
@@ -4467,7 +4504,7 @@
       : lbTab === 'weekly'
         ? L('أعلى 10 — مجموع نقاط كل الأنماط هالأسبوع بتوقيت بغداد، الأسبوع يبدي الاثنين (أول 200 لعبة تنحسب)', 'Top 10 — cumulative points from all modes this week, Baghdad time, week starts Monday (first 200 games count)')
         : lbTab === 'challenge'
-          ? L('أعلى 10 — نتيجة تحدي اليوم بتوقيت بغداد', 'Top 10 — today’s Daily Challenge result, Baghdad time')
+          ? L('أعلى 20 — نتيجة تحدي اليوم بتوقيت بغداد', 'Top 20 — today’s Daily Challenge result, Baghdad time')
           : L('أعلى 10 — أفضل نتيجة دقيقة ذهبية على الإطلاق', 'Top 10 — all-time best Golden Minute score'))
       + L(' · التعادل للأسبق', ' · ties go to the earlier result');
     list.innerHTML = isEn() ? '<p class="text-xs text-[var(--ink-muted)]">Loading leaderboard…</p>' : '<p class="text-xs text-[var(--ink-muted)]">جارٍ تحميل الترتيب...</p>';
@@ -4500,7 +4537,7 @@
         const myUid = user ? user.uid : '';
         const myIdx = myUid ? rows.findIndex((r) => r._key === myUid) : -1;
         const myRow = myIdx >= 0 ? rows[myIdx] : null;
-        const top = rows.slice(0, 10);
+        const top = rows.slice(0, tabAtStart === 'challenge' ? 20 : 10);
         const countedCap = tabAtStart === 'daily' ? 40 : tabAtStart === 'weekly' ? 200 : 0;
         const myLine = myRow
           ? `<p class="text-xs font-bold py-1">${L('ترتيبك', 'Your rank')}: #${myIdx + 1} — <strong>${pointsPhrase(myRow.score)}</strong>${countedCap ? ` · ${L(`انحسبت ${Math.min(myRow.games, countedCap)}/${countedCap} لعبة`, `${Math.min(myRow.games, countedCap)}/${countedCap} games counted`)}` : ''}</p>`
@@ -4703,11 +4740,20 @@
     if (gate && gate.classList.contains('hidden')) return;
     if (user) { renderAuthBar(); return; }
     const email = ($('auth-email') || {}).value || '';
+    const password = ($('auth-password') || {}).value || '';
+    const authError = $('auth-error');
+    const authErrorText = authError && !authError.classList.contains('hidden')
+      ? authError.textContent : '';
     const guestName = ($('guest-name') || {}).value || '';
     const guestStepOpen = $('guest-name-step')
       && !$('guest-name-step').classList.contains('hidden');
     renderAuthBar();
     if ($('auth-email') && email) $('auth-email').value = email;
+    if ($('auth-password') && password) $('auth-password').value = password;
+    if (authErrorText && $('auth-error')) {
+      $('auth-error').textContent = authErrorText;
+      $('auth-error').classList.remove('hidden');
+    }
     if (guestStepOpen) showGuestStep(guestName);
     setAuthBusyUI(authBusy); // recreated controls keep busy state
   }
