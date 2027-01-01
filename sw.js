@@ -1,11 +1,11 @@
-/* Sullam service worker v176: precache core shell; versioned css/js
+/* Sullam service worker v177: precache core shell; versioned css/js
    cache-first (immutable ?v= URLs), shells/unversioned assets
    network-first w/ timeout. CACHE and asset ?v= must match
    index/admin asset versions (v175).
    Publish gate: node scripts/check-publish.mjs (version consistency +
    js/css changed without a bump + ignore-denylist fixtures). */
-const CACHE = 'sullam-v176';
-const V = '?v=176';
+const CACHE = 'sullam-v177';
+const V = '?v=177';
 // v147: CORE_SHELL (the canonical './' + './privacy' shells, every
 // css/js they need, plus manifest) must ALL be cached before this
 // worker may take over — a shell missing e.g. app.js must never
@@ -437,7 +437,8 @@ self.addEventListener('fetch', (event) => {
   //   bypassed any future legit path containing "admin").
   if (/\/auth-action(\.html)?\/?$/.test(path)
       || path.endsWith('/js/admin.js')
-      || /\/admin(\.html)?\/?$/.test(path)) return;
+      || /\/admin(\.html)?\/?$/.test(path)
+      || path.startsWith('/api/')) return;
   const isNav = event.request.mode === 'navigate';
   const isShellNav = isNav && SHELL_NAV.test(path);
   // Cache fallback, page-aware for navigations: /privacy (either
