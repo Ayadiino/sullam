@@ -18,7 +18,6 @@ FIREBASE_DB_URL = "https://sullam-c9522-default-rtdb.europe-west1.firebasedataba
 # Public Firebase web API key (same value shipped in js/config.js;
 # not a secret): needed for verifier-user Identity Toolkit sign-in.
 # In [vars] so `wrangler deploy` cannot wipe it from the dashboard.
-FIREBASE_API_KEY = "AIzaSyAprcqLQpahc3uVYHqfyTNnp3gJmiDKyXs"
 
 # Secrets (wrangler secret put <NAME>), never commit values:
 #   RESULT_SIGNING_SECRET  - long random string (>=32 chars), signs result tokens
