@@ -172,6 +172,15 @@ async function loadBankOnce(env, now) {
       }
     }
   }
+  // Diagnostic: statuses only, never tokens or URLs.
+  if (!qRes.ok || !dRes.ok || !cRes.ok) {
+    console.warn('bank_read_failed', JSON.stringify({
+      signedIn: Boolean(secret),
+      questions: [qRes.status, Boolean(qRes.permissionDenied)],
+      daily: [dRes.status, Boolean(dRes.permissionDenied)],
+      categories: [cRes.status, Boolean(cRes.permissionDenied)],
+    }));
+  }
   // Static fallback removed at answer-lock cutover: redacted data/*.json
   // must never resurrect deleted/stale questions. RTDB is the only bank.
   const categories = normalizeCategories(cRes.value);
@@ -353,8 +362,12 @@ export async function getDbAuthToken(env, now = Date.now()) {
             health = { ...health, verifierAuth: true };
             return data.idToken;
           }
+        } else {
+          // Diagnostic: Firebase's error string only, never credentials.
+          const err = await res.json().catch(() => null);
+          console.warn('verifier_signin_failed', res.status, String(err?.error?.message || ''));
         }
-      } catch { /* fall through to secret */ }
+      } catch (e) { console.warn('verifier_signin_error', String(e?.name || '')); }
       tokenFailAt = now + (Date.now() - realStart);
       health = { ...health, verifierAuth: false };
       return ''; // fail closed

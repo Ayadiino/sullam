@@ -37,3 +37,7 @@ class_name = "RoundDO"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["RoundDO"]
+
+# Keep Workers Logs on across deploys.
+[observability]
+enabled = true
