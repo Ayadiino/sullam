@@ -1,11 +1,11 @@
-/* Sullam service worker v171: precache core shell; versioned css/js
+/* Sullam service worker v175: precache core shell; versioned css/js
    cache-first (immutable ?v= URLs), shells/unversioned assets
    network-first w/ timeout. CACHE and asset ?v= must match
-   index/admin asset versions (v171).
+   index/admin asset versions (v175).
    Publish gate: node scripts/check-publish.mjs (version consistency +
    js/css changed without a bump + ignore-denylist fixtures). */
-const CACHE = 'sullam-v171';
-const V = '?v=171';
+const CACHE = 'sullam-v175';
+const V = '?v=175';
 // v147: CORE_SHELL (the canonical './' + './privacy' shells, every
 // css/js they need, plus manifest) must ALL be cached before this
 // worker may take over — a shell missing e.g. app.js must never
@@ -13,7 +13,7 @@ const V = '?v=171';
 // optional: a missing icon or hero must not block an otherwise
 // complete shell.
 // Round10: canonical URLs only, never the .html forms. Cloudflare
-// auto-trailing-slash (no html_handling in wrangler.jsonc)
+// auto-trailing-slash (html_handling in wrangler.jsonc)
 // 307-redirects /index.html -> / and /privacy.html -> /privacy, and
 // cache.add() stores that redirected response under the .html key;
 // WebKit refuses a redirected response for a navigation, so the
@@ -400,7 +400,7 @@ self.addEventListener('activate', (event) => {
       const missingOptional = await copyOptionalFromPrevious(cache)
         .catch(() => [...OPTIONAL_SHELL]);
       const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+      await Promise.all(keys.filter((k) => k !== CACHE && k.startsWith('sullam-')).map((k) => caches.delete(k)));
       await self.clients.claim();
       startOptional(async () => {
         await fetchOptional(cache, missingOptional);
