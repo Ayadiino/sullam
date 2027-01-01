@@ -668,6 +668,7 @@ export function answerLeakCounts(title, items) {
   };
   let titleLeaks = 0;
   let factLeaks = 0;
+  const factFlags = items.map(() => false);
   (items || []).forEach((it, i) => {
     for (const term of [it.name, ...(it.aliases || [])]) {
       if (leaksIn(titleSet, term)) titleLeaks += 1;
@@ -675,9 +676,9 @@ export function answerLeakCounts(title, items) {
     if (factSets[i]) (items || []).forEach((other, j) => {
       if (j === i) return;
       for (const term of [other.name, ...(other.aliases || [])]) {
-        if (leaksIn(factSets[i], term)) factLeaks += 1;
+        if (leaksIn(factSets[i], term)) { factLeaks += 1; factFlags[i] = true; }
       }
     });
   });
-  return { title: titleLeaks, fact: factLeaks };
+  return { title: titleLeaks, fact: factLeaks, factFlags };
 }
