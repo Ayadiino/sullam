@@ -15,9 +15,11 @@ preview_urls = false
 [vars]
 # Public values only.
 FIREBASE_DB_URL = "https://sullam-c9522-default-rtdb.europe-west1.firebasedatabase.app"
-# Public Firebase web API key (same value shipped in js/config.js;
-# not a secret): needed for verifier-user Identity Toolkit sign-in.
-# In [vars] so `wrangler deploy` cannot wipe it from the dashboard.
+# v179: FIREBASE_API_KEY must NOT be a [vars] entry. The live value
+# is a dashboard Secret (server key, Identity Toolkit only); a [vars]
+# entry here overwrites that Secret with the restricted web key on
+# deploy, verifier sign-in then 403s and every round start fails
+# bank_unavailable. Set it only via dashboard/wrangler secret.
 
 # Secrets (wrangler secret put <NAME>), never commit values:
 #   RESULT_SIGNING_SECRET  - long random string (>=32 chars), signs result tokens
