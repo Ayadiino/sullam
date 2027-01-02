@@ -181,6 +181,14 @@ function rateLimited(key, limit, windowMs, now) {
   }
   return limited;
 }
+// v182 visit-source counter: ?src=<tag> on shared links (e.g.
+// Facebook groups) so Ayad can see how many entered from each.
+// Tag only — no IP, uid, or any PII is stored with the count.
+export function validateVisitSrc(raw) {
+  const src = String(raw || '').trim().toLowerCase();
+  return /^[a-z0-9][a-z0-9_-]{0,31}$/.test(src) ? src : '';
+}
+
 export { rateLimited };
 export const _rateBucketsForTests = buckets;
 export const _idRateBucketsForTests = idBuckets;
@@ -808,6 +816,8 @@ export class RoundDO {
       if (url.pathname === '/record-step') return this.recordStep(body, now);
       if (url.pathname === '/record-heartbeat') return this.recordHeartbeat(body, now);
       if (url.pathname === '/record-end') return this.recordEnd(body, now);
+      if (url.pathname === '/visit-hit') return this.visitHit(body, now);
+      if (url.pathname === '/visit-counts') return this.visitCounts();
       if (url.pathname === '/rate-admit') return this.rateAdmit(body, now);
       if (url.pathname === '/rate-refund') return this.rateRefund(body, now);
       if (url.pathname === '/lease-acquire') return this.leaseAcquire(body, now);
@@ -825,6 +835,38 @@ export class RoundDO {
     } catch (e) {
       return Response.json({ error: 'internal' }, { status: 500 });
     }
+  }
+
+  // v182 visit-source counts, on the reserved instance
+  // 'visit-counts:v1' of this same class/binding (no new DO
+  // class or migration). NEVER set an alarm here: alarm()
+  // deleteAll()s the instance, and these counts must persist.
+  // Shape: { total: {src: n}, days: {'YYYY-MM-DD': {src: n}} }
+  // (Baghdad day, last 90 days kept). Distinct tags capped so a
+  // flood of invented tags cannot grow storage unboundedly.
+  async visitHit(body, now) {
+    const src = validateVisitSrc(body.src);
+    if (!src) return Response.json({ ok: false, error: 'bad_src' }, { status: 400 });
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(String(body.day || ''))
+      ? String(body.day) : baghdadDateKey(now);
+    const counts = (await this.state.storage.get('visitCounts'))
+      || { total: {}, days: {} };
+    if (!(src in counts.total) && Object.keys(counts.total).length >= 200) {
+      return Response.json({ ok: false, error: 'too_many_sources' }, { status: 429 });
+    }
+    counts.total[src] = (Number(counts.total[src]) || 0) + 1;
+    if (!counts.days[day]) counts.days[day] = {};
+    counts.days[day][src] = (Number(counts.days[day][src]) || 0) + 1;
+    const dayKeys = Object.keys(counts.days).sort();
+    while (dayKeys.length > 90) delete counts.days[dayKeys.shift()];
+    await this.state.storage.put('visitCounts', counts);
+    return Response.json({ ok: true });
+  }
+
+  async visitCounts() {
+    const counts = (await this.state.storage.get('visitCounts'))
+      || { total: {}, days: {} };
+    return Response.json({ ok: true, total: counts.total, days: counts.days });
   }
 
   // Authoritative rate limiting for /api/suggest + /api/username/claim.
@@ -2737,6 +2779,58 @@ async function handleRecord(request, env, now) {
   });
 }
 
+// POST /api/visit {src} — anonymous, once per browser session
+// (client-side), counts an entry from a tagged shared link.
+// No auth, no PII stored; per-IP shield + tag allowlist only.
+async function handleVisit(request, env, now) {
+  const ip = clientIpKey(request);
+  if (rateLimited(`visit:${ip}`, 30, 60_000, now)) {
+    return json(request, { error: 'rate_limited' }, 429);
+  }
+  const body = await readBody(request).catch(() => ({}));
+  const src = validateVisitSrc(body && body.src);
+  if (!src) return json(request, { error: 'bad_src' }, 400);
+  const out = await doCall(env, 'visit-counts:v1', '/visit-hit',
+    { src, day: baghdadDateKey(now) });
+  if (out.status !== 200) {
+    return json(request, { error: (out.body && out.body.error) || 'visit_unavailable' },
+      out.status === 429 ? 429 : 503);
+  }
+  return json(request, { ok: true });
+}
+
+// POST /api/visit/counts — admin-only read of the counters.
+// Admin proof mirrors js/admin.js probeIsAdmin: the caller's own
+// Firebase token can shallow-read the admin-only 'suggestions'
+// node in RTDB rules. No admin UID is hard-coded here.
+async function handleVisitCounts(request, env, now) {
+  const ip = clientIpKey(request);
+  if (rateLimited(`visit-counts:${ip}`, 30, 60_000, now)) {
+    return json(request, { error: 'rate_limited' }, 429);
+  }
+  const auth = await authenticate(request, env, { requireBanCheck: true });
+  if (!auth) return json(request, { error: 'auth_required' }, 401);
+  const bearer = /^Bearer[ ]+(\S+)$/i.exec(
+    (request.headers.get('Authorization') || '').trim());
+  const dbUrl = validDbUrl(env);
+  if (!bearer || !dbUrl) return json(request, { error: 'counts_unavailable' }, 503);
+  let probe;
+  try {
+    probe = await fetch(
+      `${dbUrl}/suggestions.json?shallow=true&auth=${encodeURIComponent(bearer[1])}`,
+      { signal: AbortSignal.timeout(8000) });
+  } catch {
+    return json(request, { error: 'counts_unavailable' }, 503);
+  }
+  if (probe.status === 401 || probe.status === 403) {
+    return json(request, { error: 'not_admin' }, 403);
+  }
+  if (!probe.ok) return json(request, { error: 'counts_unavailable' }, 503);
+  const out = await doCall(env, 'visit-counts:v1', '/visit-counts', {});
+  if (out.status !== 200) return json(request, { error: 'counts_unavailable' }, 503);
+  return json(request, { ok: true, total: out.body.total || {}, days: out.body.days || {} });
+}
+
 export default {
   async fetch(request, env) {
     const now = Date.now();
@@ -2816,6 +2910,8 @@ export default {
       if (reqContentType !== 'application/json') {
         return json(request, { error: 'unsupported_media_type' }, 415);
       }
+      if (url.pathname === '/api/visit') return await handleVisit(request, env, now);
+      if (url.pathname === '/api/visit/counts') return await handleVisitCounts(request, env, now);
       if (url.pathname === '/api/bank/titles') {
         const tip = clientIpKey(request);
         if (rateLimited(`titles:${tip}`, 30, 60_000, now)) return json(request, { error: 'rate_limited' }, 429);
