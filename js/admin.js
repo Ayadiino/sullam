@@ -6,6 +6,25 @@
       const API_KEY = fb.apiKey || '';
       const DB_URL = String(fb.databaseURL || '').replace(/\/+$/, '');
       const SESSION_KEY = 'sullam_admin_session';
+      // SW update banner (theme-init.js) announces, then reloads
+      // after 2.5s — but if the page turns busy in that window the
+      // reload defers and the banner stayed forever claiming a
+      // reload. Drop a banner still present after 6s; theme-init
+      // recreates it on the next reload attempt.
+      try {
+        const watchUpdateBanner = () => {
+          const b = document.getElementById('sullam-update-banner');
+          if (b && !b.dataset.staleWatch) {
+            b.dataset.staleWatch = '1';
+            setTimeout(() => { try { b.remove(); } catch (e) {} }, 6000);
+          }
+        };
+        if (document.body) {
+          new MutationObserver(watchUpdateBanner)
+            .observe(document.body, { childList: true });
+          watchUpdateBanner();
+        }
+      } catch (e) {}
       // The config global is a local file, but a careless edit must
       // not silently send admin credentials/tokens to another host.
       const configOk = /^[A-Za-z0-9_-]{20,}$/.test(API_KEY)
@@ -52,6 +71,7 @@
           if (!live.has(uid)) playerSearchCache.delete(uid);
         }
       }
+      let playersLoadFailed = false;
       let playersSeq = 0; // loadPlayers vs refreshAll sequencing for playerEntries
       let suggestionsSeq = 0;
       const renderLimits = { questions: 100, daily: 100, suggestions: 100, players: 100, categories: 100 };
@@ -60,7 +80,7 @@
       let jsonImportSelectSeq = 0; // v146: only the latest file-select read may set pending
       // Own-property check: ids like 'toString' are legit records and
       // 'constructor' must not pass as existing via the prototype chain.
-      const hasOwn = (o, k) => o != null && Object.hasOwn(o, k);
+      const hasOwn = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
       // SW-update reload guard: theme-init checks this flag before
       // reloading the page for a new service worker, so an import /
       // seed / pending import file / unsaved paste is never lost to
@@ -924,6 +944,10 @@
         return { ...q, items, validPool: toStringArray(q.validPool) };
       }
 
+      // Non-object records dropped by normalizeMap (legacy/manual
+      // edits): counted per load so a backup can never claim
+      // "complete" while silently omitting them.
+      let corruptRecordsDropped = 0;
       function normalizeMap(raw, isQuestion) {
         // Null-prototype: a '__proto__' suggestion/question key must
         // be an own, visible, deletable property, not swallowed by
@@ -936,14 +960,14 @@
               const key = String(v.id || `item_${i + 1}`);
               const rec = isQuestion ? normalizeQuestionRecord(v) : v;
               out[key] = { ...rec, id: key };
-            }
+            } else if (v != null) corruptRecordsDropped += 1;
           });
         } else if (typeof raw === 'object') {
           Object.entries(raw).forEach(([k, v]) => {
             if (v && typeof v === 'object') {
               const rec = isQuestion ? normalizeQuestionRecord(v) : v;
               out[k] = { ...rec, id: k };
-            }
+            } else if (v != null) corruptRecordsDropped += 1;
           });
         }
         return out;
@@ -1100,6 +1124,10 @@
         if (!sess) return false;
         let at = NaN;
         try { at = Number(localStorage.getItem('sullam_admin_logout_at')); } catch (e) {}
+        if (Number.isFinite(at) && at > Date.now() + 60000) {
+          try { localStorage.removeItem('sullam_admin_logout_at'); } catch (e) {}
+          return false;
+        }
         return Number.isFinite(at) && at > 0
           && (!sess.loginAt || at >= Number(sess.loginAt));
       }
@@ -1112,6 +1140,7 @@
       }
       function onRemoteAdminLogout(at) {
         if (!state.session) return;
+        if (Number.isFinite(at) && at > Date.now() + 60000) return;
         if (Number.isFinite(at) && state.session.loginAt && at < state.session.loginAt) return;
         sessionGen += 1;
         verifiedAdmin = false; unverifiedSince = 0;
@@ -1697,6 +1726,7 @@
           bankEverLoaded = true;
           coreBankStale = false;
           lastBankLoadedAt = Date.now();
+          corruptRecordsDropped = 0; // recount from this load
           state.categories = normalizeMap(cats);
           state.questions = normalizeMap(qs, true);
           state.daily = normalizeMap(daily, true);
@@ -1707,7 +1737,7 @@
           // visible/countable, not invisible. playersSeq guards
           // against a loadPlayers() that started after this refresh.
           const pSeq = ++playersSeq;
-          let playersLoadFailed = false;
+          playersLoadFailed = false;
           try {
             const [players, bannedRaw] = await Promise.all([
               // Bounded download (see PLAYERS_LOAD_CAP): newest-key
@@ -1730,6 +1760,7 @@
           } catch (e) {
             if (superseded() || gen !== sessionGen || !state.session) return false;
             if (pSeq === playersSeq) {
+              directPlayerEntry = null; directOrphanUid = null; playerUidLookupSeq += 1;
               playerEntries = [];
               playersCapped = false;
               bannedUidSet = null; // unknown: stale set would resurrect every banned uid as an orphan card
@@ -2050,7 +2081,7 @@
           b.setAttribute('aria-selected', selected ? 'true' : 'false');
           b.tabIndex = selected ? 0 : -1;
         });
-        ['questions', 'daily', 'categories', 'suggestions', 'players', 'tools'].forEach((t) => {
+        ['questions', 'daily', 'categories', 'suggestions', 'players', 'visits', 'tools'].forEach((t) => {
           $(`tab-${t}`).classList.toggle('hidden', t !== name);
         });
         // Lists render lazily for the visible tab only (refresh no
@@ -2060,7 +2091,8 @@
           else if (name === 'daily') renderDailyList();
           else if (name === 'categories') renderCategoriesList();
           else if (name === 'suggestions') renderSuggestionsList();
-          else if (name === 'players') renderPlayers();
+          else if (name === 'players') { renderPlayers(); if (!playerEntries.length && !playersLoadFailed) loadPlayers(); }
+          else if (name === 'visits') loadVisitCounts();
         }
       }
       document.querySelectorAll('[data-tab]').forEach((b) => {
@@ -2078,6 +2110,70 @@
           next.focus();
         });
       });
+
+      /* -------------------------------------------------------------------
+         VISIT SOURCES (v183): counts of ?src= tagged-link entries,
+         read from the verifier with the admin ID token. The worker
+         proves admin by shallow-reading an admin-only RTDB node with
+         this token; non-admin gets 403. Counts are browser sessions,
+         not unique people.
+         ------------------------------------------------------------------- */
+      let visitsSeq = 0;
+      async function loadVisitCounts() {
+        const status = $('visits-status');
+        const wrap = $('visits-table-wrap');
+        const tbody = $('visits-tbody');
+        const btn = $('btn-refresh-visits');
+        if (!status || !wrap || !tbody) return;
+        const seq = ++visitsSeq;
+        const gen = sessionGen;
+        const base = String(window.SULLAM_VERIFIER_URL || '').replace(/\/+$/, '');
+        wrap.classList.add('hidden');
+        if (!base) { status.textContent = 'رابط الخادم غير مضبوط، ما أگدر أقرأ الأعداد.'; return; }
+        status.textContent = 'جارٍ تحميل أعداد الزيارات...';
+        if (btn) btn.disabled = true;
+        try {
+          const token = await getValidToken();
+          const res = await fetch(`${base}/api/visit/counts`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const data = await res.json().catch(() => null);
+          if (seq !== visitsSeq || gen !== sessionGen || !state.session) return; // stale/logout
+          if (!res.ok || !data || data.ok !== true) {
+            status.textContent = res.status === 401 || res.status === 403
+              ? 'الخادم رفض القراءة: تأكد إنك مسجل بحساب الأدمن، وبعدين حدّث.'
+              : 'تعذر تحميل أعداد الزيارات من الخادم. جرّب التحديث بعد شوية.';
+            return;
+          }
+          const total = (data.total && typeof data.total === 'object') ? data.total : {};
+          const today = getBaghdadDate();
+          const todayCounts = (data.days && typeof data.days === 'object'
+            && data.days[today] && typeof data.days[today] === 'object') ? data.days[today] : {};
+          const rows = Object.keys(total)
+            .map((src) => ({ src, today: Number(todayCounts[src]) || 0, total: Number(total[src]) || 0 }))
+            .sort((a, b) => (b.total - a.total) || (b.today - a.today) || a.src.localeCompare(b.src));
+          if (!rows.length) {
+            status.textContent = 'بعد ماكو زيارات مسجلة من روابط موسومة. انشر رابط مثل sullam.xyz/?src=ipc وراح تظهر هنا.';
+            return;
+          }
+          tbody.innerHTML = rows.map((r) => `<tr class="border-b border-dashed border-[var(--border)]/30">
+              <td class="py-2 px-2 font-mono font-bold" dir="ltr">${escapeHtml(r.src)}</td>
+              <td class="py-2 px-2">${r.today}</td>
+              <td class="py-2 px-2 font-bold">${r.total}</td>
+            </tr>`).join('');
+          status.textContent = `اليوم (${today} بتوقيت بغداد) والمجموع الكلي، مرتبة من الأعلى.`;
+          wrap.classList.remove('hidden');
+        } catch (e) {
+          if (seq !== visitsSeq || gen !== sessionGen) return;
+          status.textContent = 'تعذر الاتصال بالخادم لقراءة أعداد الزيارات. تأكد من الإنترنت وجرّب التحديث.';
+        } finally {
+          if (btn && seq === visitsSeq) btn.disabled = false;
+        }
+      }
+      const visitsBtn = $('btn-refresh-visits');
+      if (visitsBtn) visitsBtn.addEventListener('click', loadVisitCounts);
+
       $('btn-refresh').addEventListener('click', () => { toast('جارٍ تحديث البيانات...'); refreshAll(); }); // refreshAll loads players too — no duplicate read
 
       /* -------------------------------------------------------------------
@@ -2469,7 +2565,7 @@
             hay: normalizeSearchText([
               String(s.title || '').slice(0, 500), String(s.author || '').slice(0, 200),
               s.authorUid, String(s.answers || '').slice(0, 1000),
-              String(s.note || '').slice(0, 1000), s.category,
+              String(s.note || '').slice(0, 1000), s.category, String(s.proposedCategory || s.newCategory || '').slice(0, 200),
               (state.categories[s.category] && state.categories[s.category].name) || '',
               getSuggStatus(s), ...toSuggestionItems(s),
             ].join(' ')),
@@ -2506,7 +2602,7 @@
           const statusLabel = { new: 'جديد', approved: 'معتمد ✓', rejected: 'مرفوض' }[st];
 
           const catName = s.category === 'new_cat'
-            ? 'قسم جديد مقترح'
+            ? `قسم جديد مقترح: ${String(s.proposedCategory || s.newCategory || '').trim().slice(0, 80) || 'بدون اسم'}`
             : ((state.categories[s.category] && state.categories[s.category].name) || s.category || 'عام');
 
           const modeLabel = s.mode === 'top10' ? 'قائمة 10' : 'إرسال سريع';
@@ -2630,6 +2726,12 @@
           .replace(/œ/g, 'oe').replace(/Œ/g, 'OE')
           .replace(/ø/g, 'o').replace(/Ø/g, 'O')
           .replace(/đ/g, 'd').replace(/Đ/g, 'D')
+          .replace(/ł/g, 'l').replace(/Ł/g, 'L')
+          .replace(/ð/g, 'd').replace(/Ð/g, 'D')
+          .replace(/þ/g, 'th').replace(/Þ/g, 'TH')
+          .replace(/ı/g, 'i').replace(/ŋ/g, 'n').replace(/Ŋ/g, 'N')
+          .replace(/ħ/g, 'h').replace(/Ħ/g, 'H')
+          .replace(/ŧ/g, 't').replace(/Ŧ/g, 'T')
           .replace(/&/g, ' and ')
           .replace(/[؟،؛]/g, ' ')
           // Arabic numeric punctuation folds to the Latin forms so
@@ -2696,6 +2798,7 @@
         'البرتا', 'الينوي', 'الياس', 'اليس', 'اليسا', 'الفريد', 'البرت',
         'الكسندر', 'الدو', 'الهام', 'الغاز', 'العاب', 'الوان', 'الحان',
         'القاب', 'الماس', 'الان', 'المنيوم', 'الومنيوم', 'الكترون',
+    'البوم', 'السنه', 'الحاد', 'الكين', 'الدهيد', 'الفيه', 'الما', 'الين', 'اليكس', 'التراس',
         'الكان', 'التزام', 'التهاب', 'التماس', 'التصاق', 'التحام']);
       const ANSWER_SYNONYMS = Object.assign(Object.create(null), {
         'برغر': 'برغر', 'بركر': 'برغر', 'برجر': 'برغر', 'همبرغر': 'برغر', 'همبركر': 'برغر', 'همبرجر': 'برغر',
@@ -4244,6 +4347,7 @@
           return null;
         }
         const missing = [];
+        if (corruptRecordsDropped > 0) missing.push('corrupt-records');
         if (suggestionsError) missing.push('suggestions');
         if (suggestionsCapped) missing.push('suggestions-capped');
         if (!refreshed || coreBankStale) missing.push('stale-core-bank');
@@ -4400,7 +4504,7 @@
           if (!/^[A-Za-z0-9_-]{1,40}$/.test(category) || category === 'new_cat') {
             problems.push(`${label} «${id}»: قسم غير صالح «${shortVal(category)}»`); return;
           }
-          if (!Object.hasOwn(state.categories, category)
+          if (!Object.prototype.hasOwnProperty.call(state.categories, category)
               && !(allowedCategoryIds && allowedCategoryIds.has(category))) {
             // Orphaned question (its category was deleted): skip
             // with a warning instead of making the whole backup
@@ -5649,7 +5753,13 @@
           }
         } catch (e) { enumFailed = true; }
         const suffix = enumFailed ? '-unenumerated' : '';
-        if (!keys.length) return 'none' + suffix;
+        if (!keys.length) {
+          try {
+            await dbRequest(`usernameOwner/${encodeURIComponent(uid)}`,
+              'DELETE', undefined, false, gen);
+          } catch (e) { return 'failed-owner-index' + suffix; }
+          return 'none' + suffix;
+        }
         let deletedAny = false; let sawOtherOwner = false;
         for (const key of keys) {
           try {
@@ -5671,6 +5781,12 @@
             return (e && e.writeOutcomeUnknown ? 'unknown' : 'failed') + suffix;
           }
         }
+        // Remove the reverse index node itself: leaving it keeps
+        // the name key tied to the deleted account forever.
+        try {
+          await dbRequest(`usernameOwner/${encodeURIComponent(uid)}`,
+            'DELETE', undefined, false, gen);
+        } catch (e) { return (deletedAny ? 'deleted' : 'failed') + '-owner-index' + suffix; }
         if (deletedAny) return 'deleted' + suffix;
         return (sawOtherOwner ? 'not-owner' : 'none') + suffix;
       }
@@ -5822,8 +5938,15 @@
       }
       // Mirror of multiplayer.js usernameKey() for mismatch flagging:
       // stored usernameKey must equal the canonical key of username.
+      // Charset is the RULES charset (database.rules.json usernameKey
+      // + worker USERNAME_KEY_RULES_RE), narrower than the client
+      // NAME_KEY_CHARSET: U+063B-U+063F (and U+0640/U+0670, stripped
+      // above) can never be stored, so a name carrying them has no
+      // valid key — deriving one here would flag a correct absence
+      // as a mismatch. multiplayer.js/worker canonicalNameKey still
+      // accept U+063B-U+063F and only fail at the rules write.
       function expectedUsernameKey(name) {
-        const CHARSET = /^[a-z0-9\u0621-\u064A\u066E-\u06D3\u06D5\u06FA-\u06FC\u06FF]+$/;
+        const CHARSET = /^[a-z0-9\u0621-\u063A\u0641-\u064A\u066E-\u066F\u0671-\u06D3\u06D5\u06FA-\u06FC\u06FF]+$/;
         let out = String(name || '').normalize('NFKC').normalize('NFD')
           .replace(/[\u0300-\u036F\u0640\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
           .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
@@ -5846,7 +5969,7 @@
         for (const ch of out) {
           if (/\p{L}/u.test(ch) && !CHARSET.test(ch)) return '';
         }
-        return out.replace(/[^a-z0-9\u0621-\u064A\u066E-\u06D3\u06D5\u06FA-\u06FC\u06FF]/g, '');
+        return out.replace(/[^a-z0-9\u0621-\u063A\u0641-\u064A\u066E-\u066F\u0671-\u06D3\u06D5\u06FA-\u06FC\u06FF]/g, '');
       }
       function playerSearchText(uid, pl) {
         return [pl.name, pl.username, pl.username ? '@' + pl.username : '', pl.usernameKey,
