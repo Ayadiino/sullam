@@ -15,7 +15,11 @@
       const user = window.firebase && firebase.auth && firebase.auth().currentUser;
       return user ? await user.getIdToken() : '';
     } catch (e) {
-      return '';
+      // A signed-in user whose token fetch fails must not silently
+      // become an anonymous/IP guest request (misleading errors).
+      const err = new Error('verifier_session');
+      err.code = 'verifier_session';
+      throw err;
     }
   }
 
@@ -57,6 +61,11 @@
         if ((controller && controller.signal.aborted) || (e && e.name === 'AbortError')) {
           const err = new Error('verifier_timeout');
           err.code = 'verifier_timeout';
+          throw err;
+        }
+        if (res.ok) {
+          const err = new Error('verifier_bad_response');
+          err.code = 'verifier_bad_response';
           throw err;
         }
         return {};
@@ -102,6 +111,20 @@
     // claimUsername(key) -> {ok, claimed, taken, key}. Rate limits
     // surface as err.code 'rate_limited' with err.data.retryAfterMs
     // (and err.data.daily for the suggestion day cap).
+    // v182 visit-source count: anonymous, fire-and-forget, no
+    // token attached. Failure is silent — counting must never
+    // affect gameplay.
+    visit: (src) => {
+      try {
+        if (!base()) return;
+        fetch(`${base()}/api/visit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ src: String(src || '') }),
+          keepalive: true,
+        }).catch(() => {});
+      } catch (e) { /* silent */ }
+    },
     suggest: (payload) => call('/api/suggest', payload || {}),
     claimUsername: (key) => call('/api/username/claim', { key: String(key || '') }),
   };

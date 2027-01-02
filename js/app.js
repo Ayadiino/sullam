@@ -1,6 +1,18 @@
 (function () {
   'use strict';
 
+  // v182: count entries from tagged shared links (?src=ipc)
+  // once per browser session. Tag only, no personal data.
+  try {
+    const srcTag = new URLSearchParams(window.location.search).get('src') || '';
+    if (/^[a-z0-9][a-z0-9_-]{0,31}$/i.test(srcTag)
+        && window.SullamVerifier && window.SullamVerifier.visit
+        && sessionStorage.getItem('sullam_src_counted') !== srcTag.toLowerCase()) {
+      sessionStorage.setItem('sullam_src_counted', srcTag.toLowerCase());
+      window.SullamVerifier.visit(srcTag.toLowerCase());
+    }
+  } catch (e) { /* counting must never break boot */ }
+
   const $ = (id) => document.getElementById(id);
   // Guarded so one missing element/script cannot halt all init.
   const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };

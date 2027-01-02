@@ -1,11 +1,11 @@
-/* Sullam service worker v181: precache core shell; versioned css/js
+/* Sullam service worker v182: precache core shell; versioned css/js
    cache-first (immutable ?v= URLs), shells/unversioned assets
    network-first w/ timeout. CACHE and asset ?v= must match
    index/admin asset versions (v175).
    Publish gate: node scripts/check-publish.mjs (version consistency +
    js/css changed without a bump + ignore-denylist fixtures). */
-const CACHE = 'sullam-v181';
-const V = '?v=181';
+const CACHE = 'sullam-v182';
+const V = '?v=182';
 // v147: CORE_SHELL (the canonical './' + './privacy' shells, every
 // css/js they need, plus manifest) must ALL be cached before this
 // worker may take over — a shell missing e.g. app.js must never
