@@ -474,8 +474,8 @@ test('v114 batch S source guards', async () => {
   // 44px tap targets: hint/reveal/header.
   assert.match(css, /#btn-hint, #btn-reveal, #btn-end-reveal,[\s\S]*?header button \{\n\s+min-width: 44px;\n\s+min-height: 44px;/);
   const sw = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /sullam-v182/);
-  assert.match(sw, /\?v=182/);
+  assert.match(sw, /sullam-v183/);
+  assert.match(sw, /\?v=183/);
 });
 
 test('v115 batch T source guards', async () => {
@@ -630,8 +630,8 @@ test('v119 batch X source guards', async () => {
   assert.match(sv, /\*\*Verifier identity:\*\*/);
   assert.doesNotMatch(sv, /rules grant that uid read/);
   const sw = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /sullam-v182/);
-  assert.match(sw, /\?v=182/);
+  assert.match(sw, /sullam-v183/);
+  assert.match(sw, /\?v=183/);
 });
 
 test('v120 batch Y source guards', async () => {
@@ -655,8 +655,8 @@ test('v120 batch Y source guards', async () => {
   assert.match(admin, /visibilitychange/);
   assert.match(admin, /if \(saved && \(!saved\.lastActivityAt \|\| Date\.now\(\) - Number\(saved\.lastActivityAt\) > IDLE_MS\)\)/);
   const sw = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /sullam-v182/);
-  assert.match(sw, /\?v=182/);
+  assert.match(sw, /sullam-v183/);
+  assert.match(sw, /\?v=183/);
 });
 
 test('v122 rooms removed source guards', async () => {
@@ -684,8 +684,8 @@ test('v122 rooms removed source guards', async () => {
   assert.equal(rules.rules.rooms, undefined);
   assert.equal(rules.rules.matchmaking, undefined);
   const sw = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /sullam-v182/);
-  assert.match(sw, /\?v=182/);
+  assert.match(sw, /sullam-v183/);
+  assert.match(sw, /\?v=183/);
   assert.doesNotMatch(sw, /qrcode/);
 });
 
@@ -712,8 +712,8 @@ test('v123 admin fixes source guards', async () => {
   assert.match(admin, /هذا الحساب ما عنده صلاحية أدمن/);
   assert.match(admin, /هذا الحساب مو حساب أدمن/);
   const sw = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /sullam-v182/);
-  assert.match(sw, /\?v=182/);
+  assert.match(sw, /sullam-v183/);
+  assert.match(sw, /\?v=183/);
 });
 
 test('v125 leaderboard fallback source guards', async () => {
@@ -736,8 +736,8 @@ test('v125 leaderboard fallback source guards', async () => {
   assert.equal(rules.rules.leaderboardWeekly.$week['.read'], true);
   assert.equal(rules.rules.leaderboardChallenge.$window['.read'], true);
   const sw = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /sullam-v182/);
-  assert.match(sw, /\?v=182/);
+  assert.match(sw, /sullam-v183/);
+  assert.match(sw, /\?v=183/);
 });
 
 test('v126 golden skip, hint -20, wrong dedupe, admin modal wipe, EN guest note', async () => {
@@ -766,8 +766,8 @@ test('v127 admin easy stats from existing data', async () => {
     assert.ok(html.includes(`id="${id}"`), id);
   }
   const sw = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /sullam-v182/);
-  assert.match(sw, /\?v=182/);
+  assert.match(sw, /sullam-v183/);
+  assert.match(sw, /\?v=183/);
 });
 
 test('v128 admin JSON import {questions,daily} merge-only', async () => {
@@ -795,8 +795,8 @@ test('v128 admin JSON import {questions,daily} merge-only', async () => {
   assert.match(admin, /jsonImportPending = null;/);
   assert.match(admin, /json-import-status/);
   const sw = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /sullam-v182/);
-  assert.match(sw, /\?v=182/);
+  assert.match(sw, /sullam-v183/);
+  assert.match(sw, /\?v=183/);
 });
 
 test('v130 offensive username filter', async () => {
@@ -827,8 +827,8 @@ test('v131 verification email language follows site language', async () => {
   assert.equal((mp.match(/sendEmailVerification\(authActionSettings\(\)\)/g) || []).length, 2);
   assert.ok(mp.indexOf('applyAuthLanguage();') < mp.indexOf('regUser.sendEmailVerification(authActionSettings())'));
   const sw = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /sullam-v182/);
-  assert.match(sw, /\?v=182/);
+  assert.match(sw, /sullam-v183/);
+  assert.match(sw, /\?v=183/);
 });
 
 test('v132 password reset email language follows site language', async () => {
@@ -836,8 +836,8 @@ test('v132 password reset email language follows site language', async () => {
   assert.equal((mp.match(/sendPasswordResetEmail\(email, authActionSettings\(\)\)/g) || []).length, 1);
   assert.ok(mp.indexOf('applyAuthLanguage();') < mp.indexOf('auth.sendPasswordResetEmail(email, authActionSettings())'));
   const sw = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /sullam-v182/);
-  assert.match(sw, /\?v=182/);
+  assert.match(sw, /sullam-v183/);
+  assert.match(sw, /\?v=183/);
 });
 
 test('v133 branded auth-action page handles verify/reset without leaking code', async () => {
@@ -869,10 +869,10 @@ test('v133 branded auth-action page handles verify/reset without leaking code', 
   assert.match(page, /id="auth-reset-form"/);
   assert.match(page, /autocomplete="new-password"/);
   assert.match(page, /name="referrer" content="no-referrer"/);
-  assert.match(page, /\?v=182/);
+  assert.match(page, /\?v=183/);
   // SW never intercepts code-bearing navigations; round10 dropped
   // auth-action from precache (dead CORE entry, no-store storage).
-  assert.match(sw, /sullam-v182/);
+  assert.match(sw, /sullam-v183/);
   assert.doesNotMatch(sw, /'\.\/auth-action\.html'/);
   assert.doesNotMatch(sw, /management-ayad/); // round11 panel slug never in public SW\n  assert.match(sw, /auth-action\(\\.html\)\?/); // anchored extensionless bypass
   assert.match(headers, /\/auth-action\.html\n {2}Cache-Control: no-store/);
@@ -885,8 +885,8 @@ test('v134 email action links continue back to game home', async () => {
   assert.equal((mp.match(/sendEmailVerification\(authActionSettings\(\)\)/g) || []).length, 2);
   assert.equal((mp.match(/sendPasswordResetEmail\(email, authActionSettings\(\)\)/g) || []).length, 1);
   const sw = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /sullam-v182/);
-  assert.match(sw, /\?v=182/);
+  assert.match(sw, /sullam-v183/);
+  assert.match(sw, /\?v=183/);
 });
 
 test('v135 audit fixes: no legacy recording, hint fact withheld, solo exclusion', async () => {
@@ -916,7 +916,7 @@ test('v136: pending at preserved + bad_token dropped, seen reorder, golden holds
   const app = await readFile(new URL('../../js/app.js', import.meta.url), 'utf8');
   const idx = await readFile(new URL('../src/index.js', import.meta.url), 'utf8');
   const sw = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /sullam-v182/); assert.match(sw, /\?v=182/);
+  assert.match(sw, /sullam-v183/); assert.match(sw, /\?v=183/);
   // 1) pending: original at preserved, bad_token/expired dropped not requeued.
   assert.match(mp, /pendingAt: Number\(pending\.at\)/);
   assert.match(mp, /e\.code === 'bad_token' \|\| e\.code === 'expired'/);
@@ -1122,7 +1122,7 @@ test('v137 batch: sugg constants, titles auth, ban fail-closed, golden skip cap,
   const core = await readFile(new URL('../src/core.js', import.meta.url), 'utf8');
   assert.match(core, /const wrongKey = canonical\(raw\)/);
   const sw = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /sullam-v182/); assert.match(sw, /\?v=182/);
+  assert.match(sw, /sullam-v183/); assert.match(sw, /\?v=183/);
 });
 
 test('v138: recording ledger alarm only extends; /consume removed (round11)', async () => {
@@ -1732,7 +1732,7 @@ async function loadSw({ addFails = () => false, fetchImpl } = {}) {
       : 'text/html';
     const body = (path === '/privacy' ? '<div id="privacy-content"></div>'
       : path === '/404' ? 'هذه الدرجة غير موجودة'
-      : '<div id="login-gate"></div>') + '<script src="/js/app.js?v=182"></script>'; // shell version pin
+      : '<div id="login-gate"></div>') + '<script src="/js/app.js?v=183"></script>'; // shell version pin
     return {
       status: 200, ok: true, body,
       headers: { get: (h) => (String(h).toLowerCase() === 'content-type' ? ct : null) },
@@ -1762,27 +1762,27 @@ test('v146 batch2 SW: navigate/asset HTTP 404/500 fall back to cache', async () 
   const cachedIndex = { status: 200, ok: true, body: 'cached-index', clone() { return this; } };
   const cachedPrivacy = { status: 200, ok: true, body: 'cached-privacy', clone() { return this; } };
   const cachedAsset = { status: 200, ok: true, body: 'cached-asset', headers: { get: (h) => (String(h).toLowerCase() === 'content-type' ? 'text/javascript' : null) }, clone() { return this; } }; // headerless cached copy is not trusted (cache-first guard)
-  env.stores.set('sullam-v182', new Map([
+  env.stores.set('sullam-v183', new Map([
     ['/', cachedIndex], // round10 canonical shell keys (no .html redirects)
     ['/privacy', cachedPrivacy],
-    ['/js/app.js?v=182', cachedAsset],
+    ['/js/app.js?v=183', cachedAsset],
   ]));
   const nav = (url) => env.fire('fetch', { request: { method: 'GET', url, mode: 'navigate' } });
   const asset = (url) => env.fire('fetch', { request: { method: 'GET', url, mode: 'script' } });
 
   status = 404;
   assert.equal(await nav('https://example.test/'), cachedIndex); // navigate 404 -> shell
-  assert.equal(await asset('https://example.test/js/app.js?v=182'), cachedAsset); // asset 404 -> cache
+  assert.equal(await asset('https://example.test/js/app.js?v=183'), cachedAsset); // asset 404 -> cache
   status = 500;
   assert.equal(await nav('https://example.test/index.html'), cachedIndex); // navigate 500 -> shell
   assert.equal(await nav('https://example.test/privacy'), cachedPrivacy); // page-aware, not index
-  assert.equal(await asset('https://example.test/js/app.js?v=182'), cachedAsset); // asset 500 -> cache
+  assert.equal(await asset('https://example.test/js/app.js?v=183'), cachedAsset); // asset 500 -> cache
   // No cached copy: the original error response is returned unchanged
   // (unknown navigate paths never get the index shell).
   const unknown = await nav('https://example.test/no-such-page');
   assert.equal(unknown.status, 500);
   assert.equal(unknown.body, 'network-500');
-  const missingAsset = await asset('https://example.test/js/nope.js?v=182');
+  const missingAsset = await asset('https://example.test/js/nope.js?v=183');
   assert.equal(missingAsset.status, 500);
   // Healthy network still wins over cache.
   status = 200;
@@ -1797,7 +1797,7 @@ test('v146 batch2 SW install/activate: mostly-failed precache keeps old worker/c
   // Mostly fails (only index + 2 assets land): no skipWaiting, and
   // activate must not delete the old complete cache or claim clients.
   const partial = await loadSw({
-    addFails: (key) => !['/', '/css/styles.css?v=182'].includes(key),
+    addFails: (key) => !['/', '/css/styles.css?v=183'].includes(key),
   });
   seedOld(partial);
   // Round11: incomplete core precache REJECTS install so update()
@@ -1825,7 +1825,7 @@ test('v146 batch2 SW install/activate: mostly-failed precache keeps old worker/c
   assert.equal(healthy.skipWaitingCalls, 1);
   await healthy.fire('activate');
   assert.ok(!healthy.stores.has('sullam-v144'), 'old cache deleted after healthy precache');
-  assert.ok(healthy.stores.has('sullam-v182'));
+  assert.ok(healthy.stores.has('sullam-v183'));
   assert.equal(healthy.claimCalls, 1);
 });
 
@@ -4819,4 +4819,19 @@ test('v182 visit-source counter: tag validation + DO counts', async () => {
   assert.deepEqual(counts.total, { ipc: 2, 'xbox-ar': 1 });
   assert.deepEqual(counts.days['2027-01-02'], { ipc: 2 });
   assert.deepEqual(counts.days['2027-01-03'], { 'xbox-ar': 1 });
+});
+
+test('v183 admin visit-sources tab reads verifier counts with admin token', async () => {
+  const page = await readFile(new URL('../../management-ayad-7x9k.html', import.meta.url), 'utf8');
+  const admin = await readFile(new URL('../../js/admin.js', import.meta.url), 'utf8');
+  assert.match(page, /id="tabbtn-visits"[^>]*data-tab="visits"/);
+  assert.match(page, /id="tab-visits" role="tabpanel"/);
+  assert.match(page, /مصادر الزيارات/);
+  assert.match(page, /id="btn-refresh-visits"/);
+  assert.match(page, /verifier-config\.js\?v=183/);
+  assert.match(admin, /'players', 'visits', 'tools'/);
+  assert.match(admin, /async function loadVisitCounts\(\)/);
+  assert.match(admin, /\/api\/visit\/counts/);
+  assert.match(admin, /Authorization: `Bearer \$\{token\}`/);
+  assert.match(admin, /getBaghdadDate\(\)/);
 });
